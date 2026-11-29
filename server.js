@@ -19,6 +19,8 @@ app.use('/vendor/babylon', express.static(path.join(__dirname, 'node_modules', '
 app.use('/vendor/babylon-loaders', express.static(path.join(__dirname, 'node_modules', 'babylonjs-loaders')));
 app.use('/vendor/babylon-materials', express.static(path.join(__dirname, 'node_modules', 'babylonjs-materials')));
 app.use('/vendor/havok', express.static(path.join(__dirname, 'node_modules', '@babylonjs', 'havok')));
+// The ES module packages (car viewer's import map) and Babylon's meshopt decoder for the compressed car models
+app.use('/vendor/@babylonjs', express.static(path.join(__dirname, 'node_modules', '@babylonjs')));
 
 // Set up socket logic
 setupSocketManager(io);

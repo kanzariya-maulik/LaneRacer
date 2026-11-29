@@ -3,39 +3,82 @@
 <head>
 <meta charset="utf-8">
 <title>Car viewer</title>
-<style>html, body { margin: 0; background: #d9dde2; overflow: hidden; } canvas { display: block; }</style>
+<style>html, body { margin: 0; background: #d9dde2; overflow: hidden; } canvas { display: block; width: 100vw; height: 100vh; }</style>
 <script type="importmap">
-    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+    { "imports": { "@babylonjs/core/": "/vendor/@babylonjs/core/", "@babylonjs/loaders/": "/vendor/@babylonjs/loaders/", "@babylonjs/havok": "/vendor/@babylonjs/havok/lib/esm/HavokPhysics_es.js" } }
 </script>
 </head>
 <body>
-<!-- Dev tool: the car alone. ?team=ferrari&view=side|front|back|top|three&detail=high -->
+<canvas id="c"></canvas>
+<!-- Dev tool: the car alone, unbundled (the ES modules straight from node_modules). ?team=ferrari&view=side|front|back|top|three|close|thumb
+     &detail=low|mid|high (procedural) &real=1 (the team's glTF model) &plain=1 &normals=1 &noshadow=1 -->
 <script type="module">
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildCar, liveryTexture } from './js/carModel.js';
+import { Engine } from '@babylonjs/core/Engines/engine.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js';
+import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.js';
+import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
+import { NormalMaterial } from '/vendor/@babylonjs/materials/normal/normalMaterial.js';
+import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js';
+import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
+import { makeCar, updateCar, preloadCars } from './js/render/cars.js';
+import { LEVELS } from './js/quality.js';
+import Physics from './js/sim/physics.js';
+
 const q = new URLSearchParams(location.search), team = q.get('team') || 'redbull', view = q.get('view') || 'three', detail = q.get('detail') || 'high';
 const thumb = view === 'thumb'; // lobby thumbnail: transparent, side on, nose right
 if (thumb) document.documentElement.style.background = document.body.style.background = 'transparent';
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: thumb });
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-document.body.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-scene.background = thumb ? null : new THREE.Color(0xd9dde2);
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 1.2));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 6, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02; sun.shadow.bias = -0.0004; Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0xc8ccd2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; if (!thumb) scene.add(floor);
-const car = buildCar(detail), tex = liveryTexture(team, 8);
-car.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material.name === 'livery') { o.material.map = q.get('plain') ? null : tex; if (q.get('plain')) o.material.color.set(0x8f969e); o.material.envMapIntensity = 0.3; } } });
-if (q.get('normals')) car.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshNormalMaterial(); });
- if (q.get('noshadow')) renderer.shadowMap.enabled = false;
-scene.add(car);
-const V = { side: [[0, 0.6, -7.5], [0, 0.45, 0]], front: [[7, 0.7, 0], [0, 0.45, 0]], back: [[-7, 1.1, 0], [0, 0.45, 0]], top: [[0, 9, 0.001], [0, 0, 0]], three: [[4.2, 2.2, -4.6], [0.2, 0.35, 0]], close: [[1.6, 1.5, -2.2], [0.3, 0.6, 0]], thumb: [[0.18, 0.45, 6.1], [0.18, 0.45, 0]] }[view];
-const cam = new THREE.PerspectiveCamera(view === 'top' ? 40 : thumb ? 22 : 35, innerWidth / innerHeight, 0.05, 100);
-cam.position.set(...V[0]); cam.lookAt(...V[1]);
-renderer.setAnimationLoop(() => renderer.render(scene, cam));
+const canvas = document.getElementById('c'), engine = new Engine(canvas, true, { alpha: thumb, stencil: true });
+const scene = new Scene(engine);
+scene.useRightHandedSystem = true;
+scene.clearColor = thumb ? new Color4(0, 0, 0, 0) : Color4.FromHexString('#d9dde2ff');
+const hemi = new HemisphericLight('hemi', Vector3.Up(), scene);
+Object.assign(hemi, { groundColor: new Color3(0.47, 0.47, 0.47), intensity: 1.2 });
+const sun = new DirectionalLight('sun', new Vector3(-3, -6, -4), scene);
+sun.position = new Vector3(3, 6, 4);
+sun.intensity = 2.2;
+const floor = MeshBuilder.CreateGround('floor', { width: 30, height: 30 }, scene);
+floor.material = Object.assign(new PBRMaterial('floor', scene), { albedoColor: Color3.FromHexString('#c8ccd2').toLinearSpace(), metallic: 0, roughness: 0.9 });
+floor.receiveShadows = true;
+floor.isVisible = !thumb;
+// A bright room around the car as its reflections: a few glowing panels drawn once into a cube
+const panels = [[0, 8, 0, 6, 0.1, 6], [9, 3, 0, 0.1, 4, 4], [-9, 3, 0, 0.1, 4, 4], [0, 3, 9, 4, 4, 0.1]].map(([x, y, z, width, height, depth]) => {
+    const p = MeshBuilder.CreateBox('panel', { width, height, depth }, scene);
+    p.position.set(x, y, z);
+    p.material = Object.assign(new PBRMaterial('panel', scene), { emissiveColor: new Color3(3, 3, 3), albedoColor: Color3.Black() });
+    return p;
+});
+const probe = new ReflectionProbe('room', 128, scene);
+probe.renderList.push(...panels, floor);
+probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+scene.environmentTexture = probe.cubeTexture;
+scene.environmentIntensity = 0.3;
+
+// Car metres (sc = 1 / CAR_SCALE draws it at real size), the procedural car unless ?real
+const level = { low: 'low', mid: 'medium', high: 'high' }[detail] || 'high';
+const ctx = { scene, stage: null, sc: 1 / Physics.CAR_SCALE, Q: LEVELS[level], level, night: true };
+if (q.get('real')) await preloadCars(ctx, [team]);
+const car = makeCar(ctx, 'view', team, { blob: false });
+updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 0 }, 0);
+if (q.get('plain')) for (const m of car.meshes) { m.material = m.material.clone('plain'); m.material.albedoTexture = null; m.material.albedoColor = Color3.FromHexString('#8f969e').toLinearSpace(); }
+if (q.get('normals')) { const n = new NormalMaterial('normals', scene); for (const m of car.meshes) m.material = n; }
+if (!q.get('noshadow')) {
+    const sg = new ShadowGenerator(2048, sun);
+    Object.assign(sg, { usePercentageCloserFiltering: true, normalBias: 0.02, bias: 0.0004 });
+    for (const m of car.root.getChildMeshes(false)) sg.addShadowCaster(m, false);
+}
+const V = { side: [[0, 0.6, -7.5], [0, 0.45, 0]], front: [[7, 0.7, 0], [0, 0.45, 0]], back: [[-7, 1.1, 0], [0, 0.45, 0]], top: [[0, 9, 0.001], [0, 0, 0]], three: [[4.2, 2.2, -4.6], [0.2, 0.35, 0]], close: [[1.6, 1.5, -2.2], [0.3, 0.6, 0]], thumb: [[0.18, 0.45, 6.1], [0.18, 0.45, 0]] }[view] || [[4.2, 2.2, -4.6], [0.2, 0.35, 0]];
+const cam = new FreeCamera('cam', new Vector3(...V[0]), scene);
+Object.assign(cam, { fov: ((view === 'top' ? 40 : thumb ? 22 : 35) * Math.PI) / 180, minZ: 0.05, maxZ: 100 });
+cam.setTarget(new Vector3(...V[1]));
+addEventListener('resize', () => engine.resize());
+engine.runRenderLoop(() => scene.render());
 </script>
 </body>
 </html>

@@ -6,7 +6,7 @@ const Track = require('./Track');
 const RacingLine = require('./RacingLine');
 const { driveLap } = require('./lineFollower');
 
-const STEP = 0.02, MAX_SCALE = 1.25, MARGIN = 0.015, PAD = 2, ATTRIBUTE_PTS = 20, VERIFY_TRIES = 6;
+const STEP = 0.02, MIN_SCALE = 0.8, MAX_SCALE = 1.25, MARGIN = 0.015, PAD = 2, ATTRIBUTE_PTS = 20, VERIFY_TRIES = 6, SETTLE_TRIES = 12;
 const MERGE_M = 150; // corners closer than this are one complex (a chicane): the entry's speed decides whether the exit holds
 
 // Corners: runs of the line's braking/corner phases, padded, and merged when less than MERGE_M apart; a failure is pinned
@@ -50,7 +50,14 @@ function calibrate(trackId, { steerHelp = 1 } = {}) {
     const total = t.cum[n], gapM = (a, b) => ((((t.cum[b] - t.cum[a]) % total) + total) % total) / t.scale;
     const list = corners(t.racingLine.phase, gapM), level = list.map(() => 1), frozen = list.map(() => false);
     const scaleOf = (lv) => { const s = new Array(n).fill(1); list.forEach((c, k) => { for (let i = c.from; ; i = (i + 1) % n) { s[i] = lv[k]; if (i === c.to) break; } }); return s; };
-    // Raise every corner still clean by one step a round; a corner that fails goes back to its last clean value for good
+    // First down: a corner the car can't make at the grip model's speed (the Havok car corners at its real grip, where the
+    // old model's yaw help let it rotate faster than grip allowed) steps down until the lap is clean
+    for (let tries = 0; tries < SETTLE_TRIES; tries++) {
+        const bad = failures(t, list, scaleOf(level), steerHelp);
+        if (!bad.size) break;
+        for (const k of (bad.has(-2) ? level.keys() : bad)) if (k >= 0) level[k] = +Math.max(MIN_SCALE, level[k] - STEP).toFixed(3);
+    }
+    // Then up: every corner still clean rises by one step a round; a corner that fails goes back to its last clean value for good
     while (frozen.some((f) => !f)) {
         const trial = level.map((v, k) => (frozen[k] ? v : Math.min(MAX_SCALE, +(v + STEP).toFixed(3))));
         const bad = failures(t, list, scaleOf(trial), steerHelp);
@@ -62,7 +69,7 @@ function calibrate(trackId, { steerHelp = 1 } = {}) {
     for (let tries = 0; tries < VERIFY_TRIES; tries++) {
         const bad = failures(t, list, scaleOf(final), steerHelp);
         if (!bad.size) break;
-        for (const k of (bad.has(-2) ? final.keys() : bad)) if (k >= 0) final[k] = +Math.max(0.95, final[k] - STEP).toFixed(3);
+        for (const k of (bad.has(-2) ? final.keys() : bad)) if (k >= 0) final[k] = +Math.max(MIN_SCALE, final[k] - STEP).toFixed(3);
     }
     return scaleOf(final);
 }

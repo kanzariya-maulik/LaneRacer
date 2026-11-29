@@ -11,13 +11,13 @@ const { fillGrid } = require('../src/game/bots/roster');
 const DATA = path.join(__dirname, '..', 'data', 'tracks');
 
 for (const id of Track.TRACK_IDS) {
-    test(`${id}: limits stored for this track's shape, every scale between 0.95 and 1.25`, () => {
+    test(`${id}: limits stored for this track's shape, every scale between 0.8 and 1.25`, () => {
         const file = path.join(DATA, `${id}.limits.json`);
         assert.ok(fs.existsSync(file), 'no limits file: run node scripts/calibrate-lines.mjs');
         const L = JSON.parse(fs.readFileSync(file, 'utf8')), t = Track.load(id);
         assert.strictEqual(L.points, t.path.length, 'stale: the track changed shape since calibration');
         assert.strictEqual(L.help.length, t.path.length);
-        L.help.forEach((s, i) => assert.ok(s >= 0.95 && s <= 1.25, `point ${i}: ${s}`));
+        L.help.forEach((s, i) => assert.ok(s >= 0.8 && s <= 1.25, `point ${i}: ${s}`));
     });
 }
 
