@@ -2,7 +2,7 @@
 // motion, which is Havok's (hk.js: tyres, suspension, barriers, other cars). Shared: the server runs it for every car,
 // the browser runs it to predict its own car.
 import { C, parseAssist } from './carphysics.js';
-import { SimWorld, CAR } from './hk.js';
+import { SimWorld, CAR, steerLock } from './hk.js';
 import Physics from './physics.js';
 import { brakeAssist } from './assist.js';
 import { gripOf, wearLoad } from './tyres.js';
@@ -52,6 +52,9 @@ function nearPitBox(pit, x, y) {
     }
     return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
 }
+
+// The car's full lock at v m/s (hk.js steerLock): what a planned wheel angle is a share of
+const lockOf = (p, v) => steerLock(v, C.MU * (p.tyreGrip ?? 1), parseAssist(p.assist).steer);
 
 // Distance along the pit lane of a nearestOnPath result
 export const pitAlong = (pit, n) => pit.cum[n.i] + n.t * (pit.cum[n.i + 1] - pit.cum[n.i]);
@@ -131,8 +134,7 @@ export function pitAssist(p, t) {
     const dx = (aim.x - p.x) / sc, dy = (aim.y - p.y) / sc, ld = Math.max(1, Math.hypot(dx, dy));
     const err = Math.atan2(Math.sin(Math.atan2(dy, dx) - p.angle), Math.cos(Math.atan2(dy, dx) - p.angle));
     const k = (2 * Math.sin(err)) / ld; // 1/m
-    const lock = (1 + C.ASSIST_STEER * parseAssist(p.assist).steer) * C.MAX_STEER, lockNow = lock / (1 + Math.abs(v) / C.STEER_FADE);
-    const steer = Math.max(-1, Math.min(1, Math.atan(k * C.WHEELBASE) / lockNow));
+    const steer = Math.max(-1, Math.min(1, Math.atan(k * C.WHEELBASE) / lockOf(p, v)));
     // Speed: the limiter, slowed for the pit-entry board and (arriving) for the box
     const limit = (pit.limitKmh || PIT_LIMIT_KMH) / 3.6;
     let want = limit;
@@ -227,7 +229,7 @@ export function guideToBox(p, t) {
         plan = best || { dir: -1, k: 0, len: 1 }; // nothing within a stroke: back off and look again
     }
     // Steering: the curvature, as a share of the lock this speed allows. Speed: brake to stop where the stroke ends
-    const lockNow = lock / (1 + Math.abs(v) / C.STEER_FADE), steer = Math.max(-1, Math.min(1, Math.atan(plan.k * C.WHEELBASE) / lockNow));
+    const steer = Math.max(-1, Math.min(1, Math.atan(plan.k * C.WHEELBASE) / lockOf(p, v)));
     const fwd = plan.dir > 0;
     const want = plan.dir * Math.min(fwd ? limit : GUIDE_REVERSE_MS,
         Math.sqrt(2 * STROKE_DEC * Math.max(0, plan.len - 0.1))); // steering takes brake
@@ -247,8 +249,8 @@ const FORM_NUDGE = 0.35;
 export function slotSteer(p, slot, t) {
     const sc = t.scale, v = p.speed / sc, { a, l, h } = slotFrame(p, slot, sc);
     const L = Math.max(6, Math.abs(a) * 0.5), X = L * Math.cos(h) - l * Math.sin(h), Y = -L * Math.sin(h) - l * Math.cos(h);
-    const k = (2 * Y) / (X * X + Y * Y), lock = (1 + C.ASSIST_STEER * parseAssist(p.assist).steer) * C.MAX_STEER;
-    return Math.atan(k * C.WHEELBASE) / (lock / (1 + Math.abs(v) / C.STEER_FADE));
+    const k = (2 * Y) / (X * X + Y * Y);
+    return Math.atan(k * C.WHEELBASE) / lockOf(p, v);
 }
 export function gridSettle(p, input, t) {
     const sc = t.scale, v = p.speed / sc;

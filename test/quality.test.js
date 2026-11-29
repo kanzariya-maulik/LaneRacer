@@ -11,7 +11,7 @@ test('presets follow the spec table', () => {
         for (const k of ['scale', 'dpr', 'effects', 'shadows', 'cascades', 'scenery', 'far', 'fog', 'envMap', 'tyreMarks', 'anisotropy']) assert.ok(k in L, `${name}.${k}`);
         const [s, lo, hi] = L.scale;
         assert.ok(lo <= s && s <= hi && hi <= 1 && lo > 0, `${name} scale`);
-        assert.strictEqual(L.effects.includes('taau') + L.effects.includes('traa') + L.effects.includes('smaa') + L.effects.includes('fxaa'), 1, `${name}: one anti-aliasing`);
+        assert.strictEqual(L.effects.includes('taa') + L.effects.includes('msaa') + L.effects.includes('fxaa'), 1, `${name}: one anti-aliasing`);
     }
     assert.deepStrictEqual([Q.LEVELS.low.shadows, Q.LEVELS.medium.shadows, Q.LEVELS.high.shadows, Q.LEVELS.ultra.shadows], [0, 1024, 2048, 4096]);
     assert.deepStrictEqual([Q.LEVELS.low.cascades, Q.LEVELS.medium.cascades, Q.LEVELS.high.cascades, Q.LEVELS.ultra.cascades], [0, 2, 3, 4]);

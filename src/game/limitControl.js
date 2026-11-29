@@ -1,18 +1,16 @@
 // Driving at the limit, shared by the line follower (lineFollower.js, the calibration's and tests' exact driver) and the
 // bots (bots/driver.js): the corner limits are calibrated with this control, so a bot using it drives them cleanly.
 const { C } = require('./CarPhysics');
+const { steerLock } = require('../../public/js/sim/hk.js');
 
 // Pure pursuit onto the aim point (world units): the wheel angle for the arc through it, as a share of full lock as
-// carphysics computes it (the steering help adds lock at low speed, grip caps it at speed). Also the arc's curvature (1/m),
+// the car computes it (the steering help adds lock at low speed, grip caps it at speed). Also the arc's curvature (1/m),
 // and the wheel the arc needs as a share of the lock (over 1: the car can't make it)
 function pursue(p, ax, ay, sc, steerHelp) {
     const v = p.speed / sc, dx = ax - p.x, dy = ay - p.y, ld = Math.max(1e-3, Math.hypot(dx, dy) / sc);
     const alpha = Math.atan2(Math.sin(Math.atan2(dy, dx) - p.angle), Math.cos(Math.atan2(dy, dx) - p.angle));
     const wheel = Math.atan((C.WHEELBASE * 2 * Math.sin(alpha)) / ld);
-    const grip = C.MU * (p.tyreGrip ?? 1) * (C.MASS * C.G + 0.5 * C.RHO * C.CLA * v * v);
-    const blend = Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - v * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
-    const lock = Math.min(((1 + C.ASSIST_STEER * steerHelp * blend) * C.MAX_STEER) / (1 + v / C.STEER_FADE),
-        Math.atan((C.WHEELBASE * (C.LAT_ASSIST * grip / C.MASS) * C.YAW_ASSIST) / Math.max(v * v, 1)));
+    const lock = steerLock(v, C.MU * (p.tyreGrip ?? 1), steerHelp); // the car's own (hk.js)
     return { steer: Math.max(-1, Math.min(1, wheel / lock)), arc: Math.abs((2 * Math.sin(alpha)) / ld), need: Math.abs(wheel / lock) };
 }
 

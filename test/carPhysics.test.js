@@ -58,7 +58,10 @@ test('braking 300→0 km/h stops in 90–140 m and does not roll backwards', () 
     for (let i = 0; i < 600 && c.speed > 0; i++) step(c, BRAKE);
     const metres = c.x / S;
     assert.ok(metres >= 90 && metres <= 140, `${metres} m`);
+    // stopped: it rocks back on its springs after the nose-dive, then stands (pedals off: the parked brakes hold it)
+    for (let i = 0; i < 60; i++) step(c, { throttle: 0, brake: 0, steer: 0 });
     assert.ok(Math.abs(c.speed / S) < 0.05, `still rolling at ${c.speed / S} m/s`);
+    assert.ok(metres - c.x / S < 0.05, `rolled back ${(metres - c.x / S).toFixed(3)} m`);
 });
 
 // Lateral acceleration (m/s²) holding `input` from v m/s: once the turn has built up (a rigid body takes ~0.2 s to yaw

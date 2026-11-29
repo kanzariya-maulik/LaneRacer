@@ -66,6 +66,7 @@ CAR.PEAK_SLIP = Math.tan(Math.PI / (2 * CAR.TYRE_C)) / CAR.TYRE_B;
 // Spring anchor height: at rest on flat ground the body origin sits at ground level
 CAR.ANCHOR_Y = CAR.REST + CAR.WHEEL_R - (C.MASS * C.G) / 4 / CAR.K;
 // ...and nose up this much (rad): the rear springs carry more of the weight (COM behind the middle), so sink further
+const COM = Vector3.FromArray(CAR.COM), AXLE_F = new Vector3(CAR.WHEEL_X, CAR.COM[1], 0), AXLE_R = new Vector3(-CAR.WHEEL_X, CAR.COM[1], 0);
 CAR.REST_PITCH = Math.atan(((C.MASS * C.G * (-2 * CAR.COM[0])) / C.WHEELBASE / 2 / CAR.K) / C.WHEELBASE);
 const REST_V = 0.03, REST_W = 0.03; // m/s, rad/s: slower than this with no pedals and four wheels down, a car is parked
 const STILL_MS = 0.05;              // m/s: slower than this the car is stopping or standing (the brake pedal reverses once standing)
@@ -74,8 +75,8 @@ const STILL_MS = 0.05;              // m/s: slower than this the car is stopping
 // TYRE_PEAK: a tyre's peak cornering grip over C.MU, the whole car's: four tyres never peak at once in a turn (the
 // front just past it, the rear just short), so the car corners at C.MU, the grip the racing line, the braking help and
 // the bots plan with. Drive and brakes use C.MU itself: in a straight line the loaded tyres do all reach their peak
-export const TUNE = { LOCK_MARGIN: 1.2, TYRE_PEAK: 1.06 };
-export const SUBSTEPS = 4; // 240 Hz: stiff springs and tyres stay stable at F1 speeds
+export const TUNE = { LOCK_MARGIN: 1.2, TYRE_PEAK: 1.07 };
+export const SUBSTEPS = 3; // 180 Hz: stiff springs and tyres stay stable at F1 speeds (spring ωh 0.12, tyre decay 0.73 a substep)
 
 // front left, front right, rear left, rear right (drive.js wheelSpots: same order)
 const WHEELS = [[1, -1], [1, 1], [-1, -1], [-1, 1]].map(([f, s]) => ({ local: new Vector3(f * CAR.WHEEL_X, CAR.ANCHOR_Y, s * CAR.WHEEL_Z), front: f > 0 }));
@@ -90,6 +91,9 @@ const BODYWORK = { friction: 0.25, restitution: 0.15, frictionCombine: PhysicsMa
 
 const yawQ = (a) => Quaternion.RotationAxis(Vector3.Up(), -a);
 const WALL_M = 0.6, SLAB_M = 3, WALL_TOP_M = 3; // barrier thickness, depth behind a one-sided barrier, height (catch fence)
+// Scratch vectors for forces() (thousands of substep calls a second: no garbage), and its body-frame constants
+const SCRATCH = Object.fromEntries(['v', 'w', 'fwd', 'up', 'right', 'com', 'imp', 'at', 'anchor', 'down', 'n', 'hd', 'tmp', 'wl', 'pv'].map((k) => [k, new Vector3()]));
+const AXIS_X = new Vector3(1, 0, 0), AXIS_Y = new Vector3(0, 1, 0), AXIS_Z = new Vector3(0, 0, 1);
 const pedals = (ctl) => !!ctl && ((ctl.input.throttle || 0) > 0 || (ctl.input.brake || 0) > 0);
 
 // What a world needs from the circuit, worked out once per track (plain arrays: every world makes its own shapes)
@@ -136,6 +140,11 @@ function circuit(t) {
     }
     const W = t.pit?.wall || [];
     for (let i = 0; i + 1 < W.length; i++) { const h = heightAt(t, W[i].x, W[i].y, 0).h; box(W[i], W[i + 1], h - 1, h + WALL_TOP_M, false); }
+    // Medians between two legs at different heights (Monaco's Fairmont): from the lower road to above the higher (heights m)
+    for (const md of t.medians || []) for (let i = 0; i + 1 < md.length; i++) {
+        const a = md[i], b = md[i + 1];
+        box(a, b, Math.min(a.lo, b.lo) - 1, Math.max(a.hi, b.hi) + WALL_TOP_M, false);
+    }
     for (const b of t.bridges || []) for (const w of b.walls || []) {
         const h = t.z ? t.z[w.i] : 0;
         for (let i = 0; i + 1 < w.pts.length; i++) box(w.pts[i], w.pts[i + 1], h - 1, h + WALL_TOP_M, false);
@@ -143,6 +152,16 @@ function circuit(t) {
     d = { heights: g.havok, N, size, centre: [g.x0 / sc + size / 2, 0, g.y0 / sc + size / 2], positions, indices, boxes };
     trackData.set(t, d);
     return d;
+}
+
+// Full lock (rad of wheel) at forward speed vf (m/s) on tyres of grip mu: the speed-sensitive lock, plus the steering
+// help's extra at low speed, capped where it just reaches the grip limit (keyboard taps stay proportional; a near-neutral
+// car reaches its limit at about the kinematic angle L / R, its slip angles front and rear cancelling). The one formula:
+// the car steers with it and every controller that plans a wheel angle (bots, the pit guide) divides by it
+export function steerLock(vf, mu = C.MU, steerHelp = 0) {
+    const v = Math.abs(vf), aMax = mu * (C.G + (0.5 * C.RHO * C.CLA * v * v) / C.MASS);
+    const kHelp = steerHelp * Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - v * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
+    return Math.min(((1 + C.ASSIST_STEER * kHelp) * C.MAX_STEER) / (1 + v / C.STEER_FADE), Math.atan((TUNE.LOCK_MARGIN * C.WHEELBASE * aMax) / Math.max(v * v, 1)));
 }
 
 // One physics world: the circuit and the cars in it (the server's whole grid, or the browser's own car alone)
@@ -210,12 +229,14 @@ export class SimWorld {
             if (a && b) this.contacts.push({ a, b, nx: e.normal.x, ny: e.normal.z, impulse: e.impulse });
             const car = a ?? b, other = a ? e.collidedAgainst : e.collider;
             if (car && other === this.wallBody) this.cars.get(car).wallHit += e.impulse || 0; // N s into the barriers this step
+            for (const p of [a, b]) if (p) this.cars.get(p).touch++; // contacts with anything at all (a resting one reports no impulse)
         });
     }
 
     // Where a downward ray for the ground under (x, y) starts: a little above the road it's on (not the deck of a
     // bridge over it); a test pad's slope can be anywhere
-    castTop(x, y) { return this.t.pad ? 2000 : heightAt(this.t, x, y, 0).h + 3; }
+    // (the car's own road when it's a car: its heading and last road keep it on its level at a bridge)
+    castTop(x, y, p = null) { return this.t.pad ? 2000 : heightAt(this.t, x, y, p?.angle ?? 0, p?.roadI).h + 3; }
 
     // Ground height (m) under a world point: cast down from a little above the road it's on
     groundBelow(x, y) {
@@ -235,7 +256,8 @@ export class SimWorld {
         body.setMassProperties({ mass: C.MASS, centerOfMass: Vector3.FromArray(CAR.COM), inertia: Vector3.FromArray(CAR.INERTIA), inertiaOrientation: Quaternion.Identity() });
         body.setPrestepType(PhysicsPrestepType.TELEPORT); // place(): the game moves it outright
         body.setCollisionCallbackEnabled(true);
-        const car = { body, node, shape, ghost: null, ctl: null, last: null, parked: false, wallHit: 0, wheels: WHEELS.map(() => ({ comp: 0, prev: 0, on: false })) };
+        const car = { body, node, shape, ghost: null, ctl: null, last: null, parked: false, wallHit: 0, touch: 0, wheels: WHEELS.map(() => ({ comp: 0, on: false })),
+            contact: WHEELS.map(() => ({ on: false, Fz: 0, n: new Vector3(), at: new Vector3() })) };
         this.cars.set(p, car);
         this.byBody.set(body, p);
         this.setGhost(p, ghost);
@@ -275,7 +297,6 @@ export class SimWorld {
         const v = new Vector3((p.vx || 0) / sc, p.vz || 0, (p.vy || 0) / sc), w = p.w?.length === 3 ? Vector3.FromArray(p.w) : Vector3.Zero();
         body.setLinearVelocity(v);
         body.setAngularVelocity(w);
-        for (const s of car.wheels) s.on = false; // no damping spike from the old compression
         car.last = { x: p.x, y: p.y, angle: p.angle, vx: p.vx, vy: p.vy, h: p.h };
         // put down at rest it stays exactly there, unless it was put down touching another car (the solver parts them)
         if (v.length() < REST_V && w.length() < REST_W && !this.touching(p)) this.park(p);
@@ -291,7 +312,7 @@ export class SimWorld {
 
     // Standing at rest on the ground under (p.x, p.y): square to the surface, on its springs' static compression
     restPose(p, node) {
-        const sc = this.sc, X = p.x / sc, Z = p.y / sc, r = this.hit, top = this.castTop(p.x, p.y);
+        const sc = this.sc, X = p.x / sc, Z = p.y / sc, r = this.hit, top = this.castTop(p.x, p.y, p);
         this.physics.raycastToRef(new Vector3(X, top, Z), new Vector3(X, top - (this.t.pad ? 4000 : 60), Z), r, this.rayQuery);
         const h = r.hasHit ? r.hitPointWorld.y : this.t.pad ? 0 : groundGrid(this.t).at(p.x, p.y), n = r.hasHit ? r.hitNormalWorld.clone() : Vector3.Up();
         const yaw = yawQ(p.angle || 0), tilt = Quaternion.FromUnitVectorsToRef(Vector3.Up(), n.normalize(), new Quaternion());
@@ -314,7 +335,6 @@ export class SimWorld {
         if (!car.parked) return;
         car.parked = false;
         car.body.setMotionType(PhysicsMotionType.DYNAMIC);
-        for (const s of car.wheels) s.on = false;
     }
 
     // Follow the game: a car whose state was written since the last read (a teleport, a grid reset, a velocity scaled
@@ -349,7 +369,7 @@ export class SimWorld {
     step(dt) {
         const h = dt / SUBSTEPS, bodies = this.physics.getBodies();
         this.contacts.length = 0;
-        for (const car of this.cars.values()) car.wallHit = 0;
+        for (const car of this.cars.values()) car.wallHit = car.touch = 0;
         for (const [p, car] of this.cars) {
             if (car.parked && pedals(car.ctl)) this.wake(p);
             // standing: not rolling forward as the tick starts (a tick that starts rolling ends stopped at most)
@@ -368,28 +388,26 @@ export class SimWorld {
 
     // Suspension, tyres, aero and the stability help for one substep, as impulses at the points they act
     forces(p, car, h, ctl) {
-        const { body, node } = car, { input, grounds, assist, grip, dragMul } = ctl;
+        const { body, node } = car, { input, grounds, assist, grip, dragMul } = ctl, X = SCRATCH;
         const q = node.rotationQuaternion, pos = node.position;
-        const v = body.getLinearVelocity(), w = body.getAngularVelocity();
-        const fwd = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
-        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(q), right = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
-        const com = pos.add(Vector3.FromArray(CAR.COM).applyRotationQuaternionInPlace(q));
+        const v = X.v, w = X.w;
+        body.getLinearVelocityToRef(v);
+        body.getAngularVelocityToRef(w);
+        const fwd = AXIS_X.applyRotationQuaternionToRef(q, X.fwd), up = AXIS_Y.applyRotationQuaternionToRef(q, X.up), right = AXIS_Z.applyRotationQuaternionToRef(q, X.right);
+        const com = COM.applyRotationQuaternionToRef(q, X.com).addInPlace(pos);
         const vf = Vector3.Dot(v, fwd), speed = v.length();
-        const push = (F, at) => body.applyImpulse(F.scale(h), at);
+        const push = (F, k, at) => body.applyImpulse(F.scaleToRef(k * h, X.imp), at); // F × k for one substep, at a world point
         // Aero: drag against the motion, downforce on the axles (it loads the springs, so the tyres feel it)
         const down = 0.5 * C.RHO * C.CLA * speed * speed, drag = 0.5 * C.RHO * C.CDA * dragMul * speed * speed;
-        if (speed > 0.1) push(v.scale(-drag / speed), com);
-        for (const [x, share] of [[CAR.WHEEL_X, CAR.FRONT_AERO], [-CAR.WHEEL_X, 1 - CAR.FRONT_AERO]]) {
-            push(up.scale(-down * share), pos.add(new Vector3(x, CAR.COM[1], 0).applyRotationQuaternionInPlace(q)));
-        }
+        if (speed > 0.1) push(v, -drag / speed, com);
+        AXLE_F.applyRotationQuaternionToRef(q, X.at).addInPlace(pos);
+        push(up, -down * CAR.FRONT_AERO, X.at);
+        AXLE_R.applyRotationQuaternionToRef(q, X.at).addInPlace(pos);
+        push(up, -down * (1 - CAR.FRONT_AERO), X.at);
         // Steering: a speed-sensitive lock that just reaches the grip limit at full input (keyboard taps stay
         // proportional), plus the steering help's extra lock at low speed
         const aMax = (grip * (C.MASS * C.G + down)) / C.MASS;
-        const kHelp = assist.steer * Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - Math.abs(vf) * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
-        // (a near-neutral car reaches its limit at about the kinematic angle L / R: the slip angles front and rear cancel)
-        const lock = Math.min(((1 + C.ASSIST_STEER * kHelp) * C.MAX_STEER) / (1 + Math.abs(vf) / C.STEER_FADE),
-            Math.atan((TUNE.LOCK_MARGIN * C.WHEELBASE * aMax) / Math.max(vf * vf, 1)));
-        const steer = (input.steer || 0) * lock;
+        const steer = (input.steer || 0) * steerLock(vf, grip, assist.steer), cs = Math.cos(steer), ss = Math.sin(steer);
         p.steer = steer;
         // Longitudinal demand (N): power through the rear, brakes on all four by load, a slow reverse
         const throttle = input.throttle || 0, pedal = input.brake || 0, brk = pedal * (1 - C.BRAKE_STEER_GIVE * Math.abs(input.steer || 0));
@@ -405,23 +423,34 @@ export class SimWorld {
         } else if (throttle > 0) brake = throttle; // throttle while rolling backwards brakes
         else if (pedal > 0) drive = reverse(pedal);
         const hold = throttle === 0 && pedal === 0 && Math.abs(vf) < 0.5; // parked: the brakes hold it
-        let latUsed = 0, latMax = 0, loadSum = 0;
-        WHEELS.forEach((wh, k) => {
-            const st = car.wheels[k], len = CAR.REST + CAR.WHEEL_R, r = this.hit, wasOn = st.on;
-            const anchor = pos.add(wh.local.applyRotationQuaternion(q));
-            this.physics.raycastToRef(anchor, anchor.add(up.scale(-len)), r, this.rayQuery);
-            st.on = r.hasHit;
-            if (!r.hasHit) { st.comp = 0; return; }
-            const comp = len - r.hitDistance, rate = wasOn ? (comp - st.prev) / h : 0;
-            st.prev = st.comp = comp;
-            const n = r.hitNormalWorld.clone(), at = r.hitPointWorld.clone();
-            const Fz = Math.max(0, CAR.K * comp + CAR.DAMP * rate + (comp > CAR.REST ? CAR.BUMP_K * (comp - CAR.REST) : 0));
-            push(up.scale(Fz), at);
-            loadSum += Fz;
+        // The wheels in two passes, from the body's state alone (a rewound car replays exactly): first every wheel's
+        // contact and load (springs, and dampers on the speed the wheel's anchor moves along the suspension), then the
+        // tyre forces, each wheel's load share known
+        const len = CAR.REST + CAR.WHEEL_R, r = this.hit, W4 = car.contact;
+        let loadSum = 0;
+        for (let k = 0; k < 4; k++) {
+            const st = car.wheels[k], c = W4[k];
+            const anchor = WHEELS[k].local.applyRotationQuaternionToRef(q, X.anchor).addInPlace(pos);
+            this.physics.raycastToRef(anchor, up.scaleToRef(-len, X.down).addInPlace(anchor), r, this.rayQuery);
+            st.on = c.on = r.hasHit;
+            if (!r.hasHit) { st.comp = 0; continue; }
+            const comp = len - r.hitDistance;
+            st.comp = comp;
+            c.n.copyFrom(r.hitNormalWorld); c.at.copyFrom(r.hitPointWorld);
+            const rate = -Vector3.Dot(Vector3.CrossToRef(w, anchor.subtractToRef(com, X.tmp), X.pv).addInPlace(v), up); // compressing: +
+            c.Fz = Math.max(0, CAR.K * comp + CAR.DAMP * rate + (comp > CAR.REST ? CAR.BUMP_K * (comp - CAR.REST) : 0));
+            loadSum += c.Fz;
+        }
+        let latUsed = 0, latMax = 0;
+        for (let k = 0; k < 4; k++) {
+            const wh = WHEELS[k], c = W4[k];
+            if (!c.on) continue;
+            const n = c.n, at = c.at, Fz = c.Fz;
+            push(up, Fz, at);
             // Tyre frame on the ground plane, the front wheels turned
-            const hd = wh.front ? fwd.scale(Math.cos(steer)).addInPlace(right.scale(Math.sin(steer))) : fwd.clone();
-            const wf = hd.subtract(n.scale(Vector3.Dot(hd, n))).normalize(), wl = Vector3.Cross(n, wf); // wl: the wheel's left
-            const pv = v.add(Vector3.Cross(w, at.subtract(com))), vl = Vector3.Dot(pv, wf), vs = Vector3.Dot(pv, wl);
+            const hd = wh.front ? fwd.scaleToRef(cs, X.hd).addInPlace(right.scaleToRef(ss, X.tmp)) : X.hd.copyFrom(fwd);
+            const wf = hd.subtractInPlace(n.scaleToRef(Vector3.Dot(hd, n), X.tmp)).normalize(), wl = Vector3.CrossToRef(n, wf, X.wl); // wl: the wheel's left
+            const pv = Vector3.CrossToRef(w, at.subtractToRef(com, X.tmp), X.pv).addInPlace(v), vl = Vector3.Dot(pv, wf), vs = Vector3.Dot(pv, wl);
             // cap: grip for drive and brakes (in a straight line the loaded tyres all reach their peak); cornering can draw
             // up to the tyre's own peak (TUNE.TYRE_PEAK)
             const surf = grounds?.[k] || null, cap = (surf ? surf.mu : grip) * Fz, capLat = cap * TUNE.TYRE_PEAK;
@@ -430,27 +459,25 @@ export class SimWorld {
             const Fy = -Math.sign(slip) * capLat * Math.sin(CAR.TYRE_C * Math.atan(CAR.TYRE_B * Math.abs(slip)));
             // longitudinal: this wheel's share of drive and brakes, within what cornering leaves of the friction circle
             // (cornering first, as the old model's assists and today's traction control: a keyboard's full throttle
-            // out of a bend doesn't spin the car), then rolling resistance and grass or gravel drag
+            // out of a bend doesn't spin the car), then rolling resistance and grass or gravel drag.
             // stopF: what stops this wheel's share of the car (its share of the load) within this substep
-            const free = Math.sqrt(Math.max(0, cap * cap - Fy * Fy)), share = (C.MASS * Fz) / Math.max(car.loadSum || C.MASS * C.G, 1), stopF = (Math.abs(vl) * share) / h;
+            const free = Math.sqrt(Math.max(0, cap * cap - Fy * Fy)), share = (C.MASS * Fz) / Math.max(loadSum, 1), stopF = (Math.abs(vl) * share) / h;
             let Fx = wh.front ? 0 : drive / 2;
             if (surf && Fx > 0) Fx = Math.min(Fx, (surf.driveG * C.G * C.MASS) / 2);
             Fx = Math.max(-free, Math.min(free, Fx));
             if (brake > 0) Fx -= Math.sign(vl) * Math.min(brake * free, stopF);
             Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz + (surf ? surf.drag * Math.abs(vl) * share : 0), stopF);
-            push(wf.scale(Fx).addInPlace(wl.scale(Fy)), at);
+            push(wf.scaleInPlace(Fx).addInPlace(wl.scaleInPlace(Fy)), 1, at);
             latUsed += Math.abs(Fy); latMax += capLat;
-        });
+        }
         // Stability help (always on, as the old model's YAW_ASSIST / MAX_SLIP): the yaw rate is pulled toward what the
         // steering asks for within grip, the harder the further the car slides, so a keyboard driver never spins
         const vr = Vector3.Dot(v, right), vh = Math.hypot(vf, vr), beta = vh > 3 ? Math.atan2(vr, Math.abs(vf)) : 0;
         if (vh > 3) {
             const want = -Math.max(-aMax / vh, Math.min(aMax / vh, (vf / C.WHEELBASE) * Math.tan(steer)));
             const k = Math.min(1, Math.max(0, (Math.abs(beta) - 0.06) / (C.MAX_SLIP - 0.06)));
-            const tq = -(Vector3.Dot(w, up) - want) * CAR.YAW_GAIN * k * C.MASS * CAR.INERTIA[1];
-            body.applyAngularImpulse(up.scale(tq * h));
+            if (k > 0) body.applyAngularImpulse(up.scaleToRef(-(Vector3.Dot(w, up) - want) * CAR.YAW_GAIN * k * C.MASS * CAR.INERTIA[1] * h, X.imp));
         }
-        car.loadSum = loadSum; // the next substep's load shares
         p.latUse = latMax ? Math.min(1, latUsed / latMax) : 0;
         p.slip = Math.abs(beta);
     }
@@ -476,6 +503,7 @@ export class SimWorld {
         p.speed = ((v.x * fwd.x + v.z * fwd.z) / fh) * sc;
         p.susp = car.wheels.map((s) => (s.on ? s.comp : -1)); // the renderer's wheels
         p.hitWall = car.wallHit; // impulse (N s) into the barriers over the last step: crash sounds, stewards, tests
+        p.touch = car.touch;     // contacts with anything over the last step (barriers, the ground under the body, other cars)
         car.last = { x: p.x, y: p.y, angle: p.angle, vx: p.vx, vy: p.vy, h: p.h };
     }
 

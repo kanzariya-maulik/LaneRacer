@@ -33,7 +33,7 @@ export function encodeFast(pkt) {
         d.setInt16(o + 34, clamp((e[15] ?? 0) * 10, -32768, 32767), true);
         for (let k = 0; k < 3; k++) d.setInt16(o + 36 + 2 * k, clamp((e[16 + k] ?? 0) * 32767, -32767, 32767), true);
         d.setInt16(o + 42, clamp((e[19] ?? 0) * 100, -32768, 32767), true);
-        for (let k = 0; k < 3; k++) d.setInt16(o + 44 + 2 * k, clamp((e[20 + k] ?? 0) * 1000, -32768, 32767), true);
+        for (let k = 0; k < 3; k++) d.setInt16(o + 44 + 2 * k, clamp((e[20 + k] ?? 0) * 500, -32768, 32767), true); // ±65 rad/s
         o += CAR;
     }
     return buf;
@@ -52,7 +52,7 @@ export function decodeFast(buf) {
             d.getInt32(o + 30, true), d.getUint16(o + 26, true) / 65535, d.getUint8(o + 2),
             d.getUint16(o + 28, true) / 10, d.getInt8(o + 3),
             d.getInt16(o + 34, true) / 10, ...[0, 1, 2].map((k) => d.getInt16(o + 36 + 2 * k, true) / 32767),
-            d.getInt16(o + 42, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 44 + 2 * k, true) / 1000)];
+            d.getInt16(o + 42, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 44 + 2 * k, true) / 500)];
     }
     return { s: d.getUint32(1, true), t: d.getFloat64(5, true), g: d.getFloat64(13, true), c };
 }

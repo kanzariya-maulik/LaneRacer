@@ -8,32 +8,57 @@ let D;
 before(async () => { D = await import('../public/js/sim/drive.js'); });
 const io = { emit() {}, volatile: { emit() {} } };
 
-test('driveCar moves a car exactly like Game.drive', () => {
+// The predictor rewinds to the server's car and replays the inputs since (a handful of ticks): over a window like that
+// two worlds must agree. Driving on its wheels, they do to the micrometre: the car's forces come from its rigid body
+// alone. With the body itself in contact (a barrier, another car, the chassis on the ground after a crash) they need not:
+// Havok keeps contact points from step to step (warm starting), state a rewind can't carry, so a crash is corrected from
+// the server (the predictor blends that away). Every WINDOW ticks b takes a's full state,
+// as from a server packet; returns the largest gap (m) over the windows with no barrier contact, and how many there were
+const WINDOW = 20, BODY = ['x', 'y', 'angle', 'vx', 'vy', 'speed', 'h', 'q', 'vz', 'w', 'wear', 'tyreGrip', 'roadI'];
+function inStep(ticks, drive, a, b, sc, watch = () => 0) {
+    let worst = 0, inWindow = 0, wall = 0, clean = 0, windows = 0, err = 0;
+    const close = () => { windows++; if (!wall) { clean++; worst = Math.max(worst, inWindow); err = Math.max(err, watch.peak || 0); } };
+    for (let k = 0; k < ticks; k++) {
+        if (k % WINDOW === 0) {
+            if (k) close();
+            for (const f of BODY) if (a[f] !== undefined) b[f] = Array.isArray(a[f]) ? [...a[f]] : a[f];
+            inWindow = wall = 0; watch.peak = 0;
+        }
+        drive(k);
+        wall += (a.touch || 0) + (b.touch || 0); // the body touched something: a barrier, a kerb, the ground
+        inWindow = Math.max(inWindow, Math.hypot(a.x - b.x, a.y - b.y) / sc);
+        watch.peak = Math.max(watch.peak || 0, watch(a, b));
+    }
+    close();
+    return { worst, clean, windows, err };
+}
+
+test('driveCar moves a car like Game.drive: a prediction window apart by under 1 mm', () => {
     const t = Track.load('monza');
     const g = new Game(io, [{ id: 'a', username: 'A', teamId: 'redbull', assist: 'full' }], t, { maxLaps: 9, qualifying: false }, () => {});
     const p = g.players.a, q = JSON.parse(JSON.stringify(p));
-    p.input = q.input = { steer: 0.3, throttle: 1, brake: 0, drs: false };
-    for (let k = 0; k < 300; k++) { g.drive(p); D.driveCar(q, q.input, t, 1 / 60); }
-    for (const f of ['x', 'y', 'vx', 'vy', 'angle', 'speed', 'steer']) assert.strictEqual(q[f], p[f], f);
+    const input = (k) => ({ steer: 0.25 * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false }); // weaving down the straight
+    const r = inStep(300, (k) => { p.input = q.input = input(k); g.drive(p); D.driveCar(q, q.input, t, 1 / 60); }, p, q, t.scale);
+    assert.ok(r.clean >= r.windows / 2, `only ${r.clean} of ${r.windows} windows clear of the barriers`);
+    assert.ok(r.worst < 0.001, `${(r.worst * 1000).toFixed(2)} mm apart`);
 });
 
-test('driveCar on the client copy of the track (JSON round trip, as sent in game_init) matches the server', () => {
+test('driveCar on the client copy of the track (JSON round trip, as sent in game_init) keeps with the server', () => {
     const Tr = require('../src/game/Track');
     for (const id of Tr.TRACK_IDS) {
         const t = Tr.load(id), wire = JSON.parse(JSON.stringify(t));
         const a = { ...JSON.parse(JSON.stringify(t.startPositions[0])), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0 };
         a.lastSafeX = a.x; a.lastSafeY = a.y;
         const b = { ...a };
-        for (let k = 0; k < 900; k++) {
-            const input = { steer: Math.sin(k / 40), throttle: 1, brake: k % 200 > 180 ? 1 : 0, drs: false };
-            D.driveCar(a, input, t, 1 / 60); D.driveCar(b, input, wire, 1 / 60);
-        }
-        for (const f of ['x', 'y', 'vx', 'vy', 'angle']) assert.strictEqual(b[f], a[f], `${id} ${f}`);
+        const input = (k) => ({ steer: 0.25 * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false }); // weaving down the straight
+        const r = inStep(300, (k) => { D.driveCar(a, input(k), t, 1 / 60); D.driveCar(b, input(k), wire, 1 / 60); }, a, b, t.scale);
+        assert.ok(r.clean >= r.windows / 2, `${id}: only ${r.clean} of ${r.windows} windows clear of the barriers`);
+        assert.ok(r.worst < 0.001, `${id}: ${(r.worst * 1000).toFixed(2)} mm apart`);
     }
 });
 
 test('driveCar feels the real hills: full throttle up Raidillon (Spa) ends slower than the same run with the hills flattened', () => {
-    const spa = Track.load('spa'), flat = { ...spa, grade: null, vcurv: null };
+    const spa = Track.load('spa'), flat = { ...spa, z: null, grade: null, vcurv: null }; // the hills are the road's heights (z) now
     const i = spa.cum.findIndex((c) => c / spa.scale >= 1150), a = spa.path[i], b = spa.path[i + 1]; // climbing out of Eau Rouge
     const run = (t) => {
         const p = { x: a.x, y: a.y, angle: Math.atan2(b.y - a.y, b.x - a.x), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'off' };
@@ -93,18 +118,17 @@ test("Fairmont: a car on either leg swerving across at the hairpin's two close l
     }
 });
 
-test('tyre wear is identical on the server and the client copy of the track', () => {
+test('tyre wear keeps with the server on the client copy of the track', () => {
     const t = Track.load('suzuka'), wire = JSON.parse(JSON.stringify(t));
     const a = { ...JSON.parse(JSON.stringify(t.startPositions[0])), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0,
         compound: 'S', wear: 0, wearPerM: 1 / 3000, tyreGrip: 1.06 };
     a.lastSafeX = a.x; a.lastSafeY = a.y;
     const b = { ...a };
-    for (let k = 0; k < 900; k++) {
-        const input = { steer: Math.sin(k / 40), throttle: 1, brake: k % 200 > 180 ? 1 : 0, drs: false };
-        D.driveCar(a, input, t, 1 / 60); D.driveCar(b, input, wire, 1 / 60);
-    }
+    const input = (k) => ({ steer: 0.25 * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false }); // weaving down the straight
+    const r = inStep(300, (k) => { D.driveCar(a, input(k), t, 1 / 60); D.driveCar(b, input(k), wire, 1 / 60); }, a, b, t.scale, (x, y) => Math.abs(x.wear - y.wear));
     assert.ok(a.wear > 0);
-    for (const f of ['x', 'y', 'wear', 'tyreGrip']) assert.strictEqual(b[f], a[f], f);
+    assert.ok(r.clean >= r.windows / 2, `only ${r.clean} of ${r.windows} windows clear of the barriers`);
+    assert.ok(r.err < 1e-9, `wear apart by ${r.err}`);
 });
 
 test('assistBrake: set only when the braking help brakes harder than the driver', () => {

@@ -10,7 +10,7 @@ test('binary fast update round-trips every field within its rounding', () => {
     assert.strictEqual(out.s, 123456);
     assert.strictEqual(out.t, 4567.891);
     assert.strictEqual(out.g, 4500.123);
-    const tol = [0, 0.01, 0.01, 1e-5, 0.05, 1e-4, 0, 0.05, 0.05, 1e-3, 0, 2e-5, 0, 0.05, 0, 0.05, 4e-5, 4e-5, 4e-5, 0.005, 5e-4, 5e-4, 5e-4];
+    const tol = [0, 0.01, 0.01, 1e-5, 0.05, 1e-4, 0, 0.05, 0.05, 1e-3, 0, 2e-5, 0, 0.05, 0, 0.05, 4e-5, 4e-5, 4e-5, 0.005, 1e-3, 1e-3, 1e-3];
     out.c[0].forEach((v, i) => assert.ok(Math.abs(v - e[i]) <= tol[i], `field ${i}: ${v} vs ${e[i]}`));
     assert.strictEqual(out.c[1][10], -1, 'no input applied yet');
     assert.strictEqual(out.c[1][14], 0, 'slack defaults to 0');
