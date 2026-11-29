@@ -92,7 +92,9 @@ const waiting = new Map(); // teamId → [RawTexture] to fill when the worker an
 function paint(teamId, tex) {
     if (typeof Worker === 'undefined') { tex.update(paintLivery(teamId, ATLAS)); return; }
     if (!worker) {
-        worker = new Worker(new URL('../livery-worker.js', import.meta.url), { type: 'module' });
+        // from the page, not this module: the game runs bundled (dist/game3d.js), carview.html straight from js/; the worker
+        // imports carShape.js alone, so it stays an unbundled module either way
+        worker = new Worker(new URL('js/livery-worker.js', document.baseURI), { type: 'module' });
         worker.onmessage = ({ data: d }) => {
             const px = new Uint8Array(d.pixels);
             for (const t of waiting.get(d.teamId) || []) if (!t.isDisposed?.()) t.update(px);

@@ -1,4 +1,4 @@
-// Paints team liveries for carModel.js off the main thread (the first one also maps the car's surfaces: ~0.3 s)
+// Paints team liveries for render/carModel.js off the main thread (the first one also maps the car's surfaces: ~0.3 s)
 import { paintLivery } from './carShape.js';
 
 self.onmessage = ({ data: d }) => {

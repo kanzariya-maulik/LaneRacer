@@ -4,6 +4,10 @@
 // units, right-handed (scene.useRightHandedSystem).
 import { Engine } from '@babylonjs/core/Engines/engine.js';
 import { WebGPUEngine } from '@babylonjs/core/Engines/webgpuEngine.js';
+// Babylon 9 ships each engine feature (render targets, multi-render targets for the geometry buffer, raw and dynamic
+// textures, queries...) as a side-effect module: both backends' full sets, so no feature is a silent stub on either
+import '@babylonjs/core/Engines/Extensions/index.js';
+import '@babylonjs/core/Engines/WebGPU/Extensions/index.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
@@ -11,7 +15,6 @@ import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator.js';
-import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
@@ -21,6 +24,7 @@ import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipe
 import { SSRRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssrRenderingPipeline.js';
 import { TAARenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/taaRenderingPipeline.js';
 import { FSR1RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/fsr1RenderingPipeline.js';
+import { Tools } from '@babylonjs/core/Misc/tools.js';
 import '@babylonjs/core/Rendering/prePassRendererSceneComponent.js';
 import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
@@ -36,7 +40,13 @@ import { LEVELS } from '../quality.js';
 const SHADOW_REACH_M = 300; // cascades over the first 300 m of view: crisp on the car and kerbs, still there on far stands
 const SKY_SIZE = 0.9;       // the sky box, as a share of the camera's far plane (inside it, outside everything else)
 
+// WebGPU compiles the shaders written in GLSL (the sky, some post passes) with twgsl and glslang, which Babylon fetches from
+// its CDN: LAN play has no internet, so from node_modules' own copies (server.js serves /vendor/@babylonjs)
+if (typeof window !== 'undefined') Tools.ScriptBaseUrl = '/vendor/@babylonjs/core/assets';
+
 const color3 = (c) => (typeof c === 'number' ? Color3.FromHexString(`#${c.toString(16).padStart(6, '0')}`) : Color3.FromHexString(c));
+
+const meshesOf = (node) => [...(node.getBoundingInfo ? [node] : []), ...node.getChildMeshes(false)];
 
 export class Stage {
     // WebGPU where the browser has it (unless ?webgl), else WebGL2. Reverse depth: a 6 cm near plane stays precise out
@@ -89,6 +99,7 @@ export class Stage {
         this.pipelines = [];
         this.level = null;
         this.scale = 6;
+        this.renderScale = 1;
     }
 
     // Shadows, fog, draw distance and the post chain for a quality level and the session's sky. Kept between sessions
@@ -124,14 +135,15 @@ export class Stage {
         this.buildPost(Q.effects);
     }
 
-    // Meshes that cast shadows (cars, barriers, stands, trees); every mesh receives them (receiveShadows)
-    castShadows(mesh) {
+    // Meshes that cast shadows (cars, barriers, stands, trees); every mesh receives them (receiveShadows). A node's meshes
+    // below it: the node itself only when it is a mesh (a TransformNode has no bounds for the cascades)
+    castShadows(node) {
         if (!this.shadows) return;
-        for (const m of [mesh, ...mesh.getChildMeshes(false)]) this.shadows.addShadowCaster(m, false);
+        for (const m of meshesOf(node)) this.shadows.addShadowCaster(m, false);
     }
-    dropShadows(mesh) {
+    dropShadows(node) {
         if (!this.shadows) return;
-        for (const m of [mesh, ...mesh.getChildMeshes(false)]) this.shadows.removeShadowCaster(m, false);
+        for (const m of meshesOf(node)) this.shadows.removeShadowCaster(m, false);
     }
 
     buildPost(effects) {
@@ -168,6 +180,7 @@ export class Stage {
         main.imageProcessing.vignetteWeight = 1.2;
         this.pipelines.push(main);
         if (has('fsr1')) this.pipelines.push(new FSR1RenderingPipeline('fsr', scene, [camera]));
+        this.setRenderScale(this.renderScale);
         if (has('lensflare') && this.day) this.flares = this.lensFlares();
     }
 
@@ -263,6 +276,15 @@ export class Stage {
     // Place the shadow cascades and the sun's glare around what the camera looks at
     follow(target) {
         if (this.sun) this.sun.position = target.add(this.toSun.scale(1900 * (this.scale / 6)));
+    }
+
+    // Internal render resolution, a share of the screen's (quality.js adaptStep): FSR 1 upscales from it where the level
+    // has it, else the canvas itself draws fewer pixels
+    setRenderScale(ratio) {
+        this.renderScale = ratio;
+        const fsr = this.pipelines.find((p) => p instanceof FSR1RenderingPipeline), dpr = Math.min(window.devicePixelRatio || 1, this.Q?.dpr ?? 1);
+        if (fsr) fsr.scaleFactor = 1 / ratio;
+        this.engine.setHardwareScalingLevel(1 / (fsr ? dpr : dpr * ratio));
     }
 
     resize() { this.engine.resize(); }

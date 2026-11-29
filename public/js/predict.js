@@ -3,6 +3,7 @@
 import { driveCar } from './sim/drive.js';
 import { SimWorld } from './sim/hk.js';
 import { gripOf } from './sim/tyres.js';
+import { slerp, turn } from './netsync.js';
 
 export const STEP_S = 1 / 60;
 export const SNAP_M = 5;              // corrections this big snap (reset, teleport)
@@ -28,7 +29,7 @@ export class Predictor {
         this.track = track;
         this.assist = assist;             // must match the server's setting for this player, or every tick corrects
         this.car = null;
-        this.prev = { x: 0, y: 0, angle: 0 };
+        this.prev = { x: 0, y: 0, angle: 0, h: undefined, q: null };
         this.pending = [];
         this.off = { x: 0, y: 0, angle: 0 };
         this.lastError = 0;
@@ -80,7 +81,7 @@ export class Predictor {
         if (this.tyres) Object.assign(this.car, this.tyres);
         if (this.formState) Object.assign(this.car, this.formState);
         this.load(e);
-        this.prev = { x: this.car.x, y: this.car.y, angle: this.car.angle };
+        this.prev = { x: this.car.x, y: this.car.y, angle: this.car.angle, h: this.car.h, q: this.car.q };
         this.pending = [];
         this.off = { x: 0, y: 0, angle: 0 };
         this.lastS = -1;
@@ -88,7 +89,7 @@ export class Predictor {
 
     step(input) {
         if (!this.car) return;
-        this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle;
+        this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle; this.prev.h = this.car.h; this.prev.q = this.car.q; // read() makes a new q each step
         const k = Math.exp(-STEP_S / BLEND_TAU_S);
         this.off.x *= k; this.off.y *= k; this.off.angle *= k;
         if (this.finished) return;                        // the server parks finished cars
@@ -124,7 +125,7 @@ export class Predictor {
             this.off.angle += Math.atan2(Math.sin(ba - this.car.angle), Math.cos(ba - this.car.angle));
         } else {
             this.off.x = this.off.y = this.off.angle = 0;
-            this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle;
+            this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle; this.prev.h = this.car.h; this.prev.q = this.car.q;
         }
     }
 
@@ -135,14 +136,21 @@ export class Predictor {
         this.car = null;
     }
 
-    // Render pose between the last two steps (alpha 0..1) plus the decaying correction; written into out
+    // Render pose between the last two steps (alpha 0..1) plus the decaying correction; written into out. The body: h
+    // and q interpolated the same way (q turned by the heading correction, so it faces out.angle), susp as last stepped
     pose(alpha, out) {
-        const c = this.car;
-        out.x = this.prev.x + (c.x - this.prev.x) * alpha + this.off.x;
-        out.y = this.prev.y + (c.y - this.prev.y) * alpha + this.off.y;
-        out.angle = lerpAngle(this.prev.angle, c.angle, alpha) + this.off.angle;
+        const c = this.car, p = this.prev;
+        out.x = p.x + (c.x - p.x) * alpha + this.off.x;
+        out.y = p.y + (c.y - p.y) * alpha + this.off.y;
+        out.angle = lerpAngle(p.angle, c.angle, alpha) + this.off.angle;
         out.speed = c.speed;
         out.steer = c.steer;
+        out.susp = c.susp;
+        if (Number.isFinite(c.h) && c.q?.length === 4) {
+            const from = Number.isFinite(p.h) && p.q?.length === 4 ? p : c;
+            out.h = from.h + (c.h - from.h) * alpha;
+            out.q = turn(slerp(from.q, c.q, alpha, Array.isArray(out.q) ? out.q : [0, 0, 0, 1]), this.off.angle);
+        } else { out.h = undefined; out.q = null; }
         return out;
     }
 }

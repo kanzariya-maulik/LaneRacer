@@ -171,3 +171,15 @@ test('held throttle on the grid: the predicted car stays put until the foot is l
     for (let k = 31; k < 60; k++) pr.step({ seq: k, steer: 0, throttle: 1, brake: 0, drs: false });
     assert.ok(Math.hypot(pr.car.x - a.x, pr.car.y - a.y) / sc > 0.2, 'lifted and pressed again: it drives');
 });
+
+test('the pose carries the body: height, orientation facing the pose\'s angle (correction included), springs', () => {
+    const t = Track.load('monza'), pr = new P.Predictor(t, 'full'), sc = t.scale;
+    pr.reset([0, t.path[10].x, t.path[10].y, t.path[10].angle ?? 0, 0, 0, 0, 0, 0, 0, 1]);
+    for (let k = 0; k < 30; k++) pr.step({ seq: 2 + k, steer: 0.2, throttle: 1, brake: 0, drs: false });
+    pr.onServer([0, pr.car.x + 0.3 * sc, pr.car.y, pr.car.angle + 0.05, pr.car.speed, 0, 0, 0, 0, 0, 31], 5); // a small correction to blend out
+    pr.step({ seq: 32, steer: 0.2, throttle: 1, brake: 0, drs: false }); // (that entry had no body: the next step has one)
+    const p = pr.pose(0.5, {}), [x, y, z, w] = p.q;
+    assert.ok(Number.isFinite(p.h) && Math.abs(p.h - pr.car.h) < 0.5 * sc, `h ${p.h}`);
+    assert.ok(Math.abs(Math.atan2(2 * (x * z - w * y), 1 - 2 * (y * y + z * z)) - p.angle) < 0.02, 'q faces the drawn angle');
+    assert.strictEqual(p.susp?.length, 4);
+});

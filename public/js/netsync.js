@@ -1,6 +1,9 @@
 // Snapshot buffer + interpolation for the 60 Hz fast updates. Pure, shared by game3d.js and the node tests.
 // Packet: { s: seq, t: session clock (s, never frozen), g: race time (s),
-//           c: [[idx, x, y, angle, speed, steer, flags, vx, vy, tow, lastSeq], ...] }
+//           c: [[idx, x, y, angle, speed, steer, flags, vx, vy, tow, lastSeq, wear, stop, stopT, slack,
+//                h, qx, qy, qz, vz, wx, wy, wz], ...] } (15-22: the rigid body, netcodec.js format 2)
+// A pose: { x, y, angle, speed, steer, flags, h, q }: h the body's height (world units) and q its quaternion [x, y, z, w]
+// (null for entries without the body), turned so its heading is always the pose's angle
 export const INTERP_S = 0.05;     // fixed delay (tests); the game uses the adaptive targetDelayS()
 export const EXTRAP_MAX_S = 0.25; // past the newest snapshot, dead-reckon on the arc this long, then hold
 export const TICK_S = 1 / 60;
@@ -17,6 +20,44 @@ export const FLAGS = { inPit: 1, limiter: 2, drs: 4, drsAvailable: 8, finished: 
 export function decodeFlags(f, out = {}) {
     for (const k in FLAGS) out[k] = (f & FLAGS[k]) !== 0;
     return out;
+}
+
+// The body's orientation: quaternion helpers (Hamilton, x y z w, as Babylon and hk.js read())
+const BODY = 15;
+// The entry's quaternion (w rebuilt, >= 0) into out, or null for an entry without the body
+function quatOf(e, out) {
+    if (!(e.length > BODY + 3)) return null;
+    const x = e[16], y = e[17], z = e[18];
+    out[0] = x; out[1] = y; out[2] = z; out[3] = Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z));
+    return out;
+}
+// Spherical interpolation a → b by f (the short way round), into out
+export function slerp(a, b, f, out) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], s = 1;
+    if (d < 0) { d = -d; s = -1; }
+    let ka = 1 - f, kb = f * s;
+    if (d < 0.9995) { const th = Math.acos(d), sn = Math.sin(th); ka = Math.sin((1 - f) * th) / sn; kb = (Math.sin(f * th) / sn) * s; }
+    for (let k = 0; k < 4; k++) out[k] = a[k] * ka + b[k] * kb;
+    const n = Math.hypot(out[0], out[1], out[2], out[3]) || 1;
+    for (let k = 0; k < 4; k++) out[k] /= n;
+    return out;
+}
+// q turned d more in heading (about world up; a heading a is a rotation of -a about +y), in place: tilt kept, so a
+// dead-reckoned or corrected angle and the drawn body agree
+export function turn(q, d) {
+    if (!d) return q;
+    const s = Math.sin(-d / 2), c = Math.cos(d / 2), [x, y, z, w] = q;
+    q[0] = c * x + s * z; q[1] = c * y + s * w; q[2] = c * z - s * x; q[3] = c * w - s * y;
+    return q;
+}
+const qa = [0, 0, 0, 1], qb = [0, 0, 0, 1];
+// Body height and orientation of a pose from entry e (or a and b at share f), heading `from` before the caller's turn
+function body(out, a, b = null, f = 0, dt = 0, scale = 6) {
+    const A = quatOf(a, qa), B = b && quatOf(b, qb);
+    if (!A || (b && !B)) { out.h = undefined; out.q = null; return; }
+    out.q = Array.isArray(out.q) ? out.q : [0, 0, 0, 1];
+    if (B) { slerp(A, B, f, out.q); out.h = a[BODY] + (b[BODY] - a[BODY]) * f; }
+    else { for (let k = 0; k < 4; k++) out.q[k] = A[k]; out.h = a[BODY] + (a[19] || 0) * scale * dt; } // rising or falling on
 }
 
 const toSnap = (pkt) => ({ s: pkt.s, t: pkt.t, g: pkt.g, cars: new Map(pkt.c.map((e) => [e[0], e])) });
@@ -137,6 +178,8 @@ function arc(e, dtS, scale, out) {
         out.angle = a + w * dt;
     }
     out.speed = v; out.steer = e[5]; out.flags = e[6];
+    body(out, e, null, 0, dt, scale);
+    if (out.q) turn(out.q, out.angle - a);
     return out;
 }
 
@@ -152,6 +195,7 @@ function hermite(a, b, ta, tb, renderT, out) {
     out.speed = a[4] + (b[4] - a[4]) * f;
     out.steer = a[5] + (b[5] - a[5]) * f;
     out.flags = f < 0.5 ? a[6] : b[6];
+    body(out, a, b, f); // the slerp's heading is the lerped angle
     return out;
 }
 
@@ -192,6 +236,7 @@ function fade(out, state, renderT) {
         state.blend = Math.max(0, state.blend - Math.max(0, renderT - (state.lt ?? renderT)));
         const k = state.blend / RECOVER_S;
         out.x += state.ox * k; out.y += state.oy * k; out.angle += state.oa * k;
+        if (out.q) turn(out.q, state.oa * k);
     }
     state.lt = renderT;
     return out;
@@ -221,5 +266,6 @@ export function samplePresent(buf, serverT, idx, out = {}, state = {}, scale = 6
     }
     Object.assign(state, { src: a, srcT: ta, lt: serverT, ox, oy, oa });
     out.x += ox; out.y += oy; out.angle += oa;
+    if (out.q) turn(out.q, oa);
     return out;
 }

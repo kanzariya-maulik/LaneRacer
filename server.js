@@ -11,15 +11,12 @@ const io = new Server(server);
 
 // Serve static files from the public directory
 // no-cache: browsers check back (a cheap 304 when unchanged) instead of guessing how long a file stays fresh, so every
-// player gets the current game code after an update (stale modules otherwise linger, the terrain worker's most of all)
+// player gets the current game code after an update (stale modules and the bundle otherwise linger)
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
-// Babylon.js and Havok served locally so LAN play works without internet
-app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three')));
-app.use('/vendor/babylon', express.static(path.join(__dirname, 'node_modules', 'babylonjs')));
-app.use('/vendor/babylon-loaders', express.static(path.join(__dirname, 'node_modules', 'babylonjs-loaders')));
-app.use('/vendor/babylon-materials', express.static(path.join(__dirname, 'node_modules', 'babylonjs-materials')));
+// Havok's WASM (sim/hk.js initHavok) served locally so LAN play works without internet
 app.use('/vendor/havok', express.static(path.join(__dirname, 'node_modules', '@babylonjs', 'havok')));
-// The ES module packages (car viewer's import map) and Babylon's meshopt decoder for the compressed car models
+// The ES module packages (car viewer's import map) and Babylon's own assets: the meshopt decoder for the compressed car
+// models, twgsl and glslang for WebGPU (render/stage.js)
 app.use('/vendor/@babylonjs', express.static(path.join(__dirname, 'node_modules', '@babylonjs')));
 
 // Set up socket logic

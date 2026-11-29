@@ -233,3 +233,34 @@ test('a new session\'s packets push out a straggler from the old one (higher seq
     for (let k = 1; k <= 120; k++) b.push(pkt(5040 + k, k / 60, [car(0, k)]), 100 + k / 60);
     assert.ok(b.snaps[0].t <= 1 && b.snaps.length <= 70, `${b.snaps.length} snapshots, first at t ${b.snaps[0].t}`);
 });
+
+// The rigid body (entries 15-22, netcodec.js format 2): height and tilt drawn as the server has them
+const yawQ = (a) => [0, Math.sin(-a / 2), 0, Math.cos(-a / 2)]; // a heading a is a rotation of -a about +y
+const body = (idx, x, angle, h, q, vz = 0, speed = 0) => [idx, x, 0, angle, speed, 0, 0, speed, 0, 0, 0, 0, 0, 0, 0, h, q[0], q[1], q[2], vz, 0, 0, 0];
+const headingOf = (q) => { // forward (+x) through q, as hk.js read() takes the angle
+    const [x, y, z, w] = q, fx = 1 - 2 * (y * y + z * z), fz = 2 * (x * z - w * y);
+    return Math.atan2(fz, fx);
+};
+
+test('the body: height interpolated, orientation slerped (w rebuilt), its heading always the pose\'s angle', () => {
+    const b = new N.SnapshotBuffer();
+    b.push(pkt(1, 0, [body(0, 0, 0, 6, yawQ(0))]), 10);
+    b.push(pkt(2, 0.1, [body(0, 10, 0.4, 12, yawQ(0.4))]), 10.1);
+    const p = N.sample(b, 0.05, 0);
+    assert.ok(Math.abs(p.h - 9) < 1e-9, `h ${p.h}`);
+    assert.ok(Math.abs(Math.hypot(...p.q) - 1) < 1e-9);
+    assert.ok(Math.abs(headingOf(p.q) - p.angle) < 1e-6 && Math.abs(p.angle - 0.2) < 1e-6);
+    // dead reckoning along the arc (turning) and present mode: q turns with the angle, h follows vz
+    const c = new N.SnapshotBuffer();
+    const e = body(0, 0, 0, 6, yawQ(0), 2, 60); e[5] = 0.05; // steering: the arc turns
+    c.push(pkt(1, 0, [e]), 10);
+    const r = N.samplePresent(c, 0.1, 0, {}, {}, 6);
+    assert.ok(r.angle > 0.01 && Math.abs(headingOf(r.q) - r.angle) < 1e-6, `angle ${r.angle} q heading ${headingOf(r.q)}`);
+    assert.ok(Math.abs(r.h - (6 + 2 * 6 * 0.1)) < 1e-9, 'rising at vz');
+    // entries without the body (old format): no h, no q
+    const d = new N.SnapshotBuffer();
+    d.push(pkt(1, 0, [car(0, 0)]), 10);
+    const s = N.sample(d, 0, 0);
+    assert.strictEqual(s.h, undefined);
+    assert.strictEqual(s.q, null);
+});

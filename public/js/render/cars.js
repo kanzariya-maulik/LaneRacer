@@ -340,10 +340,12 @@ export function buildShowroom(ctx) {
         s.material = glow('light strip', new Color3(2.4, 2.4, 2.4));
         return s;
     });
-    // The studio as the paint's reflections (image-based light): drawn once into a cube, like the race's sky
+    // The studio as the paint's reflections (image-based light): drawn once into a cube, like the race's sky. The light
+    // strips alone: the floor and turntable sample this very cube (their PBR environment), which WebGPU rejects as a
+    // texture read and written in one pass, and their near-black adds nothing to the paint
     const probe = new ReflectionProbe('studio', 128, scene, true, true);
     probe.position.set(0, 1, 0);
-    probe.renderList.push(floor, table, ...strips);
+    probe.renderList.push(...strips);
     probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
     scene.environmentTexture = probe.cubeTexture;
     scene.environmentIntensity = 0.5;

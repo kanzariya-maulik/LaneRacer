@@ -19,3 +19,6 @@ docs/superpowers/baseline/*.png
 .chrome/
 data/tracks/source/textures/
 __pycache__/
+
+# Browser bundle (npm run build)
+public/dist/
