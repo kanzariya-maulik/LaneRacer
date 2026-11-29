@@ -1,17 +1,18 @@
-// The car's own motion for one tick: assist, tyres, pit wall, barriers, pit lane limiter.
-// Shared: the server runs it for every car, the browser runs it to predict its own car.
-import { C, step, parseAssist } from './carphysics.js';
+// The car's own rules for one tick (assists, the pit guide, formation, tyre wear, the pit lane limiter) around its
+// motion, which is Havok's (hk.js: tyres, suspension, barriers, other cars). Shared: the server runs it for every car,
+// the browser runs it to predict its own car.
+import { C, parseAssist } from './carphysics.js';
+import { SimWorld, CAR } from './hk.js';
 import Physics from './physics.js';
 import { brakeAssist } from './assist.js';
 import { gripOf, wearLoad } from './tyres.js';
 import { slopeAt, roadAt } from './elevation.js';
 import { GRIP, rasterize, surfaceAt } from './surface.js';
-import { wallIndex, collideWalls } from './walls.js';
+import { wallIndex } from './walls.js';
 
 export const PIT_RUNOFF_M = 2;     // the pit lane's run-off: this far outside its edge (build.js puts its barrier there)
 export const PIT_LIMIT_KMH = 80;    // unless the circuit sets its own (circuits.json pitLimitKmh: Zandvoort 60)
 export const DRS_DRAG = 0.89;      // drag with the flap open (~+13 km/h top speed, as in F1)
-const BRIDGE_ROAD = 6;             // points either side of a bridge wall's own road that it applies to
 
 // The track as built, ready for the sim: its surface grid and barrier index, made once per track object (the server's,
 // or the copy the client got in game_init: the same data, so the same grid and walls)
@@ -257,7 +258,37 @@ export function gridSettle(p, input, t) {
     return { ...input, steer: Math.max(-1, Math.min(1, (input.steer || 0) + nudge)) };
 }
 
-export function driveCar(p, input, t, dt) {
+// Worlds for cars driven alone (driveCar without a world: tools and tests), one per car
+const soloWorlds = new WeakMap();
+export function soloWorld(p, t) {
+    let w = soloWorlds.get(p);
+    if (!w || w.t !== t) { w?.dispose(); soloWorlds.set(p, (w = new SimWorld(t))); }
+    return w;
+}
+
+// One car for one tick, alone in `world` (the browser's predictor, tools): beginDrive, the world's step, endDrive.
+// The server drives the whole grid in one shared world instead (Game.update: beginDrive all, one step, endDrive all)
+export function driveCar(p, input, t, dt, world = soloWorld(p, t)) {
+    const pre = beginDrive(p, input, t, dt, world);
+    if (pre.after) return pre.after;
+    world.step(dt);
+    return endDrive(p, t, dt, pre, world);
+}
+
+// Wheel positions in world units (hk.js CAR: axles either side of the origin, wheels either side of the middle), in
+// hk.js WHEELS order: front left, front right, rear left, rear right
+function wheelSpots(p, sc) {
+    const c = Math.cos(p.angle), s = Math.sin(p.angle), out = [];
+    for (const [f, d] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
+        const a = f * CAR.WHEEL_X * sc, l = d * CAR.WHEEL_Z * sc; // l: + = the driver's right (-sin, cos)
+        out.push({ x: p.x + c * a - s * l, y: p.y + s * a + c * l });
+    }
+    return out;
+}
+
+// The rules before the car moves: the game's own driving (formation snap, pit stop phases), the helps, what each
+// tyre stands on; hands the controls to the world. Returns { after } when the car doesn't move under its own power
+export function beginDrive(p, input, t, dt, world) {
     const scale = t.scale, pit = t.pit;
     const form = p.form?.phase;
     if (form === 'snap' || form === 'held') {
@@ -266,28 +297,34 @@ export function driveCar(p, input, t, dt) {
             p.x += (g.x - p.x) * k; p.y += (g.y - p.y) * k;
             p.angle += Math.atan2(Math.sin(g.angle - p.angle), Math.cos(g.angle - p.angle)) * k;
         }
-        p.vx = p.vy = p.speed = 0; p.steer = 0; p.assistBrake = false;
-        return Physics.nearestOnTrack(p.x, p.y, t, p.roadI);
+        world.hold(p);
+        p.steer = 0; p.assistBrake = false;
+        return { after: Physics.nearestOnTrack(p.x, p.y, t, p.roadI) };
     }
     if (form === 'approach') input = gridSettle(p, input, t);
     // Pit stop (Game.updateStop): the game drives — along the lane (pitAssist), onto the mark (guideToBox), parked
     // while the tyres change or a quali car waits; the driver's input is ignored throughout
     const phase = p.stop?.phase;
     if (phase === 'service' || phase === 'hold' || phase === 'wait') {
-        p.vx = p.vy = p.speed = 0; p.steer = 0; p.assistBrake = false;
+        world.hold(p);
+        p.steer = 0; p.assistBrake = false;
         const near = Physics.nearestOnTrack(p.x, p.y, t, p.roadI);
         if (pit) updatePitState(p, t, near, Physics.nearestOnPath(p.x, p.y, pit.path, false)); // a quali car starts parked: in the lane
-        return near;
+        return { after: near };
     }
     if (phase && p.box) input = phase === 'guide' ? guideToBox(p, t) : pitAssist(p, t);
-    const x0 = p.x, y0 = p.y;
     // The pit lane only matters near it: elsewhere a far-away answer without searching it (3 of these a tick)
     const nearPit = (x, y) => (!pit ? null : nearPitBox(pit, x, y) ? Physics.nearestOnPathHint(x, y, pit.path, p.pitI) : FAR_PIT);
     const before = Physics.nearestOnTrack(p.x, p.y, t, p.roadI), beforePit = nearPit(p.x, p.y);
-    // the pit lane's corridor is asphalt at its full width, mouths included (the apron between the lane and the road)
-    const ground = beforePit && beforePit.dist <= pit.width / 2 ? null : GRIP[surfaceUnder(t, before, p.x, p.y)];
-    // The road this car is on (followed from last tick, so it keeps its level at a bridge), and how that road climbs
-    const road = slopeAt(t, p.x, p.y, p.angle, p.roadI); // hills: gravity, crests and compressions (flat without track z)
+    // What each tyre stands on (the pit lane's corridor is asphalt at its full width, mouths included)
+    const surfAt = (x, y) => {
+        const np = nearPit(x, y);
+        return np && np.dist <= pit.width / 2 ? null : GRIP[surfaceUnder(t, Physics.nearestOnTrack(x, y, t, before.i), x, y)] || null;
+    };
+    const grounds = wheelSpots(p, scale).map((q) => surfAt(q.x, q.y));
+    const ground = beforePit && beforePit.dist <= pit.width / 2 ? null : GRIP[surfaceUnder(t, before, p.x, p.y)] || null;
+    // The road this car is on (followed from last tick, so it keeps its level at a bridge)
+    const road = slopeAt(t, p.x, p.y, p.angle, p.roadI);
     p.grade = road.grade; p.vcurv = road.vcurv;
     if (road.i !== undefined) p.roadI = road.i;
     const level = parseAssist(p.assist).brake; // braking help: 0 off, 0.5 Low, 1 High (off in the pit lane)
@@ -295,8 +332,14 @@ export function driveCar(p, input, t, dt) {
     p.assistBrake = used.brake > (input.brake || 0) + 0.05; // the help braked for the driver (the coach doesn't tell them to brake later)
     p.usedThrottle = used.throttle; // what the car got after the help (engine sound follows the help's lift)
     p.dragMul = (p.drs ? DRS_DRAG : 1) * (1 - (p.tow || 0));
-    const speed0 = p.speed || 0;
-    step(p, used, dt, scale, ground, p.assist);
+    world.drive(p, used, grounds);
+    return { x0: p.x, y0: p.y, speed0: p.speed || 0, used, ground, grounds, nearPit };
+}
+
+// After the world's step: the car's new state, tyre wear, the pit lane's limiter and lights
+export function endDrive(p, t, dt, pre, world) {
+    const scale = t.scale, pit = t.pit, { x0, y0, speed0, used, ground, nearPit } = pre;
+    world.read(p);
     // Guided reverse: a walking-pace shuffle, never sped up past it (a car arriving faster is braked down by the guide)
     if (p.stop && p.speed < Math.min(speed0, -GUIDE_REVERSE_MS * scale)) {
         const k = Math.min(speed0, -GUIDE_REVERSE_MS * scale) / p.speed;
@@ -308,33 +351,7 @@ export function driveCar(p, input, t, dt) {
         p.wear = Math.min(1, (p.wear || 0) + metres * (p.wearPerM || 0) * wearLoad(p.latUse || 0, used.brake || 0, ground ? 0 : (p.slip || 0)));
         p.tyreGrip = gripOf(p.compound, p.wear) * (p.gripEvo ?? 1); // qualifying: the track rubbers in (Game.quali.evo)
     }
-
-    // Pit wall: a move across it is undone
-    const hit = pit && Physics.crossWall(x0, y0, p.x, p.y, pit.wall);
-    if (hit) {
-        p.x = x0 + hit.nx * 0.5;
-        p.y = y0 + hit.ny * 0.5;
-        bounce(p, hit.nx, hit.ny);
-    }
-    // ...and so is the body poking through it (the centre alone held: nose-on, 2.5 m of car sat through the wall)
-    const ov = pit && beforePit.dist < pit.width + 10 * scale && Physics.wallOverlap(p, pit.wall, scale); // the wall: within the lane's width of it
-    if (ov) { p.x += ov.nx * ov.depth; p.y += ov.ny * ov.depth; bounce(p, ov.nx, ov.ny); }
-
-    // Bridges (Suzuka): parapets on the deck and the walls of the underpass, each only for cars on its own level
-    if (t.bridges && t.bridges.length) {
-        const mine = (p.roadI = roadAt(t, p.x, p.y, p.angle, p.roadI).i), n = t.path.length;
-        for (const b of t.bridges) for (const w of b.walls) {
-            const g = Math.abs(w.i - mine);
-            if (Math.min(g, n - g) > BRIDGE_ROAD) continue;
-            const seg = w.pts, cross = Physics.crossWall(x0, y0, p.x, p.y, seg); // follows the road's curve
-            if (cross) { p.x = x0 + cross.nx * 0.5; p.y = y0 + cross.ny * 0.5; bounce(p, cross.nx, cross.ny); }
-            const ov = Physics.wallOverlap(p, seg, scale);
-            if (ov) { p.x += ov.nx * ov.depth; p.y += ov.ny * ov.depth; bounce(p, ov.nx, ov.ny); }
-        }
-    }
-
-    // Barriers where they stand (the build data, the medians between two legs: Track.js walls)
-    collideWalls(p, x0, y0, prepareTrack(t).walls, scale);
+    if (t.bridges && t.bridges.length) p.roadI = roadAt(t, p.x, p.y, p.angle, p.roadI).i;
     const after = Physics.nearestOnTrack(p.x, p.y, t, p.roadI), afterPit = nearPit(p.x, p.y);
     if (afterPit && afterPit !== FAR_PIT) p.pitI = afterPit.i;
 
@@ -347,6 +364,9 @@ export function driveCar(p, input, t, dt) {
         p.x = p.lastSafeX; p.y = p.lastSafeY;
         p.vx = p.vy = p.speed = 0;
         if (!Number.isFinite(p.angle)) p.angle = 0;
+        p.h = p.q = p.w = undefined;
+        world.place(p);
+        world.read(p);
     }
     return after;
 }

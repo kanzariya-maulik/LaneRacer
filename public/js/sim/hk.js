@@ -1,0 +1,487 @@
+// The cars' physics: Babylon.js Physics V2 on Havok, shared by the server (authoritative, NullEngine) and the browser
+// (its own car's predictor, also a headless scene: the simulation steps at a fixed 60 Hz whatever the frame rate, and
+// the predictor rewinds and replays it). SI units inside: metres, kg, seconds. The game's 2D state stays in world
+// units (t.scale per metre): read() writes p.x, p.y, p.angle, p.speed, p.vx, p.vy back after every step, so lap
+// timing, pits, stewards and bots read what they always did.
+// Frames: Babylon (x, up, z) = (p.x, height, p.y) / scale, right-handed like the renderer's scene. Car body: +X forward,
+// +Y up, +Z the driver's right; a heading a (forward = (cos a, sin a)) is a rotation of -a about +Y.
+// The car is a rigid body on four raycast wheels (suspension springs, slip-angle tyres in a friction circle, aero):
+// the standard racing-game vehicle on a rigid-body engine; Havok does the rest (barriers, kerbs, hills, other cars).
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine.js';
+import { Scene } from '@babylonjs/core/scene.js';
+import { Logger } from '@babylonjs/core/Misc/logger.js';
+import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
+import { HavokPlugin } from '@babylonjs/core/Physics/v2/Plugins/havokPlugin.js';
+import { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody.js';
+import { PhysicsShapeBox, PhysicsShapeMesh, PhysicsShapeHeightField, PhysicsShapeContainer } from '@babylonjs/core/Physics/v2/physicsShape.js';
+import { PhysicsMotionType, PhysicsPrestepType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugin.js';
+import { PhysicsMaterialCombineMode } from '@babylonjs/core/Physics/v2/physicsMaterial.js';
+import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult.js';
+import '@babylonjs/core/Physics/joinedPhysicsEngineComponent.js';
+import '@babylonjs/core/Physics/v2/physicsEngineComponent.js';
+import { C, parseAssist } from './carphysics.js';
+import { groundGrid } from './ground.js';
+import { buildTrackGeometry } from '../trackMesh.js';
+import { heightAt } from './elevation.js';
+import Physics from './physics.js';
+
+let HK = null, engine = null;
+// Load Havok's WASM once (await before building any SimWorld). Node reads the file; the browser fetches it
+export async function initHavok() {
+    if (HK) return HK;
+    const { default: HavokPhysics } = await import('@babylonjs/havok');
+    const opts = {};
+    if (typeof window === 'undefined' && typeof process !== 'undefined' && process.versions?.node) {
+        const [{ readFileSync }, { createRequire }] = await Promise.all([import('node:fs'), import('node:module')]);
+        opts.wasmBinary = readFileSync(createRequire(import.meta.url).resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm'));
+    } else opts.locateFile = () => '/vendor/havok/lib/esm/HavokPhysics.wasm';
+    HK = await HavokPhysics(opts);
+    return HK;
+}
+export const havokReady = () => !!HK;
+
+// ---- the car (metres; Physics.CAR_* as everything else draws and judges it) ----
+export const CAR = {
+    HALF: [Physics.CAR_HALF_LENGTH_M, 0.2, Physics.CAR_HALF_WIDTH_M - 0.05], // chassis box half extents
+    BOX_AT: [Physics.CAR_CENTER_OFFSET_M, 0.33, 0],                        // its centre in the body frame
+    COM: [-0.18, 0.25, 0],                                                 // centre of mass: low, 45/55 front/rear
+    INERTIA: [0.19, 1.38, 1.25],                                           // per kg (Babylon / Havok): roll, yaw, pitch
+    WHEEL_X: C.WHEELBASE / 2,                                              // axles either side of the origin (the wheelbase the
+                                                                           // pit guide, formation and bots plan their arcs with)
+    WHEEL_Z: 0.64,                                                         // wheel centres either side
+    WHEEL_R: 0.36 * Physics.CAR_SCALE,
+    REST: 0.15,                                                            // suspension travel above static
+    K: 100000,                                                             // N/m a corner (F1: stiff)
+    DAMP: 5000,                                                            // N s/m a corner
+    BUMP_K: 1.5e6,                                                         // past full travel
+    FRONT_AERO: 0.45,                                                      // share of downforce on the front axle
+    TYRE_B: 18, TYRE_C: 1.3,                                               // lateral force curve: sin(C atan(B slip)), peak ~8°
+    SLIP_V: 2,                                                             // m/s: slip angles measured against at least this speed
+    YAW_GAIN: 8,                                                           // 1/s: stability help, yaw rate error removed per second
+};
+CAR.PEAK_SLIP = Math.tan(Math.PI / (2 * CAR.TYRE_C)) / CAR.TYRE_B;
+// Spring anchor height: at rest on flat ground the body origin sits at ground level
+CAR.ANCHOR_Y = CAR.REST + CAR.WHEEL_R - (C.MASS * C.G) / 4 / CAR.K;
+// ...and nose up this much (rad): the rear springs carry more of the weight (COM behind the middle), so sink further
+CAR.REST_PITCH = Math.atan(((C.MASS * C.G * (-2 * CAR.COM[0])) / C.WHEELBASE / 2 / CAR.K) / C.WHEELBASE);
+const REST_V = 0.03, REST_W = 0.03; // m/s, rad/s: slower than this with no pedals and four wheels down, a car is parked
+const STILL_MS = 0.05;              // m/s: slower than this the car is stopping or standing (the brake pedal reverses once standing)
+// LOCK_MARGIN: full lock at speed is this much past the kinematic angle of the tightest turn grip allows (a 45/55 car
+// understeers: 2 g at 75 km/h, while a 35 % tap at 290 km/h still turns the car under half as fast as full lock).
+// TYRE_PEAK: a tyre's peak cornering grip over C.MU, the whole car's: four tyres never peak at once in a turn (the
+// front just past it, the rear just short), so the car corners at C.MU, the grip the racing line, the braking help and
+// the bots plan with. Drive and brakes use C.MU itself: in a straight line the loaded tyres do all reach their peak
+export const TUNE = { LOCK_MARGIN: 1.2, TYRE_PEAK: 1.06 };
+export const SUBSTEPS = 4; // 240 Hz: stiff springs and tyres stay stable at F1 speeds
+
+// front left, front right, rear left, rear right (drive.js wheelSpots: same order)
+const WHEELS = [[1, -1], [1, 1], [-1, -1], [-1, 1]].map(([f, s]) => ({ local: new Vector3(f * CAR.WHEEL_X, CAR.ANCHOR_Y, s * CAR.WHEEL_Z), front: f > 0 }));
+// Collision filter bits: ghosts (start ghosting, contact off, the pit lane) pass through cars, never the circuit
+const GROUND = 1, WALL = 2, CARS = 4, GHOST = 8, RAY = 16;
+// A car nobody drives this tick (finished, parked): on its springs, brakes held
+const PARKED = { input: { throttle: 0, brake: 0, steer: 0 }, grounds: null, assist: { steer: 0, brake: 0 }, grip: C.MU, dragMul: 1 };
+const ASPHALT = { friction: 0.9, restitution: 0.05, frictionCombine: PhysicsMaterialCombineMode.MINIMUM, restitutionCombine: PhysicsMaterialCombineMode.MINIMUM };
+// Barriers: cars glance off (low friction), a little bounce (most of the speed into it is lost)
+const BARRIER = { friction: 0.3, restitution: 0.25, frictionCombine: PhysicsMaterialCombineMode.MINIMUM, restitutionCombine: PhysicsMaterialCombineMode.MAXIMUM };
+const BODYWORK = { friction: 0.25, restitution: 0.15, frictionCombine: PhysicsMaterialCombineMode.MINIMUM, restitutionCombine: PhysicsMaterialCombineMode.MAXIMUM };
+
+const yawQ = (a) => Quaternion.RotationAxis(Vector3.Up(), -a);
+const WALL_M = 0.6, SLAB_M = 3, WALL_TOP_M = 3; // barrier thickness, depth behind a one-sided barrier, height (catch fence)
+const pedals = (ctl) => !!ctl && ((ctl.input.throttle || 0) > 0 || (ctl.input.brake || 0) > 0);
+
+// What a world needs from the circuit, worked out once per track (plain arrays: every world makes its own shapes)
+const trackData = new WeakMap();
+function circuit(t) {
+    let d = trackData.get(t);
+    if (d) return d;
+    if (t.pad) { trackData.set(t, (d = { pad: true })); return d; } // a test pad: flat open ground, nothing else
+    const sc = t.scale, g = groundGrid(t), N = g.sx + 1, size = (g.sx * g.cell) / sc;
+    // Road, kerbs, pit lane and apron: the drawn ribbons themselves (trackMesh.js), so a wheel rides what is drawn
+    const G = buildTrackGeometry(t), parts = [G.road, ...G.kerbs];
+    if (G.pit) parts.push(G.pit.lane, G.pit.apron);
+    const positions = [], indices = [];
+    for (const m of parts) {
+        const base = positions.length / 3;
+        for (let k = 0; k < m.position.length; k++) positions.push(m.position[k] / sc);
+        for (let k = 0; k < m.index.length; k++) indices.push(m.index[k] + base);
+    }
+    // Barriers, the pit wall and the bridge walls: a box per segment, standing on the ground (a bridge's on its level).
+    // A barrier with the circuit on one side only is a deep slab behind its face (SLAB_M): a car arriving at 300 km/h
+    // moves 0.35 m a substep, and in a thin box Havok could part them upward and launch it over the top. With the
+    // circuit on both sides (the pit wall, a median between two legs) it is a wall of its own thickness
+    const boxes = [], groundM = (q) => g.at(q.x, q.y), wide = (o) => (Physics.nearestOnTrack(o.x, o.y, t).dist);
+    const box = (a, b, lo, hi, oneSided = true) => {
+        const dx = (b.x - a.x) / sc, dy = (b.y - a.y) / sc, len = Math.hypot(dx, dy);
+        if (len < 0.05) return;
+        let nx = -dy / len, ny = dx / len, deep = WALL_M; // the segment's left; turned to point away from the circuit
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, probe = (k) => ({ x: m.x + nx * k * sc, y: m.y + ny * k * sc });
+        if (oneSided) {
+            const dl = wide(probe(SLAB_M)), dr = wide(probe(-SLAB_M)), d0 = wide(m);
+            if (dl < d0 && dr < d0) oneSided = false; // circuit both sides: a median
+            else { if (dl < dr) { nx = -nx; ny = -ny; } deep = SLAB_M; }
+        }
+        const off = oneSided ? (deep - WALL_M) / 2 + WALL_M / 2 : 0; // the face stays on the barrier line
+        boxes.push({ at: [m.x / sc + nx * off, (lo + hi) / 2, m.y / sc + ny * off], yaw: Math.atan2(dy, dx), size: [len + WALL_M, hi - lo, deep] });
+    };
+    for (const w of t.walls || []) {
+        const lvl = w.level ? t.z?.[w.level.i] ?? 0 : null;
+        for (let i = 0; i + 1 < w.pts.length; i++) {
+            const a = w.pts[i], b = w.pts[i + 1];
+            const lo = a.lo ?? lvl ?? Math.min(groundM(a), groundM(b)), hi = a.hi ?? lvl ?? Math.max(groundM(a), groundM(b));
+            box(a, b, lo - 1, hi + WALL_TOP_M, !w.level);
+        }
+    }
+    const W = t.pit?.wall || [];
+    for (let i = 0; i + 1 < W.length; i++) { const h = heightAt(t, W[i].x, W[i].y, 0).h; box(W[i], W[i + 1], h - 1, h + WALL_TOP_M, false); }
+    for (const b of t.bridges || []) for (const w of b.walls || []) {
+        const h = t.z ? t.z[w.i] : 0;
+        for (let i = 0; i + 1 < w.pts.length; i++) box(w.pts[i], w.pts[i + 1], h - 1, h + WALL_TOP_M, false);
+    }
+    d = { heights: g.havok, N, size, centre: [g.x0 / sc + size / 2, 0, g.y0 / sc + size / 2], positions, indices, boxes };
+    trackData.set(t, d);
+    return d;
+}
+
+// One physics world: the circuit and the cars in it (the server's whole grid, or the browser's own car alone)
+export class SimWorld {
+    constructor(t) {
+        if (!HK) throw new Error('initHavok() first');
+        if (!engine) {
+            const level = Logger.LogLevels;
+            Logger.LogLevels = Logger.WarningLogLevel | Logger.ErrorLogLevel; // no engine banner in the server log
+            engine = new NullEngine();
+            Logger.LogLevels = level;
+        }
+        this.t = t;
+        this.sc = t.scale;
+        this.scene = new Scene(engine);
+        // several hits a ray: Babylon sorts them, so a wheel stands on the nearest (the road ribbon, not the ground under it)
+        this.plugin = new HavokPlugin(true, HK, { maxQueryCollectorHits: 4 });
+        this.scene.enablePhysics(new Vector3(0, -C.G, 0), this.plugin);
+        this.physics = this.scene.getPhysicsEngine();
+        this.physics.setVelocityLimits(200, 40);
+        const d = circuit(t);
+        const fixed = (name, shape, at = Vector3.Zero(), rotation = null) => {
+            const node = new TransformNode(name, this.scene);
+            node.position.copyFrom(at);
+            if (rotation) node.rotationQuaternion = rotation;
+            const body = new PhysicsBody(node, PhysicsMotionType.STATIC, false, this.scene);
+            body.shape = shape;
+            return body;
+        };
+        this.cars = new Map();      // player object → { body, node, shape, wheels, ctl, ghost, last, parked, wallHit }
+        this.byBody = new Map();    // body → player object (collision events)
+        this.contacts = [];         // this step's car-to-car hits: { a, b, nx, ny, impulse } (Game's stewards)
+        this.hit = new PhysicsRaycastResult();
+        this.rayQuery = { membership: RAY, collideWith: GROUND };
+        this.listen();
+        if (d.pad) { // 40 km of flat ground through the origin, tilted to t.pad.grade (rise per metre along +x)
+            const pad = new PhysicsShapeBox(new Vector3(0, -0.5, 0), Quaternion.Identity(), new Vector3(40000, 1, 40000), this.scene);
+            pad.material = ASPHALT;
+            pad.filterMembershipMask = GROUND;
+            fixed('pad', pad, Vector3.Zero(), Quaternion.RotationAxis(new Vector3(0, 0, 1), Math.atan(t.pad.grade || 0)));
+            return;
+        }
+        const ground = new PhysicsShapeHeightField(d.size, d.size, d.N, d.N, d.heights, this.scene);
+        ground.material = ASPHALT;
+        ground.filterMembershipMask = GROUND;
+        fixed('ground', ground, Vector3.FromArray(d.centre));
+        const roadMesh = new Mesh('road', this.scene);
+        Object.assign(new VertexData(), { positions: d.positions, indices: d.indices }).applyToMesh(roadMesh);
+        const road = new PhysicsShapeMesh(roadMesh, this.scene);
+        road.material = ASPHALT;
+        road.filterMembershipMask = GROUND;
+        fixed('road', road);
+        roadMesh.dispose(); // the shape keeps its own copy
+        const walls = new PhysicsShapeContainer(this.scene);
+        for (const b of d.boxes) walls.addChild(new PhysicsShapeBox(Vector3.Zero(), Quaternion.Identity(), Vector3.FromArray(b.size), this.scene), Vector3.FromArray(b.at), yawQ(b.yaw));
+        walls.material = BARRIER;
+        walls.filterMembershipMask = WALL;
+        this.wallBody = fixed('walls', walls);
+    }
+
+    listen() {
+        this.plugin.onCollisionObservable.add((e) => {
+            const a = this.byBody.get(e.collider), b = this.byBody.get(e.collidedAgainst);
+            for (const p of [a, b]) if (p && this.cars.get(p).parked) this.wake(p); // a parked car hit is pushed
+            if (a && b) this.contacts.push({ a, b, nx: e.normal.x, ny: e.normal.z, impulse: e.impulse });
+            const car = a ?? b, other = a ? e.collidedAgainst : e.collider;
+            if (car && other === this.wallBody) this.cars.get(car).wallHit += e.impulse || 0; // N s into the barriers this step
+        });
+    }
+
+    // Where a downward ray for the ground under (x, y) starts: a little above the road it's on (not the deck of a
+    // bridge over it); a test pad's slope can be anywhere
+    castTop(x, y) { return this.t.pad ? 2000 : heightAt(this.t, x, y, 0).h + 3; }
+
+    // Ground height (m) under a world point: cast down from a little above the road it's on
+    groundBelow(x, y) {
+        const X = x / this.sc, Z = y / this.sc, top = this.castTop(x, y), r = this.hit;
+        this.physics.raycastToRef(new Vector3(X, top, Z), new Vector3(X, top - (this.t.pad ? 4000 : 60), Z), r, this.rayQuery);
+        return r.hasHit ? r.hitPointWorld.y : this.t.pad ? 0 : groundGrid(this.t).at(x, y);
+    }
+
+    add(p, ghost = false) {
+        if (this.cars.has(p)) return this.cars.get(p);
+        const node = new TransformNode('car', this.scene);
+        node.rotationQuaternion = Quaternion.Identity();
+        const body = new PhysicsBody(node, PhysicsMotionType.DYNAMIC, false, this.scene);
+        const shape = new PhysicsShapeBox(Vector3.FromArray(CAR.BOX_AT), Quaternion.Identity(), Vector3.FromArray(CAR.HALF).scale(2), this.scene);
+        shape.material = BODYWORK;
+        body.shape = shape;
+        body.setMassProperties({ mass: C.MASS, centerOfMass: Vector3.FromArray(CAR.COM), inertia: Vector3.FromArray(CAR.INERTIA), inertiaOrientation: Quaternion.Identity() });
+        body.setPrestepType(PhysicsPrestepType.TELEPORT); // place(): the game moves it outright
+        body.setCollisionCallbackEnabled(true);
+        const car = { body, node, shape, ghost: null, ctl: null, last: null, parked: false, wallHit: 0, wheels: WHEELS.map(() => ({ comp: 0, prev: 0, on: false })) };
+        this.cars.set(p, car);
+        this.byBody.set(body, p);
+        this.setGhost(p, ghost);
+        this.place(p);
+        return car;
+    }
+
+    remove(p) {
+        const car = this.cars.get(p);
+        if (!car) return;
+        this.byBody.delete(car.body);
+        car.body.dispose(); car.shape.dispose(); car.node.dispose();
+        this.cars.delete(p);
+    }
+
+    // Ghosts pass through other cars (start ghosting, contact off, the pit lane), never the circuit
+    setGhost(p, on) {
+        const car = this.cars.get(p);
+        if (!car) { this.add(p, on); return; }
+        if (car.ghost === on) return;
+        car.ghost = on;
+        car.shape.filterMembershipMask = on ? GHOST : CARS;
+        car.shape.filterCollideMask = on ? GROUND | WALL : GROUND | WALL | CARS;
+    }
+
+    // Body from the game state (spawn, a teleport, the pit guide's snap, the predictor's rewind): the full rigid body
+    // when the state carries it (p.h, p.q, p.vz, p.w: read(), the fast packet), else standing on the ground with the
+    // 2D velocity
+    place(p) {
+        const car = this.cars.get(p) || this.add(p), sc = this.sc, { node, body } = car;
+        if (car.parked) this.wake(p);
+        if (Number.isFinite(p.h) && p.q?.length === 4) {
+            node.position.set(p.x / sc, p.h / sc, p.y / sc);
+            node.rotationQuaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+        } else this.restPose(p, node);
+        this.plugin.setPhysicsBodyTransformation(body, node); // now, not at the next step: this substep's wheels cast from here
+        const v = new Vector3((p.vx || 0) / sc, p.vz || 0, (p.vy || 0) / sc), w = p.w?.length === 3 ? Vector3.FromArray(p.w) : Vector3.Zero();
+        body.setLinearVelocity(v);
+        body.setAngularVelocity(w);
+        for (const s of car.wheels) s.on = false; // no damping spike from the old compression
+        car.last = { x: p.x, y: p.y, angle: p.angle, vx: p.vx, vy: p.vy, h: p.h };
+        // put down at rest it stays exactly there, unless it was put down touching another car (the solver parts them)
+        if (v.length() < REST_V && w.length() < REST_W && !this.touching(p)) this.park(p);
+    }
+
+    // Another car (one it can hit) within reach of this one's body
+    touching(p) {
+        const car = this.cars.get(p);
+        if (car.ghost) return false;
+        for (const [o, oc] of this.cars) if (o !== p && !oc.ghost && Physics.carOverlap(p, o, this.sc)) return true;
+        return false;
+    }
+
+    // Standing at rest on the ground under (p.x, p.y): square to the surface, on its springs' static compression
+    restPose(p, node) {
+        const sc = this.sc, X = p.x / sc, Z = p.y / sc, r = this.hit, top = this.castTop(p.x, p.y);
+        this.physics.raycastToRef(new Vector3(X, top, Z), new Vector3(X, top - (this.t.pad ? 4000 : 60), Z), r, this.rayQuery);
+        const h = r.hasHit ? r.hitPointWorld.y : this.t.pad ? 0 : groundGrid(this.t).at(p.x, p.y), n = r.hasHit ? r.hitNormalWorld.clone() : Vector3.Up();
+        const yaw = yawQ(p.angle || 0), tilt = Quaternion.FromUnitVectorsToRef(Vector3.Up(), n.normalize(), new Quaternion());
+        node.position.set(X, h, Z);
+        node.rotationQuaternion.copyFrom(tilt.multiply(yaw).multiply(Quaternion.RotationAxis(new Vector3(0, 0, 1), CAR.REST_PITCH)));
+    }
+
+    // Parked: a car at rest with its brakes on is a solid object (kinematic) holding its exact pose, as Havok puts a
+    // body to sleep; the pedals or a hit wake it
+    park(p) {
+        const car = this.cars.get(p);
+        if (car.parked) return;
+        car.parked = true;
+        car.body.setLinearVelocity(Vector3.Zero());
+        car.body.setAngularVelocity(Vector3.Zero());
+        car.body.setMotionType(PhysicsMotionType.ANIMATED);
+    }
+    wake(p) {
+        const car = this.cars.get(p);
+        if (!car.parked) return;
+        car.parked = false;
+        car.body.setMotionType(PhysicsMotionType.DYNAMIC);
+        for (const s of car.wheels) s.on = false;
+    }
+
+    // Follow the game: a car whose state was written since the last read (a teleport, a grid reset, a velocity scaled
+    // by the pit guide) is placed from it. A new position without a new height drops the old height and tilt
+    sync(p) {
+        const car = this.cars.get(p);
+        if (!car) return this.add(p);
+        const L = car.last, moved = p.x !== L.x || p.y !== L.y || p.angle !== L.angle;
+        if (moved && p.h === L.h) { p.h = p.q = p.w = undefined; p.vz = 0; }
+        if (moved || p.vx !== L.vx || p.vy !== L.vy || p.h !== L.h) this.place(p);
+        return car;
+    }
+
+    // Held still (a parked, serviced or gridded car): on its spot, upright, no motion
+    hold(p) {
+        this.sync(p);
+        p.h = p.q = p.w = undefined; p.vz = 0; p.vx = p.vy = 0;
+        this.place(p);
+        this.read(p);
+        p.vx = p.vy = p.speed = 0;
+        const L = this.cars.get(p).last;
+        L.vx = L.vy = 0;
+    }
+
+    // This tick's controls: input after the helps, the surface under each wheel ({ mu, drag, driveG } or null = asphalt)
+    drive(p, input, grounds) {
+        const car = this.sync(p);
+        car.ctl = { input, grounds, assist: parseAssist(p.assist), grip: C.MU * (p.tyreGrip ?? 1), dragMul: p.dragMul ?? 1 };
+        PARKED.grip = C.MU;
+    }
+
+    step(dt) {
+        const h = dt / SUBSTEPS, bodies = this.physics.getBodies();
+        this.contacts.length = 0;
+        for (const car of this.cars.values()) car.wallHit = 0;
+        for (const [p, car] of this.cars) {
+            if (car.parked && pedals(car.ctl)) this.wake(p);
+            // standing: not rolling forward as the tick starts (a tick that starts rolling ends stopped at most)
+            car.standing = car.parked || Vector3.Dot(car.body.getLinearVelocity(), new Vector3(1, 0, 0).applyRotationQuaternion(car.node.rotationQuaternion)) <= 1e-3;
+        }
+        for (let s = 0; s < SUBSTEPS; s++) {
+            for (const [p, car] of this.cars) if (!car.parked) this.forces(p, car, h, car.ctl || PARKED);
+            this.plugin.executeStep(h, bodies);
+        }
+        for (const [p, car] of this.cars) {
+            if (!car.parked && !pedals(car.ctl) && car.wheels.every((s) => s.on)
+                && car.body.getLinearVelocity().length() < REST_V && car.body.getAngularVelocity().length() < REST_W) this.park(p);
+            car.ctl = null;
+        }
+    }
+
+    // Suspension, tyres, aero and the stability help for one substep, as impulses at the points they act
+    forces(p, car, h, ctl) {
+        const { body, node } = car, { input, grounds, assist, grip, dragMul } = ctl;
+        const q = node.rotationQuaternion, pos = node.position;
+        const v = body.getLinearVelocity(), w = body.getAngularVelocity();
+        const fwd = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q);
+        const up = new Vector3(0, 1, 0).applyRotationQuaternionInPlace(q), right = new Vector3(0, 0, 1).applyRotationQuaternionInPlace(q);
+        const com = pos.add(Vector3.FromArray(CAR.COM).applyRotationQuaternionInPlace(q));
+        const vf = Vector3.Dot(v, fwd), speed = v.length();
+        const push = (F, at) => body.applyImpulse(F.scale(h), at);
+        // Aero: drag against the motion, downforce on the axles (it loads the springs, so the tyres feel it)
+        const down = 0.5 * C.RHO * C.CLA * speed * speed, drag = 0.5 * C.RHO * C.CDA * dragMul * speed * speed;
+        if (speed > 0.1) push(v.scale(-drag / speed), com);
+        for (const [x, share] of [[CAR.WHEEL_X, CAR.FRONT_AERO], [-CAR.WHEEL_X, 1 - CAR.FRONT_AERO]]) {
+            push(up.scale(-down * share), pos.add(new Vector3(x, CAR.COM[1], 0).applyRotationQuaternionInPlace(q)));
+        }
+        // Steering: a speed-sensitive lock that just reaches the grip limit at full input (keyboard taps stay
+        // proportional), plus the steering help's extra lock at low speed
+        const aMax = (grip * (C.MASS * C.G + down)) / C.MASS;
+        const kHelp = assist.steer * Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - Math.abs(vf) * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
+        // (a near-neutral car reaches its limit at about the kinematic angle L / R: the slip angles front and rear cancel)
+        const lock = Math.min(((1 + C.ASSIST_STEER * kHelp) * C.MAX_STEER) / (1 + Math.abs(vf) / C.STEER_FADE),
+            Math.atan((TUNE.LOCK_MARGIN * C.WHEELBASE * aMax) / Math.max(vf * vf, 1)));
+        const steer = (input.steer || 0) * lock;
+        p.steer = steer;
+        // Longitudinal demand (N): power through the rear, brakes on all four by load, a slow reverse
+        const throttle = input.throttle || 0, pedal = input.brake || 0, brk = pedal * (1 - C.BRAKE_STEER_GIVE * Math.abs(input.steer || 0));
+        // reverse: only from a standstill (the brakes stop the car first), easing off at its top speed
+        const reverse = (k) => -k * C.REVERSE_FORCE * Math.max(0, Math.min(1, (vf + C.REVERSE_MAX) / 0.3));
+        let drive = 0, brake = 0;
+        if (vf > STILL_MS) {
+            drive = (throttle * C.POWER) / Math.max(vf, 1);
+            brake = brk;
+        } else if (vf >= -STILL_MS) { // stopping this tick holds still; standing since before it, the pedal reverses
+            drive = throttle > 0 ? throttle * C.POWER : pedal > 0 && car.standing ? reverse(pedal) : 0;
+            if (pedal > 0 && !car.standing) brake = pedal;
+        } else if (throttle > 0) brake = throttle; // throttle while rolling backwards brakes
+        else if (pedal > 0) drive = reverse(pedal);
+        const hold = throttle === 0 && pedal === 0 && Math.abs(vf) < 0.5; // parked: the brakes hold it
+        let latUsed = 0, latMax = 0, loadSum = 0;
+        WHEELS.forEach((wh, k) => {
+            const st = car.wheels[k], len = CAR.REST + CAR.WHEEL_R, r = this.hit, wasOn = st.on;
+            const anchor = pos.add(wh.local.applyRotationQuaternion(q));
+            this.physics.raycastToRef(anchor, anchor.add(up.scale(-len)), r, this.rayQuery);
+            st.on = r.hasHit;
+            if (!r.hasHit) { st.comp = 0; return; }
+            const comp = len - r.hitDistance, rate = wasOn ? (comp - st.prev) / h : 0;
+            st.prev = st.comp = comp;
+            const n = r.hitNormalWorld.clone(), at = r.hitPointWorld.clone();
+            const Fz = Math.max(0, CAR.K * comp + CAR.DAMP * rate + (comp > CAR.REST ? CAR.BUMP_K * (comp - CAR.REST) : 0));
+            push(up.scale(Fz), at);
+            loadSum += Fz;
+            // Tyre frame on the ground plane, the front wheels turned
+            const hd = wh.front ? fwd.scale(Math.cos(steer)).addInPlace(right.scale(Math.sin(steer))) : fwd.clone();
+            const wf = hd.subtract(n.scale(Vector3.Dot(hd, n))).normalize(), wl = Vector3.Cross(n, wf); // wl: the wheel's left
+            const pv = v.add(Vector3.Cross(w, at.subtract(com))), vl = Vector3.Dot(pv, wf), vs = Vector3.Dot(pv, wl);
+            // cap: grip for drive and brakes (in a straight line the loaded tyres all reach their peak); cornering can draw
+            // up to the tyre's own peak (TUNE.TYRE_PEAK)
+            const surf = grounds?.[k] || null, cap = (surf ? surf.mu : grip) * Fz, capLat = cap * TUNE.TYRE_PEAK;
+            // lateral: the slip angle through the tyre's curve, against the slide
+            const slip = Math.atan2(vs, Math.max(Math.abs(vl), CAR.SLIP_V));
+            const Fy = -Math.sign(slip) * capLat * Math.sin(CAR.TYRE_C * Math.atan(CAR.TYRE_B * Math.abs(slip)));
+            // longitudinal: this wheel's share of drive and brakes, within what cornering leaves of the friction circle
+            // (cornering first, as the old model's assists and today's traction control: a keyboard's full throttle
+            // out of a bend doesn't spin the car), then rolling resistance and grass or gravel drag
+            // stopF: what stops this wheel's share of the car (its share of the load) within this substep
+            const free = Math.sqrt(Math.max(0, cap * cap - Fy * Fy)), share = (C.MASS * Fz) / Math.max(car.loadSum || C.MASS * C.G, 1), stopF = (Math.abs(vl) * share) / h;
+            let Fx = wh.front ? 0 : drive / 2;
+            if (surf && Fx > 0) Fx = Math.min(Fx, (surf.driveG * C.G * C.MASS) / 2);
+            Fx = Math.max(-free, Math.min(free, Fx));
+            if (brake > 0) Fx -= Math.sign(vl) * Math.min(brake * free, stopF);
+            Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz + (surf ? surf.drag * Math.abs(vl) * share : 0), stopF);
+            push(wf.scale(Fx).addInPlace(wl.scale(Fy)), at);
+            latUsed += Math.abs(Fy); latMax += capLat;
+        });
+        // Stability help (always on, as the old model's YAW_ASSIST / MAX_SLIP): the yaw rate is pulled toward what the
+        // steering asks for within grip, the harder the further the car slides, so a keyboard driver never spins
+        const vr = Vector3.Dot(v, right), vh = Math.hypot(vf, vr), beta = vh > 3 ? Math.atan2(vr, Math.abs(vf)) : 0;
+        if (vh > 3) {
+            const want = -Math.max(-aMax / vh, Math.min(aMax / vh, (vf / C.WHEELBASE) * Math.tan(steer)));
+            const k = Math.min(1, Math.max(0, (Math.abs(beta) - 0.06) / (C.MAX_SLIP - 0.06)));
+            const tq = -(Vector3.Dot(w, up) - want) * CAR.YAW_GAIN * k * C.MASS * CAR.INERTIA[1];
+            body.applyAngularImpulse(up.scale(tq * h));
+        }
+        car.loadSum = loadSum; // the next substep's load shares
+        p.latUse = latMax ? Math.min(1, latUsed / latMax) : 0;
+        p.slip = Math.abs(beta);
+    }
+
+    // Game state from the body (world units for x / y / speed / h, metres and seconds for the rest)
+    read(p) {
+        const car = this.cars.get(p);
+        if (!car) return;
+        const sc = this.sc, { node, body } = car, q = node.rotationQuaternion, pos = node.position;
+        if (car.parked) { // where it was put: the game's own numbers, untouched by a round trip through the engine
+            if (!Number.isFinite(p.h)) { p.h = pos.y * sc; p.q = [q.x, q.y, q.z, q.w]; }
+            p.vx = p.vy = p.speed = p.vz = 0; p.w = [0, 0, 0];
+            p.susp = car.wheels.map((s) => (s.on ? s.comp : CAR.REST + CAR.WHEEL_R - CAR.ANCHOR_Y));
+            car.last = { x: p.x, y: p.y, angle: p.angle, vx: 0, vy: 0, h: p.h };
+            return;
+        }
+        const v = body.getLinearVelocity(), w = body.getAngularVelocity();
+        const fwd = new Vector3(1, 0, 0).applyRotationQuaternionInPlace(q), fh = Math.hypot(fwd.x, fwd.z) || 1;
+        p.x = pos.x * sc; p.y = pos.z * sc; p.h = pos.y * sc;
+        p.angle = Math.atan2(fwd.z, fwd.x);
+        p.q = [q.x, q.y, q.z, q.w]; p.w = [w.x, w.y, w.z]; p.vz = v.y;
+        p.vx = v.x * sc; p.vy = v.z * sc;
+        p.speed = ((v.x * fwd.x + v.z * fwd.z) / fh) * sc;
+        p.susp = car.wheels.map((s) => (s.on ? s.comp : -1)); // the renderer's wheels
+        p.hitWall = car.wallHit; // impulse (N s) into the barriers over the last step: crash sounds, stewards, tests
+        car.last = { x: p.x, y: p.y, angle: p.angle, vx: p.vx, vy: p.vy, h: p.h };
+    }
+
+    dispose() {
+        this.scene.dispose();
+        this.cars.clear();
+        this.byBody.clear();
+    }
+}

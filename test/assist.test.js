@@ -26,6 +26,7 @@ test('safe speed: a corner over a crest is slower (the car goes light), a compre
     assert.strictEqual(Assist.safeSpeeds(arc, 6, arc.map(() => 0.002))[20], flat);
 });
 
+const Drive = require('../public/js/sim/drive.js');
 const Physics = require('../src/game/Physics');
 const CarPhysics = require('../src/game/CarPhysics');
 
@@ -49,7 +50,8 @@ function runToChicane(useAssist) {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         const drive = { ...FULL, steer: Math.max(-1, Math.min(1, d * 3)) };
         const input = useAssist ? Assist.brakeAssist(car, drive, monza, near, 1) : drive;
-        CarPhysics.step(car, input, 1 / 60, monza.scale, false, useAssist ? '100,100' : '0,0');
+        car.assist = useAssist ? '100,100' : '0,0';
+        Drive.driveCar(car, input, monza, 1 / 60);
     }
     throw new Error('never reached the chicane');
 }

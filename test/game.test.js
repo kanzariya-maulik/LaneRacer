@@ -11,7 +11,7 @@ const monza = Track.load('monza');
 const lp = (id, teamId = 'ferrari') => ({ id, username: id.toUpperCase(), teamId });
 const RACE = { maxLaps: 3, qualifying: false };
 // Fast-packet bytes per car at worst (see 'worst-case car entry'): a car in a pit stop with every field at its widest
-const CAR_BYTES = 90; // as JSON (Socket.IO tests); on the wire it's 34 binary bytes (netcodec.js)
+const CAR_BYTES = 152; // as JSON (Socket.IO tests); on the wire it's 50 binary bytes (netcodec.js format 2)
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
 
 // Teleport p through checkpoints in order; each call to lap() ends on the start line
@@ -178,9 +178,10 @@ test('grazing the wall at a shallow angle keeps most of the speed; head-on does 
         a.vx = (along.x * Math.cos(r) + out.x * Math.sin(r)) * v;
         a.vy = (along.y * Math.cos(r) + out.y * Math.sin(r)) * v;
         a.angle = Math.atan2(a.vy, a.vx);
-        // the speed kept through the first contact (a 5° graze meets the barrier ~23 m on, within 16 ticks)
+        // the speed kept through the first tick of contact with the barrier (Havok's contact impulse says when: a 5° graze
+        // meets it ~23 m on, within 16 ticks)
         let prev = v, kept = null;
-        for (let t = 0; t < 30 && kept === null; t++) { g.update(); const now = Math.hypot(a.vx, a.vy); if (now < prev * 0.98) kept = now / v; prev = now; }
+        for (let t = 0; t < 30 && kept === null; t++) { g.update(); const now = Math.hypot(a.vx, a.vy); if (a.hitWall > 0) kept = now / prev; prev = now; }
         assert.ok(kept !== null && check(kept), `${deg}°: kept ${kept}`);
     }
 });
@@ -224,12 +225,13 @@ test('pit lane is asphalt, not grass', () => {
     const c = monza.pit.garages[5];
     place(p, c, 0);
     p.input = FULL;
-    const ref = { ...p };
     for (let k = 0; k < 30; k++) {
+        g.beginDrive(p);
+        assert.deepStrictEqual(p.pre.grounds, [null, null, null, null], `tick ${k}: every tyre on asphalt`);
+        g.world.step(g.dt);
         g.drive(p);
-        CarPhysics.step(ref, FULL, g.dt, monza.scale, false);
     }
-    close(p.speed, ref.speed);
+    assert.ok(p.speed > 0, 'drove off');
 });
 
 test('racing line beside the pit entry is not the pit lane', () => {
@@ -660,10 +662,10 @@ test('kerbs drive like asphalt; further out is grass', () => {
     for (const [m, asphalt] of [[halfM + 1, true], [halfM + 3, false]]) {
         place(p, beside(m), 40);
         p.input = FULL;
-        const ref = { ...p };
+        g.beginDrive(p);
+        assert.strictEqual(p.pre.grounds.every((q) => q === null), asphalt, `${m.toFixed(1)} m from the centre`);
+        g.world.step(g.dt);
         g.drive(p);
-        CarPhysics.step(ref, FULL, g.dt, monza.scale, false);
-        assert.strictEqual(Math.abs(p.speed - ref.speed) < 1e-9, asphalt, `${m.toFixed(1)} m from the centre`);
     }
 });
 
@@ -852,7 +854,7 @@ test('fast update: compact per-car arrays with flags, at most CAR_BYTES per car 
     assert.strictEqual(typeof pkt.t, 'number');
     assert.strictEqual(pkt.c.length, 2);
     const a = pkt.c.find(e => e[0] === g.index.a);
-    assert.strictEqual(a.length, 15);
+    assert.strictEqual(a.length, 23); // … and the rigid body (height, tilt, vertical speed, spin)
     const F = Game.FLAGS;
     assert.strictEqual(a[6] & (F.inPit | F.limiter | F.ghost), F.inPit | F.limiter | F.ghost, 'garage car: in pit, limiter, ghost');
     for (const e of pkt.c) assert.ok(JSON.stringify(e).length <= CAR_BYTES, `${JSON.stringify(e).length} bytes`);
@@ -1053,15 +1055,16 @@ test('input queue: guessing stops when the client goes silent (controls released
 test('fast update: worst-case car entry fits the per-car byte budget', () => {
     // Worst case: 20 cars (10 teams x 2) so index 19, coordinates to -10140 world units (largest circuit), speed and
     // velocity to -572 (95 m/s x scale 6), angle -3.1416, steer -0.563, every flag, tow 0.19, a 7-digit input seq
-    // (~46 h at 60 Hz), wear 0.9999, in service (code 3 is the same width) with 2.9 s to go
+    // (~46 h at 60 Hz), wear 0.9999, in service (code 3 is the same width) with 2.9 s to go; the body: height -999.9,
+    // tilt -0.7071 each, falling at 99.99 m/s, spinning at 40 rad/s
     const ps = Array.from({ length: 20 }, (_, i) => lp('p' + i, ['ferrari', 'mclaren', 'redbull', 'mercedes', 'astonmartin', 'alpine', 'williams', 'racingbulls', 'sauber', 'haas'][i % 10]));
     const g = new Game(io, ps, monza, { ...RACE, collisions: false }, () => {}); // collisions off: the ghost flag too
     const p = g.players.p19;
     Object.assign(p, { x: -10140.44, y: -10140.44, angle: -3.14159, speed: -571.84, steer: -0.5634, vx: -571.84, vy: -571.84, tow: 0.194,
         lastSeq: 9999999, wear: 0.99994, inPit: true, limiter: true, drs: true, drsAvailable: true, finished: true, lapValid: true,
-        stop: { phase: 'hold', t: 2.94 } });
+        stop: { phase: 'hold', t: 2.94 }, h: -999.94, q: [-0.70712, -0.70712, -0.70712, 0], vz: -99.994, w: [-39.9994, -39.9994, -39.9994] });
     const e = g.fastPacket().c.find((c) => c[0] === 19);
-    assert.strictEqual(JSON.stringify(e), '[19,-10140.4,-10140.4,-3.1416,-571.8,-0.563,127,-571.8,-571.8,0.19,9999999,0.9999,3,2.9,1]');
+    assert.strictEqual(JSON.stringify(e), '[19,-10140.4,-10140.4,-3.1416,-571.8,-0.563,127,-571.8,-571.8,0.19,9999999,0.9999,3,2.9,1,-999.9,-0.7071,-0.7071,-0.7071,-99.99,-39.999,-39.999,-39.999]');
     assert.strictEqual(JSON.stringify(e).length, CAR_BYTES);
     const back = require('../public/js/netcodec.js').decodeFast(require('../public/js/netcodec.js').encodeFast({ s: 1, t: 0, g: 0, c: [e] })).c[0];
     e.forEach((v, i) => assert.ok(Math.abs(back[i] - v) < 0.06, `binary field ${i}: ${back[i]} vs ${v}`));
@@ -1074,7 +1077,7 @@ test('fast update carries velocity, tow and the last applied input for reconcili
     g.frozen = false;
     for (let k = 0; k < 30; k++) { g.handleInputs('a', [{ seq: 7 + k, steer: 0, throttle: 1, brake: 0, drs: false }]); g.update(); }
     const e = pkt.c[0];
-    assert.strictEqual(e.length, 15); // … wear, stop code, stop time, input cushion
+    assert.strictEqual(e.length, 23); // … wear, stop code, stop time, input cushion, the rigid body
     assert.ok(Math.abs(e[7]) + Math.abs(e[8]) > 0, 'velocity present');
     assert.strictEqual(e[10], 36);
     assert.ok(JSON.stringify(e).length <= CAR_BYTES, `${JSON.stringify(e).length} bytes`);

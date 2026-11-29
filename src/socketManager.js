@@ -74,7 +74,7 @@ function removePlayer(io, id) {
             state.hostId = null;
             clearTimers();
             if (gameInstance) {
-                gameInstance.stop();
+                gameInstance.dispose();
                 gameInstance = null;
             }
             state.status = 'LOBBY';
@@ -316,6 +316,7 @@ function setupSocketManager(io, transport = require('./webrtcManager')) {
 
 function startQuali(io, racers) {
     setStatus(io, 'QUALIFYING');
+    gameInstance?.dispose(); // the session it replaces: its ticker and physics world
     gameInstance = new Game(io, racers, TRACKS[state.settings.trackId], state.settings, (results) => {
         setStatus(io, 'QUALI_RESULTS');
         io.emit('quali_results', results.map((r, i) => ({ id: r.id, bestLap: r.bestLap, position: i + 1, segment: r.segment, time: r.time })));
@@ -331,6 +332,7 @@ function startQuali(io, racers) {
 
 function startRace(io, grid) {
     setStatus(io, 'COUNTDOWN');
+    gameInstance?.dispose(); // the session it replaces (qualifying, or a restarted race): its ticker and physics world
     const race = new Game(io, grid, TRACKS[state.settings.trackId], state.settings, () => finishRace(io), 'race', net);
     gameInstance = race;
 

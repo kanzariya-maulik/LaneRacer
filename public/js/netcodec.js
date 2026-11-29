@@ -1,13 +1,14 @@
-// Binary fast update: the 60 Hz packet as 22 + 34 bytes per car instead of ~110 bytes of JSON per car, so a full grid
+// Binary fast update: the 60 Hz packet as 22 + 50 bytes per car instead of ~150 bytes of JSON per car, so a full grid
 // stays inside one UDP datagram (an SCTP message split into fragments is lost whole when any fragment is).
 // Shared by the server (encode) and the browser (decode); decode gives back the same { s, t, g, c } arrays as JSON did.
-const HEAD = 22, CAR = 34;
+// Format 2 adds the rigid body (hk.js): height, tilt (quaternion x y z; w >= 0 rebuilt), vertical and angular velocity
+const HEAD = 22, CAR = 50, VERSION = 2;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
 export function encodeFast(pkt) {
     const buf = new ArrayBuffer(HEAD + CAR * pkt.c.length), d = new DataView(buf);
-    d.setUint8(0, 1); // format version
+    d.setUint8(0, VERSION);
     d.setUint32(1, pkt.s >>> 0, true);
     d.setFloat64(5, pkt.t, true);
     d.setFloat64(13, pkt.g, true);
@@ -29,6 +30,10 @@ export function encodeFast(pkt) {
         d.setUint16(o + 26, clamp(e[11] * 65535, 0, 65535), true);
         d.setUint16(o + 28, clamp(e[13] * 10, 0, 65535), true);
         d.setInt32(o + 30, e[10], true);
+        d.setInt16(o + 34, clamp((e[15] ?? 0) * 10, -32768, 32767), true);
+        for (let k = 0; k < 3; k++) d.setInt16(o + 36 + 2 * k, clamp((e[16 + k] ?? 0) * 32767, -32767, 32767), true);
+        d.setInt16(o + 42, clamp((e[19] ?? 0) * 100, -32768, 32767), true);
+        for (let k = 0; k < 3; k++) d.setInt16(o + 44 + 2 * k, clamp((e[20 + k] ?? 0) * 1000, -32768, 32767), true);
         o += CAR;
     }
     return buf;
@@ -36,7 +41,7 @@ export function encodeFast(pkt) {
 
 export function decodeFast(buf) {
     const d = buf instanceof DataView ? buf : ArrayBuffer.isView(buf) ? new DataView(buf.buffer, buf.byteOffset, buf.byteLength) : new DataView(buf);
-    if (d.byteLength < HEAD || d.getUint8(0) !== 1) return null;
+    if (d.byteLength < HEAD || d.getUint8(0) !== VERSION) return null;
     const n = d.getUint8(21);
     if (d.byteLength < HEAD + CAR * n) return null;
     const c = new Array(n);
@@ -45,7 +50,9 @@ export function decodeFast(buf) {
             d.getInt16(o + 16, true) / 10, d.getInt16(o + 18, true) / 10000, d.getUint8(o + 1),
             d.getInt16(o + 20, true) / 10, d.getInt16(o + 22, true) / 10, d.getUint16(o + 24, true) / 1000,
             d.getInt32(o + 30, true), d.getUint16(o + 26, true) / 65535, d.getUint8(o + 2),
-            d.getUint16(o + 28, true) / 10, d.getInt8(o + 3)];
+            d.getUint16(o + 28, true) / 10, d.getInt8(o + 3),
+            d.getInt16(o + 34, true) / 10, ...[0, 1, 2].map((k) => d.getInt16(o + 36 + 2 * k, true) / 32767),
+            d.getInt16(o + 42, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 44 + 2 * k, true) / 1000)];
     }
     return { s: d.getUint32(1, true), t: d.getFloat64(5, true), g: d.getFloat64(13, true), c };
 }

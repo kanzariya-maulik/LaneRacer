@@ -130,7 +130,7 @@ function trackIndex(t) {
 // Nearest centreline point to (x, y) among segments j with accept(j): { d (world units), j, k (0..1 along it) }.
 // Near the track: rings of fine cells outwards until nothing unread could be nearer. Far out: the coarse map's
 // candidates (the segments around its four surrounding areas' nearest ones). Allocation-free apart from the result.
-function nearestSeg(t, x, y, accept = null) {
+export function nearestSeg(t, x, y, accept = null) {
     const P = t.path, g = trackIndex(t), { cell, cells, n, stamp } = g, ep = ++g.epoch;
     let bd = Infinity, bj = -1, bk = 0;
     const test = (j) => {
@@ -259,10 +259,11 @@ export function skirtDepth(t, reach, dir, ground) {
 
 // Height (m) at (x, y) of a terrainHeights grid as three.js draws it: the triangle there (cell corners a (0,0) b (0,1)
 // c (1,1) d (1,0), split along b-d)
+// segs: cells a side, or [across x, across y] for a grid that isn't square
 export function gridSampler(H, x0, y0, w, h, segs) {
-    const N = segs + 1, cw = w / segs, ch = h / segs;
+    const [sx, sy] = [].concat(segs, segs), N = sx + 1, cw = w / sx, ch = h / sy;
     return (x, y) => {
-        const u = Math.max(0, Math.min(segs - 1e-6, (x - x0) / cw)), v = Math.max(0, Math.min(segs - 1e-6, (y - y0) / ch));
+        const u = Math.max(0, Math.min(sx - 1e-6, (x - x0) / cw)), v = Math.max(0, Math.min(sy - 1e-6, (y - y0) / ch));
         const ix = Math.floor(u), iy = Math.floor(v), fu = u - ix, fv = v - iy;
         const A = H[iy * N + ix], B = H[(iy + 1) * N + ix], C = H[(iy + 1) * N + ix + 1], D = H[iy * N + ix + 1];
         return fu + fv <= 1 ? A * (1 - fu - fv) + D * fu + B * fv : C * (fu + fv - 1) + B * (1 - fu) + D * (1 - fv);
@@ -332,8 +333,8 @@ export const carveReach = (t, reach) => ({ 1: reach[1].map((r) => r + t.scale), 
 // per side and point) and under the pit lane and its run-off, so no triangle of it covers a road (the lower one at a
 // bridge included), the run-off or the pit lane
 export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach) {
-    const N = segs + 1, H = new Float64Array(N * N), cw = w / segs, ch = h / segs, P = t.path, n = P.length;
-    for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) H[iy * N + ix] = ground(x0 + ix * cw, y0 + iy * ch) - sink;
+    const [sx, sy] = [].concat(segs, segs), N = sx + 1, H = new Float64Array(N * (sy + 1)), cw = w / sx, ch = h / sy, P = t.path, n = P.length;
+    for (let iy = 0; iy <= sy; iy++) for (let ix = 0; ix < N; ix++) H[iy * N + ix] = ground(x0 + ix * cw, y0 + iy * ch) - sink;
     if (!t.z) return H;
     // Road points every 2 m over the asphalt and kerbs: the triangle under each (three.js PlaneGeometry: cell corners
     // a (0,0), b (0,1), c (1,1), d (1,0), split along b-d) must stay `sink` below it. Where it doesn't, lower that
@@ -342,7 +343,7 @@ export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach) {
     const step = 2 * t.scale, pts = [];
     const press = (x, y, target) => {
         const u = (x - x0) / cw, v = (y - y0) / ch, ix = Math.floor(u), iy = Math.floor(v);
-        if (ix < 0 || iy < 0 || ix >= segs || iy >= segs) return;
+        if (ix < 0 || iy < 0 || ix >= sx || iy >= sy) return;
         const fu = u - ix, fv = v - iy, A = iy * N + ix, B = (iy + 1) * N + ix, Cc = (iy + 1) * N + ix + 1, D = iy * N + ix + 1;
         const tri = fu + fv <= 1 ? [[A, 1 - fu - fv], [D, fu], [B, fv]] : [[Cc, fu + fv - 1], [B, 1 - fu], [D, 1 - fv]];
         pts.push({ tri, w2: tri.reduce((sum, [, w]) => sum + w * w, 0), target });

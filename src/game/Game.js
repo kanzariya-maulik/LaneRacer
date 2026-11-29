@@ -3,6 +3,7 @@ const { C } = require('./CarPhysics');
 const netlog = require('../netlog');
 const Tyres = require('../../public/js/sim/tyres.js');
 const Drive = require('../../public/js/sim/drive.js');
+const { SimWorld } = require('../../public/js/sim/hk.js');
 const Ticker = require('../ticker');
 const { pointAt, edgeAt } = require('./Track');
 const QualiSession = require('./QualiSession');
@@ -10,6 +11,13 @@ const BotDriver = require('./bots/driver');
 const BotStrategy = require('./bots/strategy');
 
 const TICK_RATE = 60;
+// The rigid body past the 2D state (hk.js): height (world units), tilt (quaternion x y z with w >= 0), vertical speed
+// (m/s) and spin (rad/s): entries 15-22 of a fast packet's car, so the predictor rewinds to exactly the server's car
+function bodyState(p) {
+    const q = p.q || [0, 0, 0, 1], s = q[3] < 0 ? -1 : 1, w = p.w || [0, 0, 0];
+    return [+(p.h || 0).toFixed(1), +(q[0] * s).toFixed(4), +(q[1] * s).toFixed(4), +(q[2] * s).toFixed(4), +(p.vz || 0).toFixed(2),
+        +w[0].toFixed(3), +w[1].toFixed(3), +w[2].toFixed(3)];
+}
 const CP_GATE_M = 30;        // a checkpoint also counts this far past it along the lap: wide of its circle (open grass), not a cut
 const LIMIT_WARNINGS = 3;    // race: corner cuts warned before the black-and-white flag, then penalties
 const BEND_SPAN_M = 25;       // a bend's direction is read over this far either side
@@ -93,6 +101,7 @@ class Game {
         this.io = io;
         this.net = net;
         this.track = track;
+        this.world = new SimWorld(track); // Havok: every car, the ground and the barriers (initHavok() before any Game)
         this.settings = settings;
         this.contacts = new Map(); // car pair → last contact time (race incidents)
         this.incidents = [];       // hits waiting for their verdict
@@ -340,7 +349,8 @@ class Game {
                 | (p.attack && FLAGS.attack);
             c.push([this.index[id], r1(p.x), r1(p.y), +p.angle.toFixed(4), r1(p.speed), +p.steer.toFixed(3), flags,
                     r1(p.vx), r1(p.vy), +(p.tow || 0).toFixed(2), p.lastSeq, +(p.wear || 0).toFixed(4),
-                    p.stop ? STOP_CODE[p.stop.phase] : p.held ? HELD_CODE : 0, p.stop ? +p.stop.t.toFixed(1) : 0, p.slack ?? 1]);
+                    p.stop ? STOP_CODE[p.stop.phase] : p.held ? HELD_CODE : 0, p.stop ? +p.stop.t.toFixed(1) : 0, p.slack ?? 1,
+                    ...bodyState(p)]);
         }
         return { s: this.seq, t: +this.clock.toFixed(3), g: +this.time.toFixed(3), c };
     }
@@ -421,6 +431,7 @@ class Game {
     removePlayer(id) {
         const gone = this.players[id];
         if (this.quali && gone && gone.segBest !== null && !gone.qualiOut && (this.quali.phase === 'running' || this.quali.phase === 'flag')) this.quali.left.push(this.qualiEntry(gone)); // keeps its time this segment (not across a break)
+        if (gone) this.world.remove(gone);
         delete this.players[id];
         this.refreshBests(); // their lap in progress no longer counts
     }
@@ -449,6 +460,13 @@ class Game {
     stop() {
         if (this.ticker) this.ticker.stop();
         this.ticker = null;
+    }
+
+    // Free the physics world (the session is over and replaced)
+    dispose() {
+        this.stop();
+        this.world?.dispose();
+        this.world = null;
     }
 
     // update() plus a tick-cost average and a once-a-second net_stats for the overlay
@@ -528,14 +546,23 @@ class Game {
         this.time = 0;
     }
 
-    // Motion is shared with the browser (driveCar); the rest is the referee's job
-    drive(p) {
-        const t = this.track, wasLimited = p.limiter;
+    // Motion is shared with the browser (drive.js around hk.js); the rest is the referee's job. In two halves around
+    // the one world step every car takes together: beginDrive here, endDrive in drive()
+    beginDrive(p) {
         // Before the start, a foot still down from the formation lap (not lifted since the car was put on its slot) neither
         // counts as a jump start (checkJumpStart) nor drives: held through the lights it rolled 144 m off the slot
         const held = this.frozen && !this.wantsFormation && p.throttleArmed === false && p.input.throttle > 0;
         p.held = held; // (sent as stop code 7: the predictor holds the car too)
-        const after = Drive.driveCar(p, held ? { ...p.input, throttle: 0 } : p.input, t, this.dt);
+        p.pre = Drive.beginDrive(p, held ? { ...p.input, throttle: 0 } : p.input, this.track, this.dt, this.world);
+    }
+
+    // The second half of a car's tick (update() calls beginDrive for every car, then the one world step). Called on its
+    // own (tools, tests: one car for one tick) it does the whole tick
+    drive(p) {
+        if (!p.pre) { this.beginDrive(p); this.world.step(this.dt); }
+        const t = this.track, wasLimited = p.limiter, pre = p.pre;
+        p.pre = null;
+        const after = pre.after || Drive.endDrive(p, t, this.dt, pre, this.world);
         if (this.mode === 'quali' && p.limiter && !wasLimited) this.endRunAtPitEntry(p); // crossing the pit entry line ends a timed lap
         this.checkLimits(p, after);
         if (this.mode === 'race' && t.pit?.gore) this.checkPitLines(p, after);
@@ -598,9 +625,20 @@ class Game {
             }
             this.updateBots();
             if (this.mode === 'race') this.updateTow();
+            // Contact (race, host setting): Havok keeps the cars apart and reports every touch (world.contacts)
+            const contact = this.mode === 'race' && this.settings.collisions !== false;
+            // Who touches whom: finished cars, ghosts and the pit lane's cars (the game drives them) pass through
             for (const id of ids) {
                 const p = this.players[id];
-                if (p.finished) continue; // finished race cars and parked quali cars stay put
+                this.world.setGhost(p, !contact || !!p.finished || !!p.ghost || !!p.inPit);
+                p.vx0 = p.vx || 0; p.vy0 = p.vy || 0; // the stewards judge the speeds they closed at, before the bump
+                if (!p.finished) this.beginDrive(p);
+            }
+            this.world.step(this.dt);
+            if (contact) this.judgeContacts();
+            for (const id of ids) {
+                const p = this.players[id];
+                if (p.finished) { this.world.hold(p); continue; } // finished race cars and parked quali cars stay put
                 this.drive(p);
                 if (this.formation) { this.updateFormation(p); continue; } // no stops, timing or jump starts on the formation lap
                 this.updateStop(p);
@@ -613,19 +651,6 @@ class Game {
             }
             if (this.mode === 'race') this.updateGhosts(ids);
             if (this.mode === 'race') this.updateAttack(ids);
-            if (this.mode === 'race' && this.settings.collisions !== false) { // host can turn contact off
-                for (let i = 0; i < ids.length; i++) {
-                    for (let j = i + 1; j < ids.length; j++) {
-                        const a = this.players[ids[i]], b = this.players[ids[j]];
-                        if (a.finished || b.finished || a.ghost || b.ghost) continue;
-                        if (a.inPit && b.inPit) continue; // the pit lane: the game drives both (pit assist), so no contact and no blame
-                        const hit = Physics.carOverlap(a, b, this.track.scale);
-                        if (!hit) continue;
-                        this.noteContact(a, b, hit); // before the bump changes their speeds
-                        Physics.resolveCarCollision(a, b, this.track.scale);
-                    }
-                }
-            }
             if (this.mode === 'race') this.judgeIncidents();
             if (this.formation) this.formationTick();
         }
@@ -932,11 +957,24 @@ class Game {
 
     // First contact between two cars: each one's own speed into the other (m/s, n points from b to a) says who drove
     // into whom. Rear-end: the car behind. Side swipe: the car that moved across. Both alike: a racing incident
+    // Havok's car-to-car contacts this tick, once per pair, the normal turned to point from b to a
+    judgeContacts() {
+        const seen = new Set();
+        for (const { a, b, nx, ny } of this.world.contacts) {
+            const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const l = Math.hypot(nx, ny) || 1, s = (a.x - b.x) * nx + (a.y - b.y) * ny < 0 ? -1 : 1;
+            this.noteContact(a, b, { nx: (s * nx) / l, ny: (s * ny) / l });
+        }
+    }
+
     noteContact(a, b, { nx, ny }) {
         const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, last = this.contacts.get(key);
         this.contacts.set(key, this.time);
         if (last !== undefined && this.time - last <= CONTACT_GAP_S) return;
-        const sc = this.track.scale, aIn = -(a.vx * nx + a.vy * ny) / sc, bIn = (b.vx * nx + b.vy * ny) / sc;
+        const sc = this.track.scale, avx = a.vx0 ?? a.vx, avy = a.vy0 ?? a.vy, bvx = b.vx0 ?? b.vx, bvy = b.vy0 ?? b.vy;
+        const aIn = -(avx * nx + avy * ny) / sc, bIn = (bvx * nx + bvy * ny) / sc;
         if (aIn + bIn < CONTACT_LIGHT_MS) return;
         const k = a.lap === 0 || b.lap === 0 ? CONTACT_BLAME_LAP1 : CONTACT_BLAME;
         const blame = (x, y) => x > 0 && x >= k * Math.max(y, 0);

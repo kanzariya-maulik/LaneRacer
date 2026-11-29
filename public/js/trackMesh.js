@@ -14,8 +14,9 @@ const MIN_AREA_M2 = 1e-4;  // triangles smaller than this are left out (a zero-w
 const APRON_MAX_M = 6;     // the pit apron fills gaps up to this wide between the road edge and the lane
 const UNDER_LANE_M = 0.05; // ...and reaches this far under the lane's edge
 const PIT_WALL_M = { thick: 0.6, tall: 1 };
-// heights above the road surface (world units) each layer is drawn at, as game3d.js always did
-export const LAYER_Y = { verge: 0.3, apron: 0.5, lane: 0.55, road: 0.6, kerb: 0.7, mark: 0.8, line: 0.9 }; // mark: markings.js paint, on any of them
+// heights above the road surface (world units) each layer is drawn at: a centimetre or so, as the ground (sim/ground.js)
+// sits only SINK_M under the road now (the old 0.3-0.9 stack floated the road 10 cm over its own height)
+export const LAYER_Y = { verge: 0, apron: 0.03, lane: 0.05, road: 0.06, kerb: 0.07, mark: 0.08, line: 0.09 }; // mark: markings.js paint, on any of them
 
 // Arrays → a mesh description; tri(a, b, c) adds a triangle when it isn't a sliver
 function mesher(sc) {

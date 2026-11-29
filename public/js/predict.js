@@ -1,6 +1,7 @@
 // Client-side prediction for your own car: run the shared simulation on your inputs straight away,
 // then reconcile with the server (rewind to its state, replay unacknowledged inputs, blend out the difference).
 import { driveCar } from './sim/drive.js';
+import { SimWorld } from './sim/hk.js';
 import { gripOf } from './sim/tyres.js';
 
 export const STEP_S = 1 / 60;
@@ -35,6 +36,7 @@ export class Predictor {
         this.lastS = -1;                  // newest server packet applied
         this.box = null;                  // this player's pit box (game_init): the stop guide drives into it
         this.rate = 1;                    // step pace from the server's input cushion (inputRate)
+        this.world = null;                // Havok: the track and this car alone (other cars: the server's business)
     }
 
     // Server entry → simulation state
@@ -51,6 +53,13 @@ export class Predictor {
         this.held = code === 7; // 7: a throttle held from the formation lap doesn't drive the car (Game.drive) until it's lifted
         c.lastSafeX = c.x; c.lastSafeY = c.y;
         this.finished = !!(e[6] & FIN);
+        // the rigid body as the server has it (Game bodyState): rewinding to anything less corrects every tick
+        if (e.length > 15) {
+            const [qx, qy, qz] = [e[16], e[17], e[18]];
+            c.h = e[15]; c.q = [qx, qy, qz, Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz))]; c.vz = e[19]; c.w = [e[20], e[21], e[22]];
+        } else { c.h = c.q = c.w = undefined; c.vz = 0; }
+        this.world ||= new SimWorld(this.track);
+        this.world.place(c);
     }
 
     // Compound and wear rate from the server's meta: the predicted car wears and grips exactly like the server's
@@ -66,6 +75,7 @@ export class Predictor {
     }
 
     reset(e) {
+        if (this.car && this.world) this.world.remove(this.car);
         this.car = { assist: this.assist, box: this.box };
         if (this.tyres) Object.assign(this.car, this.tyres);
         if (this.formState) Object.assign(this.car, this.formState);
@@ -84,7 +94,7 @@ export class Predictor {
         if (this.finished) return;                        // the server parks finished cars
         this.pending.push(input);
         if (this.pending.length > MAX_PENDING) this.pending.splice(0, this.pending.length - MAX_PENDING);
-        if (this.pending.length <= MAX_UNACKED) driveCar(this.car, this.unheld(input), this.track, STEP_S);
+        if (this.pending.length <= MAX_UNACKED) driveCar(this.car, this.unheld(input), this.track, STEP_S, this.world);
     }
 
     // As the server: while held, the throttle doesn't drive; lifting it ends the hold
@@ -106,7 +116,7 @@ export class Predictor {
         if (lastSeq !== undefined && lastSeq >= 0) while (this.pending.length && this.pending[0].seq <= lastSeq) this.pending.shift();
         const bx = this.car.x, by = this.car.y, ba = this.car.angle;
         this.load(e);
-        if (!this.finished) for (const input of this.pending) driveCar(this.car, this.unheld(input), this.track, STEP_S);
+        if (!this.finished) for (const input of this.pending) driveCar(this.car, this.unheld(input), this.track, STEP_S, this.world);
         const dx = bx - this.car.x, dy = by - this.car.y, err = Math.hypot(dx, dy);
         this.lastError = err;
         if (err < SNAP_M * this.track.scale) {
@@ -116,6 +126,13 @@ export class Predictor {
             this.off.x = this.off.y = this.off.angle = 0;
             this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle;
         }
+    }
+
+    // Free the physics world (a new session's predictor replaces this one)
+    dispose() {
+        this.world?.dispose();
+        this.world = null;
+        this.car = null;
     }
 
     // Render pose between the last two steps (alpha 0..1) plus the decaying correction; written into out
