@@ -1,0 +1,49 @@
+{
+ "about": "Buddh International Circuit: the F1 2013 layout in its current state (2023 FIM gravel added, painted sunburst run-off kept). Research: docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §4 (imagery, motogp.com FIM safety officer 2023, FIA 2012-2013 previews). Lap metres past the start line; apexes from scripts/track-corners.mjs matched by order (and the survey's FIA-map corners T3 788, T15 4390, T16 4769): T1 396 R, T2 504 L, T3 787 R, T4 2064 R, T5 2620 L, T6 2740 L, T7 2799 R, T8 2959 R, T9 3029 L, T10-11 3268-3664 R (apex 3615), T12 3734 L, T13 3965 L, T14 4075 R, T15 4381 R, T16 4770 L (the survey has it left; the research table's turn directions for T8-T9 and T16 differ); pit entry 4637, pit exit 380.",
+ "asphalt": { "tone": 0.6, "resurfaced": null, "patchesM": [] },
+ "bands": [
+  { "side": "L", "fromM": 340, "toM": 480, "fromEdgeM": 1.5, "toEdgeM": 7.5, "kind": "paint", "paint": ["#d62828", "#f2f2f2"], "src": "research [SAT]: T1 wide asphalt run-off with red/white sunburst painted stripes" },
+  { "side": "L", "fromM": 340, "toM": 480, "fromEdgeM": 7.5, "toEdgeM": 40, "kind": "gravel", "src": "motogp.com 2023 (FIM safety officer): less asphalt, more gravel at T1" },
+  { "side": "L", "fromM": 725, "toM": 880, "fromEdgeM": 1.5, "toEdgeM": 7.5, "kind": "paint", "paint": ["#1aa39a", "#1f8a3b"], "src": "research [SAT]: T3 asphalt run-off with teal/green painted stripes" },
+  { "side": "L", "fromM": 725, "toM": 880, "fromEdgeM": 7.5, "toEdgeM": 35, "kind": "gravel", "src": "motogp.com 2023: gravel added at T3, run-off widened" },
+  { "side": "L", "fromM": 1935, "toM": 2165, "fromEdgeM": 1.5, "toEdgeM": 7.5, "kind": "paint", "paint": ["#1f8a3b", "#f2f2f2"], "src": "research [SAT]: T4 big asphalt run-off with green/white striped paint" },
+  { "side": "L", "fromM": 1935, "toM": 2165, "fromEdgeM": 7.5, "toEdgeM": 40, "kind": "gravel", "src": "motogp.com 2023: gravel added at T4" },
+  { "side": "L", "fromM": 3260, "toM": 3720, "fromEdgeM": 1.5, "toEdgeM": 10.5, "kind": "paint", "paint": ["#f28c28", "#facc15", "#f2f2f2"], "src": "research [SAT]: T10-11 huge asphalt run-off with orange/yellow/white sunburst paint" },
+  { "side": "L", "fromM": 3260, "toM": 3720, "fromEdgeM": 10.5, "toEdgeM": 45, "kind": "asphalt", "src": "research [SAT]: T10-11 huge asphalt run-off (40-70 m)" },
+  { "side": "R", "fromM": 3900, "toM": 4040, "fromEdgeM": 4.5, "toEdgeM": 30, "kind": "gravel", "src": "motogp.com 2023: gravel at T13, run-off widened" }
+ ],
+ "barrierM": [
+  { "side": "L", "fromM": 3290, "toM": 3690, "m": 48, "src": "research [SAT]: T10-11 run-off 40-70 m to the tyres + concrete" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 330, "toM": 490, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T1 concrete wall + tyres, air fence 2023" },
+  { "side": "L", "fromM": 720, "toM": 890, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T3 tyres + concrete" },
+  { "side": "L", "fromM": 1930, "toM": 2170, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T4 tyres + concrete + fence, grandstand behind" },
+  { "side": "L", "fromM": 3250, "toM": 3730, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T10-11 tyres + concrete, grandstands" },
+  { "fromM": 0, "toM": 5103, "kind": "concrete", "h": 1, "fence": 3.5, "src": "research: wall with debris fence at every other corner" }
+ ],
+ "kerbStyles": [
+  { "side": "L", "fromM": 2700, "toM": 2760, "style": "double", "src": "FIA 2012 preview: extra kerbs behind the apex kerbs at T6, T7, T8 lengthened by 5 m each end (2012 numbering assumed equal)" },
+  { "side": "R", "fromM": 2765, "toM": 2815, "style": "double", "src": "FIA 2012 preview: extra kerbs behind the apex kerb at T7" },
+  { "side": "R", "fromM": 2925, "toM": 2975, "style": "double", "src": "FIA 2012 preview: extra kerbs behind the apex kerb at T8" }
+ ],
+ "features": [
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "[K] SC1 at the pit entry" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "[K] SC2 on the pit exit road" },
+  { "type": "line", "mouth": "exit", "toM": 380, "color": "#f2f2f2", "src": "[K] solid white pit exit line (ISC Appendix L) to where the exit rejoins on the right towards T1" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §4",
+  "motogp.com 2023 (FIM safety officer: more gravel at T1, 2, 3, 4, 5, 7, 13, 14), FIA 2012-2013 Indian GP previews",
+  "no FIA corner rejoin instruction found (last F1 event 2013)"
+ ],
+ "unconfirmed": [
+  "how the 2023 gravel and the painted sunburst run-off sit together (paint drawn next to the track, gravel behind it)",
+  "sunburst stripe colours and widths (imagery), the T4 logo not drawn",
+  "gravel at T2, T5, T7, T14 left to the corner rules (they already lay gravel there)",
+  "2023 air fences (may be removed between events), not drawn",
+  "barrier kinds per section, pit SC lines and exit line (no FIA notes since 2013)",
+  "partial 2023 resurfacing: extent unknown",
+  "2012 kerb turn numbering against the 2013 one"
+ ]
+}

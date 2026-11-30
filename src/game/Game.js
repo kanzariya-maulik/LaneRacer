@@ -1047,8 +1047,21 @@ class Game {
             fine('pit entry gore');
         }
         if (p.exiting && !p.inPit) {
-            if (s >= pit.lineEnd || np.dist > 30 * sc) p.exiting = false; // out where the solid line ends (the dashes: legal), or nowhere near it
+            if (s >= pit.lineEnd || np.dist > 30 * sc) { p.exiting = false; p.onExitLane = !!t.pitExitLine; } // out where the solid line ends (the dashes: legal), or nowhere near it
             else if (onRoad && s >= pit.gore.exitFrom) { p.exiting = false; fine('pit exit line'); }
+        }
+        // The exit line painted on the track (build features: { type: 'line', mouth: 'exit', toM }): out of the lane the car keeps
+        // between it and the edge until it ends; its centre over the line is half the car across it, a crossing
+        const L = t.pitExitLine;
+        if (p.onExitLane && L) {
+            const total = t.cum[t.path.length], lapM = ((((t.cum[near.i] + near.t * (t.cum[near.i + 1] - t.cum[near.i]) - t.startS) % total) + total) % total) / sc;
+            const ahead = ((((L.toM - lapM) % (total / sc)) + total / sc) % (total / sc)), done = ahead > L.lenM; // past its end (wrapped round: far behind)
+            if (done) p.onExitLane = false;
+            else {
+                const a2 = t.path[near.i], b2 = t.path[(near.i + 1) % t.path.length], right = -(b2.y - a2.y) * (p.x - near.px) + (b2.x - a2.x) * (p.y - near.py) > 0;
+                const fromEdge = (edgeAt(t, near, p.x, p.y) - (right === (L.side === 'R') ? near.dist : -near.dist)) / sc; // metres in from the lane-side edge
+                if (fromEdge > L.laneM) { p.onExitLane = false; fine('pit exit line'); }
+            }
         }
     }
 

@@ -1,0 +1,40 @@
+{
+ "about": "Interlagos (Autodromo Jose Carlos Pace) as built for 2025/26, anti-clockwise. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §1 (FIA race director notes 2024, 2025; press; OSM). Lap metres past the start line; apexes off the track (scripts/track-corners.mjs): T1 348 L, T2 437 R, T3 Curva do Sol 607 L, T4 1406 L, T5 1616 L, T6 Ferradura 2006 R, T7 Laranjinha 2325 R, T8 2434 L, T9 Pinheirinho not detected apart (taken as the T8 exit, about 2520), T10 Bico de Pato 2743 R (slowest), T11 Mergulho 3002 L, T12 Juncao 3242 L, T13 Cafe 3372 L, T14 3642 L; pit entry 3901 (left), pit exit 1014 (left, start of Reta Oposta). The 2024 and 2025 FIA notes give no corner rejoin instruction for Interlagos, only the pit entry rules.",
+ "asphalt": {
+  "tone": 0.15, "resurfaced": 2024,
+  "patchesM": [
+   { "fromM": 3242, "toM": 348, "src": "FIA 2025 notes, Changes to the Circuit: 'Resurface from Turn 12 to Turn 1'" },
+   { "fromM": 607, "toM": 1406, "src": "FIA 2025 notes, Changes to the Circuit: 'Resurface from Turn 3 to Turn 4'" }
+  ]
+ },
+ "bands": [
+  { "side": "L", "fromM": 2270, "toM": 2380, "fromEdgeM": 1.5, "toEdgeM": 5, "kind": "asphalt", "src": "FIA 2024 notes: 'The grass pavers in Turn 7 on LHS and RHS have been replaced with a layer of concrete' (width estimated)" },
+  { "side": "R", "fromM": 2270, "toM": 2380, "fromEdgeM": 1.5, "toEdgeM": 5, "kind": "asphalt", "src": "FIA 2024 notes: 'The grass pavers in Turn 7 on LHS and RHS have been replaced with a layer of concrete' (width estimated)" }
+ ],
+ "barrierKinds": [
+  { "side": "R", "fromM": 3800, "toM": 250, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §1 main straight: grandstands on the right behind a concrete wall and debris fence replaced in 2024 [web]" },
+  { "side": "L", "fromM": 3450, "toM": 3800, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2024 notes: 'New debris fence between Turn 13 and Turn 14 on LHS' (barrier kind [K])" },
+  { "side": "R", "fromM": 487, "toM": 760, "kind": "armco", "h": 1, "fence": 3.5, "src": "circuits-b.md §1 T3: grass, with Armco and concrete wall on the right (OSM wall 191578626)" },
+  { "side": "L", "fromM": 2255, "toM": 2400, "kind": "tyres", "h": 1, "fence": 3.5, "src": "FIA 2024 notes: 'The guardrail and tyre barrier in Turn 7 on LHS has been realigned'" }
+ ],
+ "kerbStyles": [
+  { "fromM": 248, "toM": 480, "colors": ["blue", "white"], "src": "web (otempo, Oct 2024): sponsor Porto painted some Interlagos kerbs blue; which corners is unconfirmed (taken as the Senna S)" },
+  { "fromM": 0, "toM": 4303, "colors": ["green", "yellow"], "src": "web (f1mania, grandepremio, Oct 2024): kerbs repainted in Brazilian flag colours for 2024; per-corner pattern unconfirmed" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2025 notes 15.4: 'drivers must keep to the left of the 1st bollard and to the right of the 2nd bollard at the pit entry road' (the 1st bollard; colour [K])" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §1 (FIA race director notes 2024, 2025; grandepremio, f1mania, otempo 2024; OSM)",
+  "FIA 2025 Sao Paulo GP Race Director's Event Notes: https://www.fia.com/system/files/decision-document/2025_sao_paulo_grand_prix_-_race_directors_event_notes_.pdf",
+  "FIA 2024 Sao Paulo GP Race Director's Event Notes (Changes to the Circuit)"
+ ],
+ "unconfirmed": [
+  "kerb colours per corner (flag scheme confirmed, layout not; blue at the Senna S assumed)",
+  "T7 concrete verge width (1.5-5 m past the white line)",
+  "[K] barrier kinds per section; OSM barriers are untyped fences and walls",
+  "the 2nd pit entry bollard (on the entry road itself) is not placed: no feature form for a point on the lane",
+  "T1 and T4 run-off makeup (asphalt then gravel) left to the corner rules; T2/T4/T8/T10 sausage kerbs (older reports) not added",
+  "T9 Pinheirinho and T15 not detected as separate corners"
+ ]
+}

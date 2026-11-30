@@ -7,10 +7,17 @@ export const KINDS = ['grass', 'road', 'kerb', 'asphalt', 'paint', 'astroturf', 
 export const CELL_M = 0.5;
 
 // How each surface grips: null = the tyre's own grip (asphalt of any kind, kerbs, painted run-off, artificial grass)
+// As LibreCorsa's surface table (src/lib/sim/track-surfaces.ts, reused with the team's permission): grip as a share of the
+// tyre's on asphalt, and plough: the drag of a loose surface per newton of load, against the contact patch's whole
+// velocity (sliding sideways too), eased in up to PLOUGH_FULL_MS so a crawling car still drives out. Painted run-off is
+// slicker than the track. Grass and gravel keep LanRace's drag in proportion to speed too (cutting a corner must cost
+// time, gravel more: ~1.8 g at 180 km/h). driveG: what the wheels can put down there before they spin
+export const PLOUGH_FULL_MS = 20;
 export const GRIP = {
-    road: null, kerb: null, asphalt: null, paint: null, astroturf: null,
-    grass: { mu: C.GRASS_MU, drag: C.GRASS_DRAG, driveG: C.GRASS_DRIVE_G },
-    gravel: { mu: C.GRAVEL_MU, drag: C.GRAVEL_DRAG, driveG: C.GRAVEL_DRIVE_G },
+    road: null, kerb: null, asphalt: null, astroturf: null,
+    paint: { mu: C.MU * 0.75, plough: 0.002, driveG: 1.5, drag: 0 },
+    grass: { mu: C.MU * 0.6, plough: 0.04, driveG: C.GRASS_DRIVE_G, drag: C.GRASS_DRAG },
+    gravel: { mu: C.MU * 0.45, plough: 0.5, driveG: C.GRAVEL_DRIVE_G, drag: C.GRAVEL_DRAG },
 };
 
 // surfaces: [{ kind, poly: [{ x, y }] }] in world units, painted in order (later wins); bounds: world units.

@@ -1,0 +1,67 @@
+{
+ "about": "Bahrain International Circuit (GP layout) as built for 2025 (the 2026 Bahrain GP was cancelled). Research: docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §5 (FIA F1 race director notes 2025; FIA F2 Sakhir notes 2025; ESPN 2020; OSM). Lap metres past the start line (lap 5399 m); apexes measured off the track (scripts/track-corners.mjs), matched to the FIA numbering by order and direction: T1 699 R, T2 807 L, T3 916 R, T4 1496 R, T5 1775 L, T6 1855 R, T7 1984 L, T8 2234 R, T9 ~2600 L and T10 2692 L (one detected corner 2533-2730), T11 3410 L, T12 3809 R, T13 4099 R, T14 ~4888 R and T15 ~4980 R (one detected corner 4849-5008); pit entry 5160, pit exit 535. Run-offs are sand/beige-coloured asphalt (built as beige paint over the rules' gravel); the OSM natural=sand areas are desert, dropped.",
+ "asphalt": { "tone": 0.55, "resurfaced": null, "patchesM": [] },
+ "drop": [
+  "osm:176218140",
+  "osm:881756726",
+  "osm:1359423141",
+  "osm:1359423142",
+  "osm:1486458906",
+  "osm:1487574426",
+  "osm:1487574427",
+  "osm:1487646616",
+  "osm:1487646617",
+  "osm:1487646618",
+  "osm:1488002697"
+ ],
+ "bands": [
+  { "side": "L", "fromM": 640, "toM": 790, "fromEdgeM": 1.5, "toEdgeM": 40, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T1 huge asphalt run-off, sand/beige coloured [K/FIA photo] (depth estimated)" },
+  { "side": "R", "fromM": 747, "toM": 886, "fromEdgeM": 1.5, "toEdgeM": 8, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T2 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "L", "fromM": 876, "toM": 996, "fromEdgeM": 1.5, "toEdgeM": 40, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T3 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "L", "fromM": 1446, "toM": 1525, "fromEdgeM": 1.5, "toEdgeM": 40, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T4 asphalt run-off before the exit gravel" },
+  { "side": "L", "fromM": 1520, "toM": 1610, "fromEdgeM": 3, "toEdgeM": 30, "kind": "gravel", "src": "FIA 2025 §25: exit turn 4 gravel bed has been extended (OSM shingle 881756724 beyond; extent estimated)" },
+  { "side": "R", "fromM": 1675, "toM": 1835, "fromEdgeM": 1.5, "toEdgeM": 8, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T5 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "L", "fromM": 1805, "toM": 1955, "fromEdgeM": 1.5, "toEdgeM": 8, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T6 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "R", "fromM": 1924, "toM": 2074, "fromEdgeM": 1.5, "toEdgeM": 45, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T7 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "R", "fromM": 3351, "toM": 3679, "fromEdgeM": 1.5, "toEdgeM": 8, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T11 asphalt run-off (beige, over the rules' gravel)" },
+  { "side": "L", "fromM": 3660, "toM": 3949, "fromEdgeM": 1.5, "toEdgeM": 27, "kind": "paint", "paint": ["#cbb68e"], "src": "research table: T12 asphalt/sand run-off (beige, over the rules' gravel)" },
+  { "side": "L", "fromM": 4790, "toM": 4850, "fromEdgeM": 1.5, "toEdgeM": 9, "kind": "paint", "paint": ["#d62828", "#f2f2f2", "#d62828", "#f2f2f2"], "src": "FIA photo (research): T14 run-off with red/white painted zones at the 100 m boards (extent estimated)" },
+  { "side": "L", "fromM": 4850, "toM": 5000, "fromEdgeM": 1.5, "toEdgeM": 25, "kind": "paint", "paint": ["#cbb68e"], "src": "FIA photo (research): T14 sand-coloured asphalt run-off" },
+  { "side": "R", "fromM": 810, "toM": 860, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T2" },
+  { "side": "L", "fromM": 1440, "toM": 1480, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the entrance of T4" },
+  { "side": "L", "fromM": 1505, "toM": 1570, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T4" },
+  { "side": "L", "fromM": 1810, "toM": 1850, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the entrance of T6" },
+  { "side": "R", "fromM": 2695, "toM": 2740, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T10" },
+  { "side": "R", "fromM": 3415, "toM": 3475, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T11" },
+  { "side": "L", "fromM": 4105, "toM": 4165, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T13" },
+  { "side": "L", "fromM": 4895, "toM": 4945, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T14" },
+  { "side": "L", "fromM": 4985, "toM": 5040, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025 §25: blue line behind the white line at the exit of T15" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 640, "toM": 790, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "research table: T1 concrete and TecPro [K]" },
+  { "side": "R", "fromM": 916, "toM": 1060, "kind": "concrete", "h": 1, "fence": 4, "src": "ESPN 2020: T3-exit Armco replaced by concrete wall after Grosjean's crash (side [K])" },
+  { "side": "L", "fromM": 2174, "toM": 2300, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "research table: T8 concrete and TecPro [K]" },
+  { "side": "L", "fromM": 4790, "toM": 5010, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA photo (research): red/white TecPro blocks at T14" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2025 §12.2: 'any driver passing to the right hand side of the bollard at pit entry will be considered as entering the pit lane' (colour unconfirmed)" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA F2 2025 pit map (research): SC1 at the split after T15" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "FIA F2 2025 pit map: SC2 line on the pit exit road" },
+  { "type": "line", "mouth": "exit", "toM": 600, "color": "#f2f2f2", "src": "FIA 2025 §12.3: white line separating the pit exit road from the circuit; merge after SC2, before T1 (end position unconfirmed)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §5 (FIA F1 race director notes 2025; FIA F2 Sakhir notes 2025 v2; ESPN 2020; Wikipedia)",
+  "FIA 2025 Bahrain GP race director event notes §25 (changes to the circuit) and §12 (pit entry bollard)",
+  "OSM ways dropped: 176218140 (car park), 881756726 (shingle 83 m+ out), 1359423141, 1359423142, 1486458906, 1487574426, 1487574427, 1487646616, 1487646617, 1487646618, 1488002697 (natural=sand: desert, not run-off)"
+ ],
+ "unconfirmed": [
+  "beige run-off colour and depths (the rules' extents, repainted)",
+  "T4 exit gravel extent; T14 red/white painted zone extent",
+  "blue line placement (1.5-1.8 m past the white line) and lengths",
+  "[K] TecPro at T1 and T8; the side of the T3-exit concrete wall",
+  "pit entry bollard colour; pit exit line end",
+  "FIA F2 2025 §10.5: a Safety Car shortcut just before T1 (place unknown, not built)",
+  "red/white painted stripes on the pit-wall apron and the pit exit run-out not built",
+  "last full resurface year unknown"
+ ]
+}

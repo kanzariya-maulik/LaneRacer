@@ -1,0 +1,55 @@
+{
+ "about": "Monaco as built for 2026: a street circuit walled 1.5 m past the white line (circuits.json barrierM) except at its real escape roads. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §2 (FIA race director notes 2024-2026, press). Lap metres past the start line; apexes from scripts/track-corners.mjs and the heading trace matched to the FIA numbering (sector 3 line 2457 and DRS detection 80 m after T16 confirm it): T1 Ste Devote 194 R, T2 Beau Rivage kink ~480 L, T3 Massenet 742 L, T4 Casino 872 R, T5 Mirabeau Haute 1106 R, T6 Grand Hotel hairpin 1234 L, T7 Mirabeau Bas 1317 R, T8 Portier 1402 R, T9 tunnel 1440-1700 R (the jink at 1680-1700 is an outline artefact in the tunnel, not the chicane), T10 2069 L and T11 2096 R Nouvelle Chicane, T12 Tabac 2354 L, T13 ~2520 L and T14 2549 R Piscine 1, T15 2673 R and T16 2702 L Piscine 2, T17 kink 2750-2850 L, T18 Rascasse 2891 R, T19 Anthony Noghes ~2985 R; pit entry 3098 (game rebuild, the real one is before Rascasse), pit exit 257 (after T1).",
+ "asphalt": {
+  "tone": 0.25, "resurfaced": 2026,
+  "patchesM": [
+   { "fromM": 2990, "toM": 225, "src": "FIA 2026: track resurfaced from Turn 19 to Turn 1" },
+   { "fromM": 1340, "toM": 1440, "src": "FIA 2026: track resurfaced from Turn 7 to the entry of the tunnel" }
+  ]
+ },
+ "bands": [
+  { "side": "L", "fromM": 165, "toM": 230, "fromEdgeM": 0.5, "toEdgeM": 25, "kind": "asphalt", "src": "research: T1 Ste Devote short escape road straight on (asphalt) ending in TecPro, ~25-35 m" },
+  { "side": "L", "fromM": 1080, "toM": 1150, "fromEdgeM": 0.5, "toEdgeM": 20, "kind": "asphalt", "src": "FIA 2026: track resurfaced at Turn 5 run-off; research: escape road straight on at Mirabeau Haute, ~20-30 m" },
+  { "side": "R", "fromM": 2040, "toM": 2145, "fromEdgeM": 0.5, "toEdgeM": 18, "kind": "asphalt", "src": "FIA 2026 §28: 'If a car uses the escape road at Turn 10-11 (Chicane), the driver may re-join the track only when the lights, operated [by] the marshal on the spot, are turned to green.' High-grip surface (motorsport.com 2019); opening reduced by the 2026 guardrail extension" }
+ ],
+ "barrierM": [
+  { "side": "L", "fromM": 160, "toM": 235, "m": 26, "src": "T1 escape road: the wall stands back at its end (research ~25-35 m)" },
+  { "side": "L", "fromM": 855, "toM": 930, "m": 3, "src": "research: Casino Square, small paved run-off 1-3 m" },
+  { "side": "L", "fromM": 1075, "toM": 1155, "m": 21, "src": "T5 run-off / escape road (research ~20-30 m)" },
+  { "side": "R", "fromM": 2035, "toM": 2150, "m": 19, "src": "T10-11 escape road (research ~50-70 m long; opening reduced 2026)" },
+  { "side": "L", "fromM": 2655, "toM": 2700, "m": 3, "src": "research: T15-16 Piscine 2 small paved area 1-3 m" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 175, "toM": 235, "kind": "tecpro", "h": 1.2, "fence": 4, "src": "research: T1 escape road ends in TecPro (upgraded 2017); FIA 2026: debris fence at T1 LHS" },
+  { "side": "L", "fromM": 850, "toM": 930, "kind": "tyres", "h": 1, "fence": 3.5, "src": "FIA 2026: change from TecPro to tyre barrier at Turn 4 left-hand side" },
+  { "side": "L", "fromM": 1120, "toM": 1155, "kind": "tecpro", "h": 1.2, "fence": 4, "src": "research: TecPro at the end of the T5 run-off (unconfirmed); FIA 2026: fence extended at the T5 run-off" },
+  { "fromM": 1440, "toM": 1665, "kind": "concrete", "h": 1, "fence": 0, "src": "research: T9 tunnel, concrete tunnel walls" },
+  { "side": "R", "fromM": 2100, "toM": 2150, "kind": "tecpro", "h": 1.2, "fence": 4, "src": "research: TecPro at the end of the T10-11 escape road; FIA 2026: fences extended at Turn 10 both sides" },
+  { "side": "R", "fromM": 2340, "toM": 2400, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "research: T12 Tabac Armco + TecPro outside" },
+  { "side": "R", "fromM": 2700, "toM": 2760, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "research: TecPro at the T15-16 exit" },
+  { "side": "R", "fromM": 3000, "toM": 255, "kind": "concrete", "h": 1, "fence": 4, "src": "research: concrete pit wall with a fence along the start straight" },
+  { "fromM": 0, "toM": 3310, "kind": "armco", "h": 1, "fence": 3.5, "src": "research: triple-height Armco in permanent sockets with debris fence (~3-4 m) all round" }
+ ],
+ "kerbs": [
+  { "side": "L", "fromM": 2058, "toM": 2074, "style": "sausage", "colors": ["yellow"], "w": 0.5, "src": "research: sausage kerb at the T10 apex; FIA 2026: reduced height of the sausage kerb at Turn 10 (colour unconfirmed)" },
+  { "side": "L", "fromM": 2694, "toM": 2710, "style": "sausage", "colors": ["yellow"], "w": 0.5, "src": "research: sausage at T16; FIA 2026: reduced height of the sausage kerb at Turn 16 (colour unconfirmed)" }
+ ],
+ "features": [
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "[K] SC1 at the pit entry" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "[K] SC2 on the pit exit road" },
+  { "type": "line", "mouth": "exit", "toM": 257, "color": "#f2f2f2", "src": "FIA 2026 §13.6: the white line separating the pit exit road from the track; practice starters rejoin after turn 1 without crossing it, others cross it on the LHS at the earliest opportunity" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §2",
+  "FIA 2026 Monaco GP race director's competition notes and FIA 2024 Monaco GP event notes (read 2026-11-30): the only rejoin instruction is the T10-11 escape road marshal light (§28 in 2026, §18 in 2024); no polystyrene blocks or bollards named",
+  "motorsport.com 2019 (chicane escape road high-grip surface); planetf1 / FIA 2017 (TecPro upgrades)"
+ ],
+ "unconfirmed": [
+  "escape road depths at T1 (25 m), T5 (20 m) and the chicane (18 m wide beside the chicane): research estimates",
+  "the marshal-operated rejoin light at the chicane escape road: no feature type draws it",
+  "TecPro at the T5 run-off end; barrier kinds per section beyond the FIA-named changes",
+  "sausage kerb colour (yellow) and extents",
+  "pit entry/exit SC line positions (not in the notes); the game's pit entry sits 182 m past the real one",
+  "the T19 to T1 resurfacing extent in lap metres; Rascasse has no run-off in the research and stays walled"
+ ]
+}

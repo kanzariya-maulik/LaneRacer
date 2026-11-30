@@ -1,0 +1,43 @@
+{
+ "about": "Zandvoort as built for 2026 (its last F1 race), clockwise. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §3 (FIA race director notes 2023-2026, circuitzandvoort.nl, OSM 2024). Lap metres past the start line; apexes off the track (scripts/track-corners.mjs): T1 Tarzan 387 R, (587 L kink where the pit exit merges, unnumbered), T2 Gerlach 687 R, T3 Hugenholtz 836 L, T4 Hunserug 1126 R, T5 Slotemaker 1286 L, T6-7 Scheivlak 1436 R, T8 Masters 1726 R, T9 2295 R, T10 2565 L, T11 3134 R, T12 3223 L, T13 3562 R, T14 Luyendyk 3852 R; pit entry 4060 (right, inside T14), pit exit 532 (right, after Tarzan). FIA 2026 escape roads at T1, T8 and T11 encoded as asphalt bands.",
+ "asphalt": { "tone": 0.35, "resurfaced": 2020 },
+ "bands": [
+  { "side": "L", "fromM": 300, "toM": 360, "fromEdgeM": 1.5, "toEdgeM": 24, "kind": "asphalt", "src": "web (circuitzandvoort.nl, 2020): T1 asphalt run-off in line with the braking zone (extent estimated)" },
+  { "side": "L", "fromM": 350, "toM": 470, "fromEdgeM": 19, "toEdgeM": 24, "kind": "asphalt", "src": "FIA 2026 notes 25.1: 'Any driver going straight and who misses the corner at Turn 1 must follow the small road along the front of the tyre barrier which leads back on to the track at the exit of Turn 1' (tyres about 28 m left, OSM)" },
+  { "side": "L", "fromM": 455, "toM": 495, "fromEdgeM": 1.5, "toEdgeM": 24, "kind": "asphalt", "src": "FIA 2026 notes 25.1: the T1 escape road leads back on to the track at the exit of Turn 1 (rejoin estimated)" },
+  { "side": "L", "fromM": 1740, "toM": 2010, "fromEdgeM": 22, "toEdgeM": 27, "kind": "asphalt", "src": "FIA 2026 notes 25.2: 'Any driver going straight and who misses the corner at Turn 8 must follow the small road along the front of the tyre barrier which leads back on to the track at Turn 9' (tyres about 28 m left, OSM)" },
+  { "side": "L", "fromM": 1990, "toM": 2030, "fromEdgeM": 1.5, "toEdgeM": 27, "kind": "asphalt", "src": "FIA 2026 notes 25.2: the T8 escape road rejoins at Turn 9 (rejoin estimated)" },
+  { "side": "L", "fromM": 3095, "toM": 3225, "fromEdgeM": 1.5, "toEdgeM": 10, "kind": "asphalt", "src": "FIA 2026 notes 25.3: 'Any driver going straight and who misses the corner at Turn 11 must follow the small road along the front of the tyre barrier which leads back on to the track at Turn 12'" },
+  { "side": "L", "fromM": 3700, "toM": 3960, "fromEdgeM": 4.5, "toEdgeM": 34, "kind": "grass", "src": "web (circuitzandvoort.nl): T14 gravel box removed, SAFER barrier on the outside (paints over the corner rule's gravel)" }
+ ],
+ "barrierM": [
+  { "side": "L", "fromM": 3700, "toM": 3960, "m": 3, "src": "circuits-b.md §3 T14: SAFER/tyre barrier about 2-4 m from the edge [OSM]" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 3700, "toM": 3960, "kind": "concrete", "h": 1, "fence": 4, "src": "web (circuitzandvoort.nl): SAFER barrier on the outside of the banked T14 (drawn as concrete) with FIA fence" },
+  { "side": "L", "fromM": 3570, "toM": 3650, "kind": "tecpro", "h": 1.2, "fence": 4, "src": "web (circuitzandvoort.nl): tyres on the T13 outside plus TecPro at the high-speed impact spot (position estimated)" },
+  { "side": "R", "fromM": 2640, "toM": 3090, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §3: new concrete walls with FIA fence between T10 and T11 on the right (FIA 2024)" },
+  { "fromM": 0, "toM": 4315, "kind": "tyres", "h": 1, "fence": 4, "src": "OSM guard_rail material=tyres (Armco faced with tyres) round the lap; FIA debris fence 3502-2018 (Geobrugg) [K height]" }
+ ],
+ "kerbStyles": [
+  { "side": "L", "fromM": 687, "toM": 790, "style": "double", "src": "web (circuitzandvoort.nl): special double kerb on the left at T2 Gerlach" },
+  { "side": "L", "fromM": 1726, "toM": 1900, "style": "double", "src": "circuitzandvoort.nl: double kerb at the T8 Masters exit" },
+  { "side": "R", "fromM": 2565, "toM": 2680, "style": "double", "src": "circuitzandvoort.nl: new double kerb at the T10 exit (2020)" },
+  { "side": "L", "fromM": 3562, "toM": 3655, "style": "double", "src": "circuitzandvoort.nl: double kerb at the T13 exit" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2026 notes 15.2: 'any driver passing to the right-hand side of the bollard at safety car line 1 will be considered as entering the pit lane' (colour [K])" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §3 (FIA notes 2023-2026; circuitzandvoort.nl/en/corners; Geobrugg; OSM)",
+  "FIA 2026 Dutch GP Race Director's Competition Notes §25 Escape Roads: https://www.fia.com/system/files/decision-document/2026_dutch_grand_prix_-_race_directors_competition_notes.pdf"
+ ],
+ "unconfirmed": [
+  "escape road widths, offsets and rejoin points (along the tyre barrier per the FIA, measured here from OSM tyre lines about 28 m out)",
+  "T1 braking-zone asphalt extent",
+  "T14: the corner rule's gravel still widens the barrier outline, so the 3 m SAFER barrier may sit further out than the research says",
+  "kerb colours (red/white assumed); sausage kerbs behind the T8 apex and at T11/T12 not added (a hand kerb cannot sit behind a generated one)",
+  "blue lines at the T11 apex and T12 exit (FIA 2026) not drawn",
+  "T13 TecPro position; barrier kinds elsewhere follow OSM"
+ ]
+}

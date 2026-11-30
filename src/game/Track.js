@@ -280,15 +280,19 @@ function buildPit(raw, circuit, track) {
     // Surveyed mouths: the entry's painted gore, between the road edge and the lane's track-side edge from where they part
     // until they're GORE_GAP_M apart (Monza's blue triangle, its yellow bollard at the tip); the wall stands from there (and
     // at the exit, until they close to that): a wall from where the lane first reached full width stood right at the split
+    // Every pit lane has one (FIA: the painted gore at the entry and the white line beside the exit are not to be crossed); a
+    // built connector parts from the road at its tip, a surveyed split road beside it first
     let gore = null, wallFrom = w0, wallTo = w1;
-    if (surveyed) {
+    {
         const gap = (i) => clear(pts[i]) - widthAt[i] / 2;
         const g0 = pts.findIndex((_, i) => gap(i) > 1 * scale && cum[i] < len / 2); // parted: a metre (on the edge before)
         const g1 = pts.findIndex((_, i) => i > g0 && gap(i) >= GORE_GAP_M * scale);
-        if (g0 < 0 || g1 < 0) throw new Error(`${raw.id}: surveyed pit entry never parts from the road in its first half: no gore`);
+        if (surveyed && (g0 < 0 || g1 < 0)) throw new Error(`${raw.id}: surveyed pit entry never parts from the road in its first half: no gore`);
         let x1 = pts.length - 1; while (x1 > 0 && !(gap(x1) >= GORE_GAP_M * scale)) x1--;
-        gore = { from: cum[g0], to: cum[g1], exitFrom: cum[x1] }; // exitFrom: the exit line runs from the wall's end to the lane's
-        wallFrom = Math.max(w0, g1); wallTo = Math.min(w1, x1);
+        if (g0 >= 0 && g1 > g0) {
+            gore = { from: cum[g0], to: cum[g1], exitFrom: cum[x1] }; // exitFrom: the exit line runs from the wall's end to the lane's
+            wallFrom = Math.max(w0, g1); wallTo = Math.min(w1, x1);
+        }
     }
     // Its ends stand clear of the road edge: from where the lane first reached full width its nose sat on the white line
     // (the box on the racing surface) and cars at the track's edge hit it head on at 80 m/s (Zandvoort, Buddh)
@@ -297,13 +301,13 @@ function buildPit(raw, circuit, track) {
     while (wallTo > wallFrom && wallGap(wallTo) < WALL_END_GAP_M * scale) wallTo--;
     // Where crossing between lane and track is legal the track's white line beside it is dashed (the blend lines): into
     // the entry road up to its gore, and out of the exit road along its taper, past lineEnd where the solid exit line stops
-    let blend = null, lineEnd = len;
+    let blend = null, lineEnd = gore ? len - SPLIT_TAPER_M * scale : len; // the last taper, where lane and road meet, is legal
+    // the side of the track the lane is on (as edgeAt tells right from left): its exit line is painted there
+    const sideOnTrack = (() => { const m = pts[pts.length >> 1], n = Physics.nearestOnTrack(m.x, m.y, track), P = track.path, a = P[n.i], b = P[(n.i + 1) % P.length];
+        return -(b.y - a.y) * (m.x - n.px) + (b.x - a.x) * (m.y - n.py) > 0 ? 'R' : 'L'; })();
     if (surveyed) {
-        lineEnd = len - SPLIT_TAPER_M * scale;
         const lapM = (s) => ((((s - track.startS) % total) + total) % total) / scale, sAt = (c) => trackS(pointAt(pts, cum, c, false));
-        const m = pts[pts.length >> 1], n = Physics.nearestOnTrack(m.x, m.y, track), P = track.path, a = P[n.i], b = P[(n.i + 1) % P.length];
-        const side = -(b.y - a.y) * (m.x - n.px) + (b.x - a.x) * (m.y - n.py) > 0 ? 'R' : 'L'; // as edgeAt tells right from left
-        blend = [{ side, fromM: lapM(entryS), toM: lapM(sAt(gore.from)) }, { side, fromM: lapM(sAt(lineEnd)), toM: lapM(exitS) }];
+        blend = [{ side: sideOnTrack, fromM: lapM(entryS), toM: lapM(sAt(gore.from)) }, { side: sideOnTrack, fromM: lapM(sAt(lineEnd)), toM: lapM(exitS) }];
     }
     const wall = [];
     for (let i = wallFrom; i <= wallTo; i++) { const w = lateral(pointAt(pts, cum, cum[i], false), trackSide * full / 2); wall.push({ x: w.x, y: w.y }); }
@@ -331,7 +335,7 @@ function buildPit(raw, circuit, track) {
     const mouths = { entry: mouthOf(en.s, 20 * scale), exit: mouthOf(ex.s, len - 20 * scale) };
     // Where the lane runs on the track's edge: one white line there (the track's), not the lane's beside it
     const onEdge = surveyed ? pts.map((p, i) => widthAt[i] > 0 && clear(p) - widthAt[i] / 2 < 0.3 * scale) : null;
-    return { path: pts, width: full, widthAt, cum, len, entryS, exitS, span, startOnPit, trackSide, limStart, limEnd, wall, garages, mouths, gore, onEdge, blend, lineEnd,
+    return { path: pts, width: full, widthAt, cum, len, entryS, exitS, span, startOnPit, trackSide, sideOnTrack, limStart, limEnd, wall, wallFrom, garages, mouths, gore, onEdge, blend, lineEnd,
         garageSpan: [centre - reach, centre + reach], fitM: raw.pit.fitM, limitKmh: circuit.pitLimitKmh || null };
 }
 
@@ -573,6 +577,13 @@ function build(raw, circuit = {}, limits = readLimits(raw.id)) { // limits: null
     // back over it (deep run-off beside checkpoint 1 put Suzuka's back rows inside it)
     const lapOf = (q) => { const nr = Physics.nearestOnTrack(q.x, q.y, track); return ((((cum[nr.i] + nr.t * (cum[nr.i + 1] - cum[nr.i]) - startS) % total) + total) % total); };
     const gridEnd = Math.max(0, ...startPositions.map(lapOf).filter((d) => d < total / 2));
+    // The pit exit line painted on the track (build features), for the stewards: lap metres it ends at, its length from the
+    // exit mouth, the side and how far in from the edge
+    const exitLine = (track.build.features || []).find((f) => f.type === 'line' && f.mouth === 'exit');
+    if (exitLine && track.pit) {
+        const lapLen = total / scale, from = ((((track.pit.exitS - startS) % total) + total) % total) / scale;
+        track.pitExitLine = { toM: exitLine.toM, lenM: (((exitLine.toM - from) % lapLen) + lapLen) % lapLen, side: track.pit.sideOnTrack, laneM: exitLine.laneM ?? 4 };
+    }
     const reach = (cp) => { const i = Physics.nearestOnTrack(cp.x, cp.y, track).i; return Math.min(CP_RADIUS_MAX_M * scale, Math.max(track.barrierR[i], track.barrierL[i]) + 10 * scale); };
     checkpoints.forEach((cp, k) => {
         cp.radius = reach(cp);

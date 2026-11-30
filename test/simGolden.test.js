@@ -5,7 +5,7 @@ const { trace } = require('./fixtures/make-drive-golden');
 
 // Not bit-identical: Math.sin/cos/atan2 differ in the last digits between platforms (macOS vs Windows), so allow
 // rounding noise but nothing a physics change could hide in. Re-record after changing track data:
-// node test/fixtures/make-drive-golden.js
+// node --import ./test/setup.mjs test/fixtures/make-drive-golden.js
 const same = (a, b) => (typeof b === 'number' ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)) : a === b);
 
 test('car motion matches the recorded trace (10,000 random inputs over 5 tracks)', () => {

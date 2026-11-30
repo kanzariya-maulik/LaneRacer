@@ -11,6 +11,7 @@ const YELLOW_LINE_M = 0.15;  // the T4 run-off's yellow line
 const BLOCK_ROW_GAP_M = 12;  // polystyrene block rows along the escape road, each over 60 % of its width, alternating sides
 const BLOCK_ROAD_MIN_M = 4;  // the rows start where the escape road is this wide
 const SC2_MIN_W_M = 3;       // SC2: the last point of the exit road this wide (the exit line ends there)
+export const PIT_LINE_LANE_M = 4, PIT_LINE_W_M = 0.2; // a pit exit/entry line on the track: this far in from the edge, this wide
 
 export function markings(t) {
     const out = { paint: [], solids: [] };
@@ -69,6 +70,19 @@ export function markings(t) {
                 const c = at(m), q = side(c, sd, c.edge(sd) / sc + 0.8);
                 out.solids.push({ feature: 'bumps', ...q, angle: c.h, len: 0.8, w: 0.6, h: 0.12, color: k % 2 ? '#111111' : '#facc15' });
             }
+        } else if (f.type === 'line' && pit) {
+            // The pit exit (or entry) line on the track: solid white, parallel to the edge on the lane's side, a lane's width
+            // in (FIA: cars leaving the pits stay between it and the edge until it ends; cars on track don't cross into it)
+            const sd = pit.sideOnTrack === 'L' ? -1 : 1, laneM = f.laneM ?? PIT_LINE_LANE_M, lap = (s) => ((((s - t.startS) % total) + total) % total) / sc;
+            const [m0, m1] = f.mouth === 'entry' ? [f.fromM, lap(pit.entryS)] : [lap(pit.exitS), f.toM];
+            const len = ((((m1 - m0) % (total / sc)) + total / sc) % (total / sc));
+            const inner = [], outer = [];
+            for (let d = 0; d <= len; d += Math.min(2.5, len - d || 2.5)) {
+                const c = at(m0 + d), o = c.edge(sd) / sc - laneM;
+                inner.push(side(c, sd, o - PIT_LINE_W_M / 2)); outer.push(side(c, sd, o + PIT_LINE_W_M / 2));
+                if (d >= len) break;
+            }
+            if (inner.length >= 2) out.paint.push({ feature: `pit ${f.mouth} line`, paint: [f.color || '#f2f2f2'], poly: [...inner, ...outer.reverse()] });
         } else if (f.type === 'blocks') {
             // On the escape road (the build's asphalt run-off beside atM): each row across its width, staggered so cars weave
             const asphalt = (t.build.surfaces || []).filter((s) => s.kind === 'asphalt');

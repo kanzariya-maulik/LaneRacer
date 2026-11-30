@@ -17,7 +17,7 @@ const PICKS = {
     kerb_paint:    ['polyhaven', 'painted_concrete_02', SMALL, 'paint on concrete for kerbs'],
     grass:         ['ambientcg', 'Grass004', RES, 'mown turf from above'],
     grass_worn:    ['polyhaven', 'grass_ground', SMALL, 'worn grass at verge edges'],
-    gravel:        ['polyhaven', 'dry_river_pebbles', RES, 'rounded gravel for traps'],
+    gravel:        ['polyhaven', 'gravel_floor_02', RES, 'gravel trap as LibreCorsa uses it: fine beige aggregate seen from a car'],
     concrete:      ['polyhaven', 'concrete_wall_004', SMALL, 'barrier and wall concrete'],
     fence:         ['ambientcg', 'Fence006', SMALL, 'debris fence mesh with alpha', [2, 2]], // ambientCG gives no size: 2 m (unconfirmed)
     sand:          ['polyhaven', 'aerial_sand', SMALL, 'sand'],

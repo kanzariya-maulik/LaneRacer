@@ -1,0 +1,75 @@
+{
+ "about": "Imola (Autodromo Enzo e Dino Ferrari) as built for its last F1 race, 2025. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §3 (FIA race director notes 2022, 2024, 2025, OSM sand polygons, imagery). No osmFit: this file and the rules are the only data. Lap metres past the start line; apexes from scripts/track-corners.mjs matched to the FIA numbering by order and direction: T1 kink 164 L / 208 R, T2 888 L, T3 957 R, T4 1087 L (Tamburello), T5 1527 L, T6 1607 R (Villeneuve), T7 Tosa 1906 L, T8 kink ~2330 R, T9 2525 L, T10 2705 L (Piratella), T11 2925 R, T12 3044 R, T13 3104 L (Acque Minerali), T14 3534 R, T15 3580 L (Variante Alta: R-L in the game and the FIA notes, the research table says L-R), T16 kink 4129 R, T17 4319 L, T18 4448 L (Rivazza), T19 Variante Bassa ~4760-4850 (the centreline barely bends there; estimated); pit entry 4564, pit exit 721.",
+ "asphalt": { "tone": 0.55, "resurfaced": null, "patchesM": [] },
+ "bands": [
+  { "side": "R", "fromM": 850, "toM": 990, "fromEdgeM": 4.5, "toEdgeM": 40, "kind": "gravel", "src": "research: large gravel outside T2 (OSM w487223632), asphalt strip before the gravel" },
+  { "side": "L", "fromM": 920, "toM": 1040, "fromEdgeM": 4.5, "toEdgeM": 45, "kind": "gravel", "src": "research: large gravel outside T3 (OSM w487240179)" },
+  { "side": "R", "fromM": 1100, "toM": 1180, "fromEdgeM": 1.5, "toEdgeM": 30, "kind": "gravel", "src": "FIA 2025: T4 exit white line and blue line realigned 1.5 m from the gravel" },
+  { "side": "R", "fromM": 1480, "toM": 1600, "fromEdgeM": 4.5, "toEdgeM": 30, "kind": "gravel", "src": "research: Villeneuve gravel (OSM w487223620)" },
+  { "side": "R", "fromM": 1590, "toM": 1630, "fromEdgeM": 1.5, "toEdgeM": 5, "kind": "gravel", "src": "FIA 2025: T6 apex white line and blue line realigned 1.5 m from the gravel" },
+  { "side": "L", "fromM": 1620, "toM": 1690, "fromEdgeM": 1.5, "toEdgeM": 35, "kind": "gravel", "src": "FIA 2025: T6 exit white line and blue line realigned 1.5 m from the gravel (OSM w487226212)" },
+  { "side": "R", "fromM": 1830, "toM": 1960, "fromEdgeM": 1.5, "toEdgeM": 50, "kind": "gravel", "src": "research: Tosa big gravel trap outside (OSM w487240175)" },
+  { "side": "R", "fromM": 1960, "toM": 2020, "fromEdgeM": 1.5, "toEdgeM": 35, "kind": "grass", "src": "FIA 2025: T7 exit white line and blue line realigned 1.5 m from the grass" },
+  { "side": "R", "fromM": 2500, "toM": 2640, "fromEdgeM": 1.5, "toEdgeM": 30, "kind": "gravel", "src": "FIA 2024: reduction of the asphalt run-off in the exit of Turn 9 on RHS; FIA 2025: T9 exit line 1.5 m from the gravel (OSM w487240174)" },
+  { "side": "L", "fromM": 3040, "toM": 3110, "fromEdgeM": 1.5, "toEdgeM": 10, "kind": "gravel", "src": "FIA 2024: reduction of the asphalt run-off between Turn 12 and Turn 13 on LHS (gravel)" },
+  { "side": "R", "fromM": 3565, "toM": 3660, "fromEdgeM": 1.5, "toEdgeM": 40, "kind": "gravel", "src": "FIA 2024: reduction of the asphalt run-off in Turn 15 on RHS; FIA 2025: T15 exit line 1.5 m from the gravel (OSM w487240172)" },
+  { "side": "R", "fromM": 4280, "toM": 4400, "fromEdgeM": 1.5, "toEdgeM": 45, "kind": "gravel", "src": "research: Rivazza large gravel (OSM w487240167); FIA 2025: T17 exit line 1.5 m from the gravel" },
+  { "side": "R", "fromM": 4440, "toM": 4540, "fromEdgeM": 1.5, "toEdgeM": 4.5, "kind": "gravel", "src": "FIA 2025: T18 exit white line and blue line realigned 1.5 m from the gravel" },
+  { "side": "R", "fromM": 1110, "toM": 1170, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T4 exit blue line behind the white line" },
+  { "side": "L", "fromM": 1625, "toM": 1680, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T6 exit blue line behind the white line" },
+  { "side": "R", "fromM": 1960, "toM": 2010, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T7 exit blue line behind the white line" },
+  { "side": "R", "fromM": 2560, "toM": 2620, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T9 exit blue line behind the white line" },
+  { "side": "R", "fromM": 3600, "toM": 3650, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T15 exit blue line behind the white line" },
+  { "side": "R", "fromM": 4340, "toM": 4390, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T17 exit blue line behind the white line" },
+  { "side": "R", "fromM": 4470, "toM": 4530, "fromEdgeM": 0, "toEdgeM": 0.2, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: T18 exit blue line behind the white line" }
+ ],
+ "barrierM": [
+  { "side": "L", "fromM": 4770, "toM": 4850, "m": 1.5, "src": "FIA 2025: Turn 19 apex white line realigned to 1.5 metres from the wall" }
+ ],
+ "barrierKinds": [
+  { "fromM": 4560, "toM": 840, "kind": "concrete", "h": 1, "fence": 4, "src": "research: concrete pit wall with debris fence, T1 concrete wall + fence" },
+  { "fromM": 840, "toM": 1200, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Tamburello tyre wall + concrete wall (Santerno river behind)" },
+  { "fromM": 1470, "toM": 1700, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Villeneuve tyres + wall" },
+  { "side": "R", "fromM": 1820, "toM": 2030, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Tosa tyre wall + concrete + fence, Tribuna P behind" },
+  { "side": "R", "fromM": 2460, "toM": 2800, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Piratella tyres + wall" },
+  { "fromM": 2870, "toM": 3180, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Acque Minerali tyre walls (OSM tire_barrier w487542306, w487545310)" },
+  { "fromM": 3490, "toM": 3680, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Variante Alta tyre-wall area (OSM w487413769) + wall" },
+  { "side": "R", "fromM": 4260, "toM": 4560, "kind": "tyres", "h": 1, "fence": 4, "src": "research: Rivazza tyre walls + concrete (OSM w1155766251-253)" },
+  { "fromM": 4700, "toM": 4890, "kind": "concrete", "h": 1, "fence": 4, "src": "research: Variante Bassa concrete wall" }
+ ],
+ "kerbStyles": [
+  { "side": "L", "fromM": 858, "toM": 908, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 2 on LHS" },
+  { "side": "R", "fromM": 927, "toM": 977, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 3 on RHS" },
+  { "side": "L", "fromM": 1057, "toM": 1107, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 4 on LHS" },
+  { "side": "L", "fromM": 1497, "toM": 1547, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 5 on LHS" },
+  { "side": "R", "fromM": 1577, "toM": 1627, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 6 on RHS" },
+  { "side": "L", "fromM": 2495, "toM": 2545, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 9 on LHS" },
+  { "side": "R", "fromM": 2895, "toM": 2945, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 11 on RHS" },
+  { "side": "R", "fromM": 3014, "toM": 3064, "style": "double", "src": "FIA 2024: new double kerb installed in Turn 12 on RHS" },
+  { "side": "R", "fromM": 3585, "toM": 3640, "style": "double", "src": "FIA 2024: new double kerb installed at the exit of Turn 15 on RHS" }
+ ],
+ "kerbs": [
+  { "side": "L", "fromM": 4775, "toM": 4835, "style": "double", "colors": ["red", "white"], "w": 1.5, "src": "FIA 2024: new double kerb installed in Turn 19 on LHS; FIA 2022: double kerb at the T19 exit extended (the game detects no corner here, position estimated)" }
+ ],
+ "features": [
+  { "type": "gore", "mouth": "entry", "color": "#1f8a3b", "src": "FIA 2022: green painted area between the pit entry and the track; crossing it after committing to the pits is prohibited" },
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2024 §11: drivers must keep to the right of the bollard at the pit entry; FIA 2025: passing right of the bollard at SC1 is entering the pit lane" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA 2025: SC1 at the pit entry bollard" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "[K] SC2 on the pit exit road" },
+  { "type": "line", "mouth": "exit", "toM": 721, "color": "#f2f2f2", "src": "research (FIA): long pit exit road on the RHS behind a solid white line no part of the car may cross, merging just before the Tamburello braking zone" },
+  { "type": "bollard", "atM": 3534, "side": "R", "offM": 2.5, "color": "#facc15", "src": "FIA 2022: a bollard has been installed behind the combination kerb in turn 14; FIA 2025: T14 apex white line and bollard realigned (offset and colour estimated)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §3",
+  "FIA 2022, 2024, 2025 Emilia Romagna GP race director's event notes (read 2026-11-30): no corner rejoin instruction for Tamburello, Villeneuve or Acque Minerali; only the pit entry bollard and the T14 bollard"
+ ],
+ "unconfirmed": [
+  "T19 Variante Bassa position (no corner detected on the centreline), its gravel and green paint not drawn",
+  "gravel depths (research ±30 %), Tosa exit grass extent",
+  "blue line offsets (drawn directly behind the white line)",
+  "green and blue painted areas at Variante Alta (imagery only), not drawn",
+  "barrier kinds per section (OSM does not tag wall material)",
+  "surface tone (last full resurface year unknown)",
+  "T14 bollard colour, SC2 position"
+ ]
+}

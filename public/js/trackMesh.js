@@ -214,7 +214,8 @@ function buildPitGeometry(t, rp, N, eR, eL, H, clamp) {
     const wall = mesher(sc), W = pit.wall, wn = W.length, face = (a, b, c) => wall.tri(a, c, b); // the ring's order winds inwards
     if (wn > 1) {
         const WN = W.map((_, i) => { const a = W[Math.max(0, i - 1)], b = W[Math.min(wn - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }; });
-        const WZ = pathHeights(t, W).map((z) => z * sc), th = (PIT_WALL_M.thick / 2) * sc, tall = PIT_WALL_M.tall * sc;
+        const WZ = W.map((_, k) => Z[Math.min(m - 1, (pit.wallFrom ?? 0) + k)]), // on the lane's ground: wall point k stands beside lane point wallFrom + k (Track.js)
+            th = (PIT_WALL_M.thick / 2) * sc, tall = PIT_WALL_M.tall * sc;
         const ring = W.map((p, i) => [-1, 1].flatMap((d) => [0, tall].map((y) => wall.vertex(p.x + WN[i].x * d * th, WZ[i] + LAYER_Y.lane + y, p.y + WN[i].y * d * th))));
         for (let i = 0; i + 1 < wn; i++) {
             const [lb, lt, rb, rt] = ring[i], [lb2, lt2, rb2, rt2] = ring[i + 1];

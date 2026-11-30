@@ -1,0 +1,54 @@
+{
+ "about": "Suzuka as built for 2026. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §4 (FIA F1 race director notes 2025, 2026; FIA 2023 circuit map and pit drawing; OSM). Lap metres past the start line (lap 5801 m); apexes measured off the track (scripts/track-corners.mjs), matched to the FIA 2023 numbering by order and direction: T1 ~720 R and T2 864 R (one detected corner 624-924), T3 1104 L, T4 1214 R, T5 1384 L, T6 1584 R, T7 Dunlop 1734 L, T8 Degner 1 2284 R, T9 Degner 2 2443 R, T10 2763 R, T11 Hairpin 2912 L, T12 200R 3192-3572 R, T13-T14 Spoon ~3850 and ~4000 L (one detected corner 3742-4091), T15 130R 4962 L, T16 Casio chicane 5381 R, T17 5431 L, T18 final curve 5530 R; pit entry 5500, pit exit 599.",
+ "asphalt": { "tone": 0.15, "resurfaced": 2026, "patchesM": [] },
+ "drop": [
+  "osm:775428456",
+  "osm:467751900",
+  "osm:467572914",
+  "osm:467572915",
+  "osm:467747486"
+ ],
+ "bands": [
+  { "side": "L", "fromM": 840, "toM": 930, "fromEdgeM": 1.8, "toEdgeM": 25, "kind": "gravel", "src": "FIA 2025: gravel brought to the back of the double kerb at Turn 2" },
+  { "side": "L", "fromM": 2280, "toM": 2370, "fromEdgeM": 1.8, "toEdgeM": 30, "kind": "gravel", "src": "FIA 2025: gravel brought to the back of the double kerb at Turn 8 (Degner 1)" },
+  { "side": "L", "fromM": 2445, "toM": 2520, "fromEdgeM": 1.8, "toEdgeM": 25, "kind": "gravel", "src": "FIA 2025: gravel brought to the back of the double kerb at Turn 9 (Degner 2)" },
+  { "side": "R", "fromM": 4940, "toM": 5100, "fromEdgeM": 1.5, "toEdgeM": 15, "kind": "asphalt", "src": "Wikipedia (research): 130R tarmac run-off (2002), gravel beyond (split estimated)" },
+  { "side": "L", "fromM": 760, "toM": 820, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T1" },
+  { "side": "L", "fromM": 870, "toM": 930, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T2" },
+  { "side": "L", "fromM": 2290, "toM": 2340, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T8" },
+  { "side": "L", "fromM": 2450, "toM": 2500, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T9" },
+  { "side": "R", "fromM": 4010, "toM": 4080, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T14 (Spoon)" },
+  { "side": "R", "fromM": 4970, "toM": 5040, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: blue line at the exit of T15 (130R)" }
+ ],
+ "barrierKinds": [
+  { "side": "R", "fromM": 3742, "toM": 3950, "kind": "tyres", "h": 1, "fence": 4, "src": "FIA 2026: new debris fence at Turn 13 on the right-hand side (kind: research table tyre wall and Armco)" },
+  { "side": "L", "fromM": 640, "toM": 950, "kind": "tyres", "h": 1, "fence": 3.5, "src": "research table: T1-T2 tyre wall and Armco [K]" },
+  { "side": "L", "fromM": 2230, "toM": 2530, "kind": "armco", "h": 1, "fence": 3.5, "src": "research table: Degner Armco and tyres [K]" },
+  { "side": "R", "fromM": 4900, "toM": 5200, "kind": "concrete", "h": 1, "fence": 4, "src": "research table: 130R fence and concrete wall [K]" }
+ ],
+ "kerbStyles": [
+  { "side": "L", "fromM": 850, "toM": 980, "style": "double", "src": "FIA 2025: double kerb at Turn 2 (gravel to its back)" },
+  { "side": "L", "fromM": 2270, "toM": 2370, "style": "double", "src": "FIA 2025: double kerb at Turn 8" },
+  { "side": "L", "fromM": 2440, "toM": 2520, "style": "double", "src": "FIA 2025: new double kerb at Turn 9" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2025 §12.2: 'any driver passing to the right hand side of the bollard at pit entry will be considered as entering the pit lane' (colour unconfirmed)" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA 2023 pit drawing (research): pit entry bollard and SC1 at the exit of the Casio chicane" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "FIA 2023 map (research): SC2 at the 50 m board before T1" },
+  { "type": "line", "mouth": "exit", "toM": 625, "color": "#f2f2f2", "src": "FIA 2023 map (research): pit exit line ends at the 50 m board before T1; FIA 2026 §16.2: the line continues after the SC2 line (end lap metres estimated)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §4 (FIA F1 race director notes 2025, 2026; FIA 2023 circuit map and pit drawing; Wikipedia)",
+  "FIA 2025 Japanese GP race director event notes §24 and 2026 competition notes §29 (changes to the circuit)",
+  "OSM ways dropped: 775428456 (the whole site's area:highway=raceway outline, 1 km2, not run-off), 467751900, 467572914, 467572915, 467747486 (sand areas 50-330 m from the track)"
+ ],
+ "unconfirmed": [
+  "gravel depths behind the T2, T8, T9 double kerbs",
+  "130R asphalt/gravel split",
+  "blue line placement (1.5-1.8 m past the white line) and lengths",
+  "[K] barrier kinds per section",
+  "pit entry bollard colour; pit exit line end lap metres",
+  "yellow chevron hatching on the pit exit gore (no exit-gore feature in the renderer)",
+  "T1 apex position inside the detected T1-T2 corner"
+ ]
+}

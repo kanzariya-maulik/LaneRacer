@@ -1,5 +1,5 @@
 // Records today's car motion so the shared-simulation refactor can prove it changed nothing.
-// Run once BEFORE moving any physics code: node test/fixtures/make-drive-golden.js
+// Run once BEFORE moving any physics code: node --import ./test/setup.mjs test/fixtures/make-drive-golden.js (Havok)
 const fs = require('fs');
 const path = require('path');
 const Game = require('../../src/game/Game');

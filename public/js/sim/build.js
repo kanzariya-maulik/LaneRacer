@@ -207,8 +207,12 @@ const ahead = (t, i, m) => { // the point m metres on from i (back when m < 0)
 
 // The rules for a whole circuit: barrier distance past the white line per point and side (metres), the barrier's kind
 // there, run-off bands ({ side, fromM, toM, fromEdgeM, toEdgeM, kind }) and kerbs
-export function circuitRules(t) {
+export function circuitRules(t, { wallM = null } = {}) {
     const n = t.path.length, C = corners(t), opp = { R: 'L', L: 'R' };
+    if (wallM !== null) { // a street circuit (circuits.json barrierM): its walls wallM past the white line all round, no run-off
+        const all = () => new Float64Array(n).fill(wallM), concrete = Array.from({ length: n }, () => ({ kind: 'concrete', h: 1, fence: 3 }));
+        return { corners: C, past: { R: all(), L: all() }, kind: { R: concrete, L: concrete.slice() }, bands: [], kerbs: circuitRules(t).kerbs, features: pitFeatures(t) };
+    }
     const past = { R: new Float64Array(n).fill(VERGE_M), L: new Float64Array(n).fill(VERGE_M) };
     const kind = { R: [], L: [] }, bands = [], kerbs = [];
     const lapLen = t.cum[n] / t.scale, nearLine = (i) => { const m = lapM(t, i); return Math.min(m, lapLen - m) < PIT_STRAIGHT_M; };
@@ -243,7 +247,7 @@ export function circuitRules(t) {
         const lim = Math.min(...group.span.map((i) => past[group.side][i])) - 2;
         for (const b of group) if (Math.min(b.toEdgeM, lim) - b.fromEdgeM > 2) out.push({ ...b, toEdgeM: Math.min(b.toEdgeM, lim) });
     }
-    return { corners: C, past, kind, bands: out, kerbs };
+    return { corners: C, past, kind, bands: out, kerbs, features: pitFeatures(t) };
 }
 const lapDist = (t, a, b) => { const n = t.path.length, total = t.cum[n]; return ((((t.cum[b] - t.cum[a]) % total) + total) % total) / t.scale; };
 
@@ -263,6 +267,20 @@ export function capAtPitLane(t, past) {
         }
     }
     return past;
+}
+
+// Every pit lane's FIA markings by default (a circuit's hand file replaces any of them with the real ones): the painted gore
+// at the entry, SC1 and SC2 across the lane, and the solid exit line on the track for EXIT_LINE_M past the exit
+const EXIT_LINE_M = 150;
+function pitFeatures(t) {
+    if (!t.pit) return [];
+    const exitM = ((((t.pit.exitS - t.startS) % t.cum[t.path.length]) + t.cum[t.path.length]) % t.cum[t.path.length]) / t.scale;
+    return [
+        { type: 'gore', mouth: 'entry', color: '#f2f2f2', src: 'rule: painted pit entry gore (colour unconfirmed)' },
+        { type: 'sc', n: 1, mouth: 'entry', src: 'rule: SC1 at the pit entry gore' },
+        { type: 'sc', n: 2, mouth: 'exit', src: 'rule: SC2 at the end of the pit exit road' },
+        { type: 'line', mouth: 'exit', toM: +((exitM + EXIT_LINE_M) % (t.cum[t.path.length] / t.scale)).toFixed(1), color: '#f2f2f2', src: `rule: pit exit line ${EXIT_LINE_M} m along the track (length unconfirmed)` },
+    ];
 }
 
 // A strip beside the track: lap metres fromM..toM on side ('R' / 'L', or 0 the whole road), from a to b metres past the
@@ -326,7 +344,7 @@ export function defaultBuild(t, wallM = null) {
     const world = (poly) => poly.map(([x, y]) => ({ x: x * sc, y: -y * sc }));
     const limR = t.edgeR.map((e, i) => e + rules.past.R[i] * sc), limL = t.edgeL.map((e, i) => e + rules.past.L[i] * sc);
     const loops = outlineBarriers(t, limR, limL, surfaces.map((x) => world(x.poly)));
-    return { id: t.id, asphalt: { tone: 0.6, resurfaced: null, patches: [] }, surfaces, kerbs: rules.kerbs, barriers: barrierPieces(t, loops, ruleKindAt(t, rules)), features: [],
+    return { id: t.id, asphalt: { tone: 0.6, resurfaced: null, patches: [] }, surfaces, kerbs: rules.kerbs, barriers: barrierPieces(t, loops, ruleKindAt(t, rules)), features: rules.features,
         sources: ['generated: LibreCorsa-style corner rules (run-off by approach speed, kerbs round apexes, barrier kinds by place)'], unconfirmed: ['all'] };
 }
 

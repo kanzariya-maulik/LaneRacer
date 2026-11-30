@@ -63,18 +63,13 @@ const covers = (q, side, m) => (!q.side || q.side === side) && (q.fromM <= q.toM
 
 async function importBuild(id) {
     const raw = JSON.parse(fs.readFileSync(path.join(DATA, `${id}.json`), 'utf8'));
-    if (!raw.osmFit) { // the rules alone (Monaco: street walls, circuits.json barrierM)
-        const B = await import('../public/js/sim/build.js'), t = Track.load(id), circuit = require(path.join(DATA, 'circuits.json'))[id] || {};
-        const build = B.defaultBuild(t, circuit.barrierM ?? null);
-        fs.writeFileSync(path.join(DATA, `${id}.build.json`), JSON.stringify(build, null, 1) + '\n');
-        console.log(`${id}: no osmFit, by rule: ${build.surfaces.length} surfaces, ${build.barriers.length} barrier pieces, ${build.kerbs.length} kerbs`);
-        return;
-    }
-    const { toM } = geo(raw.osmFit), [w, s, e, n] = PITS[id].bbox.split(',');
+    // no osmFit (Monaco, Imola): no OSM, the rules and the hand file alone
+    const circuit = require(path.join(DATA, 'circuits.json'))[id] || {};
+    const { toM } = raw.osmFit ? geo(raw.osmFit) : { toM: null }, [w, s, e, n] = raw.osmFit ? PITS[id].bbox.split(',') : [];
     const q = `[out:json][timeout:120];(way[barrier](${s},${w},${n},${e});way[natural~"sand|shingle"](${s},${w},${n},${e});way[surface~"gravel|sand|pebblestone|fine_gravel|grass|asphalt"](${s},${w},${n},${e});way[landuse=grass](${s},${w},${n},${e});way["area:highway"](${s},${w},${n},${e}););out geom;`;
-    const osm = JSON.parse(await overpass(path.join(__dirname, 'build', 'osm', `${id}-build.json`), q));
+    const osm = raw.osmFit ? JSON.parse(await overpass(path.join(__dirname, 'build', 'osm', `${id}-build.json`), q)) : { elements: [] };
     const t = Track.load(id), sc = t.scale, C = raw.path.map((p) => [p.x / raw.scale, -p.y / raw.scale]);
-    const R = (await import('../public/js/sim/build.js')).circuitRules(t); // where OSM has nothing
+    const R = (await import('../public/js/sim/build.js')).circuitRules(t, { wallM: circuit.barrierM ?? null }); // where OSM has nothing
     const near = (pts) => pts.some(([x, y]) => C.some(([cx, cy]) => Math.hypot(x - cx, y - cy) < NEAR_M));
     const handFile = path.join(DATA, 'source', `${id}.build.hand.json`), hand = fs.existsSync(handFile) ? JSON.parse(fs.readFileSync(handFile, 'utf8')) : {};
     const drop = new Set(hand.drop || []), osmSurfaces = [], osmBarriers = [];
@@ -180,7 +175,9 @@ async function importBuild(id) {
     });
     const build = {
         id, asphalt: { tone: hand.asphalt?.tone ?? 0.6, resurfaced: hand.asphalt?.resurfaced ?? null, patches },
-        surfaces, kerbs: [...kerbs, ...(hand.kerbs || [])], barriers, features: hand.features || [],
+        surfaces, kerbs: [...kerbs, ...(hand.kerbs || [])], barriers,
+        // the hand file's markings, and the rule's for any it doesn't give (same type, same mouth, same SC number)
+        features: [...(hand.features || []), ...R.features.filter((r) => !(hand.features || []).some((h) => h.type === r.type && h.mouth === r.mouth && h.n === r.n))],
         sources: ['© OpenStreetMap contributors (ODbL)', ...(hand.sources || [])],
         unconfirmed: hand.unconfirmed || [],
     };

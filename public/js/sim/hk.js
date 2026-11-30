@@ -24,9 +24,11 @@ import '@babylonjs/core/Physics/joinedPhysicsEngineComponent.js';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent.js';
 import { C, parseAssist } from './carphysics.js';
 import { groundGrid } from './ground.js';
+import { PLOUGH_FULL_MS } from './surface.js';
 import { buildTrackGeometry } from '../trackMesh.js';
 import { heightAt } from './elevation.js';
 import Physics from './physics.js';
+import { markings } from '../markings.js';
 
 let HK = null, engine = null;
 // Load Havok's WASM once (await before building any SimWorld). Node reads the file; the browser fetches it
@@ -148,6 +150,12 @@ function circuit(t) {
     for (const b of t.bridges || []) for (const w of b.walls || []) {
         const h = t.z ? t.z[w.i] : 0;
         for (let i = 0; i + 1 < w.pts.length; i++) box(w.pts[i], w.pts[i + 1], h - 1, h + WALL_TOP_M, false);
+    }
+    // FIA markings that stand up (markings.js solids, as drawn): the polystyrene blocks on an escape road (a car that misses
+    // the corner weaves round them, losing what it would gain) and the rumble bumps (the wheels ride them). Bollards bend
+    for (const q of markings(t).solids) if (q.feature === 'blocks' || q.feature === 'bumps') {
+        const h = heightAt(t, q.x, q.y, 0).h;
+        boxes.push({ at: [q.x / sc, h + q.h / 2, q.y / sc], yaw: q.angle, size: [q.len, q.h, q.w] });
     }
     d = { heights: g.havok, N, size, centre: [g.x0 / sc + size / 2, 0, g.y0 / sc + size / 2], positions, indices, boxes };
     trackData.set(t, d);
@@ -466,8 +474,13 @@ export class SimWorld {
             if (surf && Fx > 0) Fx = Math.min(Fx, (surf.driveG * C.G * C.MASS) / 2);
             Fx = Math.max(-free, Math.min(free, Fx));
             if (brake > 0) Fx -= Math.sign(vl) * Math.min(brake * free, stopF);
-            Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz + (surf ? surf.drag * Math.abs(vl) * share : 0), stopF);
-            push(wf.scaleInPlace(Fx).addInPlace(wl.scaleInPlace(Fy)), 1, at);
+            Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz + (surf?.drag ? surf.drag * Math.abs(vl) * share : 0), stopF);
+            let Fyt = Fy;
+            if (surf?.plough && !hold) { // a loose surface ploughs against the patch's whole velocity (surface.js)
+                const sp = Math.hypot(vl, vs), x = Math.min(1, sp / PLOUGH_FULL_MS), F = Math.min(surf.plough * Fz * x * x * (3 - 2 * x), (sp * share) / h);
+                if (sp > 1e-3) { Fx -= (vl / sp) * F; Fyt -= (vs / sp) * F; }
+            }
+            push(wf.scaleInPlace(Fx).addInPlace(wl.scaleInPlace(Fyt)), 1, at);
             latUsed += Math.abs(Fy); latMax += capLat;
         }
         // Stability help (always on, as the old model's YAW_ASSIST / MAX_SLIP): the yaw rate is pulled toward what the

@@ -117,10 +117,10 @@ try {
         const shot = await send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(`${out}/${track}-${time}-${level}-${v}.png`, Buffer.from(shot.result.data, 'base64'));
     }
-    // free camera at each spot (world units, three.js axes), one screenshot each
+    // free camera at each spot (world units, 3D axes: x, height, z = game y), one screenshot each
     const spotsFile = arg('spots', null);
     for (const sp of spotsFile ? JSON.parse(readFileSync(spotsFile, 'utf8')) : []) {
-        await evalJs(`(() => { const d = window.lanraceDebug; d.freeCam = true; d.camera.position.set(${sp.pos}); d.camera.lookAt(${sp.look}); d.camera.updateMatrixWorld(); return true; })()`);
+        await evalJs(`(() => { const d = window.lanraceDebug; d.freeCam = true; const c = d.camera; c.position.copyFromFloats(${sp.pos}); c.setTarget(c.position.clone().copyFromFloats(${sp.look})); return true; })()`);
         await wait(700);
         const shot = await send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(`${out}/${track}-${sp.name}.png`, Buffer.from(shot.result.data, 'base64'));

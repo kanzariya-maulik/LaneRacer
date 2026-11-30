@@ -1,0 +1,39 @@
+{
+ "about": "Red Bull Ring (Spielberg) as built for 2026, clockwise. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §4 (FIA race director notes 2023-2026, F1.com, OSM 2024). Lap metres past the start line; apexes off the track (scripts/track-corners.mjs): T1 Niki Lauda 428 R, T2 Munzer kink (not detected, about 850-1000 L), T3 1367 R hairpin, T4 2174 R, T5 2713 L, T6 2993 L, T7 3193 R, T8 (not detected, about 3400-3500 R), T9 Jochen Rindt 3762 R, T10 3962 R; pit entry 3818 (right, after T9), pit exit 576 (right, after T1). The 2024-2026 FIA notes give no corner rejoin instruction for Spielberg (only track limits at T10 and the pit entry/exit lines).",
+ "asphalt": {
+  "tone": 0.45, "resurfaced": null,
+  "patchesM": [
+   { "fromM": 860, "toM": 1420, "src": "FIA 2025 notes, Changes to the Circuit: 'Resurface from Turn 2 to exit Turn 3' (T2 position estimated)" }
+  ]
+ },
+ "bands": [
+  { "side": "L", "fromM": 3770, "toM": 3850, "fromEdgeM": 1.5, "toEdgeM": 4, "kind": "gravel", "src": "FIA 2024 notes: 'A 2.5m wide gravel strip has been installed directly behind the kerb at exit of Turn 9 and Turn 10 on LHS ... white line ... to the gravel to 1.5m'" },
+  { "side": "L", "fromM": 3770, "toM": 3850, "fromEdgeM": 4, "toEdgeM": 22, "kind": "asphalt", "src": "circuits-b.md §4 T9: asphalt run-off beyond the gravel strip (depth estimated)" },
+  { "side": "L", "fromM": 3975, "toM": 4150, "fromEdgeM": 1.5, "toEdgeM": 4, "kind": "gravel", "src": "FIA 2024 notes: 2.5 m gravel strip directly behind the kerb at the exit of Turn 10 on LHS, white line 1.5 m from the gravel" },
+  { "side": "L", "fromM": 3975, "toM": 4150, "fromEdgeM": 4, "toEdgeM": 22, "kind": "asphalt", "src": "circuits-b.md §4 T10: asphalt run-off beyond the gravel strip (depth estimated)" },
+  { "side": "L", "fromM": 2174, "toM": 2400, "fromEdgeM": 1.8, "toEdgeM": 25, "kind": "gravel", "src": "FIA 2024 notes: 'The white line in Turn 4 on LHS has been moved further to the left to reduce the distance between the white line and the gravel to 1.8m' (gravel 75% of T4 left, OSM)" },
+  { "side": "R", "fromM": 2993, "toM": 3110, "fromEdgeM": 1.8, "toEdgeM": 25, "kind": "gravel", "src": "FIA 2024 notes: 'The white line in Turn 6 on RHS has been moved further to the right to reduce the distance between the white line and the gravel to 1.8m'" }
+ ],
+ "barrierKinds": [
+  { "side": "R", "fromM": 850, "toM": 1020, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2026 notes: 'Additional row of tyre barrier (double row) plus Tecpro at Turn 2 on the right-hand side' (T2 position estimated)" },
+  { "fromM": 430, "toM": 860, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2026 notes: 'New fences between Turn 1 and 2 on left- and right-hand side (to protect the advertisement bridge)'" },
+  { "side": "R", "fromM": 4150, "toM": 380, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §4: pit wall on the right, 667 m concrete (OSM 1187843395), extended at the start of the straight (FIA 2026)" },
+  { "side": "L", "fromM": 4150, "toM": 380, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §4: concrete walls about 3 m from the edge on the main straight (OSM 822592410)" }
+ ],
+ "kerbStyles": [
+  { "fromM": 0, "toM": 4312, "w": 2, "src": "web (F1.com) / FIA 2024: red/white kerbs about 2 m wide, almost flat in the first part" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §4 (FIA notes 2023-2026; F1.com; fia.com news; RaceFans; OSM)",
+  "FIA 2026 Austrian GP Race Director's Competition Notes: https://www.fia.com/system/files/decision-document/2026_austrian_grand_prix_-_race_directors_competition_notes.pdf",
+  "FIA 2025 Austrian GP Race Director's Event Notes v3; 2024 Austrian GP Race Director's Event Notes V2 (Changes to the Circuit)"
+ ],
+ "unconfirmed": [
+  "T2 and T8 positions (not detected as corners); T7 direction (research table says left, the track geometry says right)",
+  "run-off depths beyond the T9/T10 gravel strips and the T4/T6 gravel trap depth",
+  "yellow sausage kerbs behind the T1 and T3 outside kerbs not added (a hand kerb cannot sit behind a generated one)",
+  "light-blue lines behind the white line at T1, T3, T4, T6, T7 entry and T8 (FIA 2025) not drawn",
+  "the pit entry white line from the 50 m board and the 2026 limiter line moves (18 m / 23 m earlier) are not features here",
+  "rest of the asphalt age (only the 2025 T2-T3 resurface is known)"
+ ]
+}

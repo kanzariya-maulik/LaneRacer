@@ -1,0 +1,59 @@
+{
+ "about": "Hungaroring as built for 2026. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §1 (FIA race director notes 2024-2026, imagery, OSM, press). Lap metres past the start line; apexes from scripts/track-corners.mjs matched to the FIA numbering by order and direction: T1 630 R, T2 1119 L, T3 1339 R, T4 1818 L, T5 2028 R, T6 2378 R, T7 2427 L, T8 2596 L, T9 2726 R, T10 2936 L, T11 3106 R, T12 3535 R, T13 3815 L, T14 4115 R; pit entry 3871 (inside T14), pit exit 605 (inside T1). OSM maps the run-off at T1, T3, T4, T8, T9, T11 outside and T14 (asphalt) and two shingle areas; those stay as mapped.",
+ "asphalt": {
+  "tone": 0.55, "resurfaced": 2026,
+  "patchesM": [
+   { "fromM": 4230, "toM": 540, "src": "FIA 2025 / budappest: main straight resurfaced (8 866 m², 620 m), re-rolled 2026" },
+   { "fromM": 540, "toM": 900, "src": "spring 2026 resurfacing of T1 and its run-off (circuit statement via RacingNews365); FIA 2026: asphalt repairs approaching T1" },
+   { "fromM": 1040, "toM": 1250, "src": "spring 2026 resurfacing of T2 (RacingNews365)" },
+   { "fromM": 3460, "toM": 3590, "src": "spring 2026 resurfacing of T12 (RacingNews365); FIA 2026: asphalt repairs approaching T12" },
+   { "fromM": 3690, "toM": 3890, "src": "spring 2026 resurfacing of T13 (RacingNews365)" },
+   { "fromM": 3960, "toM": 4230, "src": "spring 2026 resurfacing of T14 (RacingNews365)" }
+  ]
+ },
+ "bands": [
+  { "side": "L", "fromM": 600, "toM": 790, "fromEdgeM": 1.5, "toEdgeM": 5.5, "kind": "paint", "paint": ["#d62828", "#f2f2f2"], "src": "research [SAT]: T1 large asphalt run-off, painted red/white stripes at its edge" },
+  { "side": "L", "fromM": 2130, "toM": 2260, "fromEdgeM": 1.5, "toEdgeM": 4, "kind": "gravel", "src": "FIA 2025: grass strip at the T5 exit changed to a gravel strip (2.5 m behind the exit kerb, LHS, FIA 2024)" },
+  { "side": "R", "fromM": 2440, "toM": 2510, "fromEdgeM": 1.5, "toEdgeM": 1.7, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2025: white line realigned and a blue line added at the exit of T7" },
+  { "side": "L", "fromM": 3070, "toM": 3220, "fromEdgeM": 4.5, "toEdgeM": 40, "kind": "gravel", "src": "research [SAT]: T11 large beige gravel trap outside, blue-belted tyre wall behind it" },
+  { "side": "R", "fromM": 3150, "toM": 3210, "fromEdgeM": 1.5, "toEdgeM": 3.5, "kind": "paint", "paint": ["#1f8a3b"], "src": "research [SAT]: green-painted strip at the T11 exit" },
+  { "side": "L", "fromM": 3545, "toM": 3630, "fromEdgeM": 1.5, "toEdgeM": 4, "kind": "gravel", "src": "FIA 2024: 2.5 m gravel strip at the T12 exit (LHS)" },
+  { "side": "R", "fromM": 3830, "toM": 3900, "fromEdgeM": 1.5, "toEdgeM": 3.5, "kind": "paint", "paint": ["#1f8a3b"], "src": "research [SAT]: green strip at the T13 exit" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 4330, "toM": 560, "kind": "concrete", "h": 1, "fence": 4, "src": "research: debris fence on both sides of the main straight, grandstands on the LHS [K concrete]" },
+  { "side": "R", "fromM": 4330, "toM": 560, "kind": "concrete", "h": 1, "fence": 4, "src": "research: pit wall on the RHS with debris fence" },
+  { "side": "L", "fromM": 560, "toM": 900, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T1 tyre wall (blue belts, renewed FIA 2024), then concrete wall + fence" },
+  { "side": "R", "fromM": 1040, "toM": 1300, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2024: guard rail at T2 RHS replaced by concrete wall + debris fence" },
+  { "side": "R", "fromM": 1760, "toM": 1900, "kind": "tyres", "h": 1, "fence": 4, "src": "FIA 2024: tyre barrier renewed at T4, new concrete wall + debris fence in the T4 run-off" },
+  { "side": "L", "fromM": 1970, "toM": 2280, "kind": "tyres", "h": 1, "fence": 3.5, "src": "research: T5 tyres + Armco" },
+  { "side": "R", "fromM": 2420, "toM": 2520, "kind": "tyres", "h": 1, "fence": 3.5, "src": "FIA 2024: tyre barrier renewed at T7" },
+  { "side": "R", "fromM": 2880, "toM": 3040, "kind": "tyres", "h": 1, "fence": 3.5, "src": "FIA 2024: tyre barrier renewed at T10" },
+  { "side": "L", "fromM": 3050, "toM": 3230, "kind": "tyres", "h": 1, "fence": 3.5, "src": "research: T11 tyre wall + fence behind the gravel" },
+  { "side": "L", "fromM": 3470, "toM": 3630, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2024: new concrete wall + debris fence in the T12 run-off" },
+  { "side": "L", "fromM": 3700, "toM": 3990, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2024: temporary concrete walls + fence LHS at T13/T14 (pedestrian bridge)" },
+  { "side": "R", "fromM": 3870, "toM": 4000, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2024: concrete wall + debris fence at the pit entry RHS" },
+  { "side": "L", "fromM": 3990, "toM": 4230, "kind": "tyres", "h": 1, "fence": 4, "src": "research: T14 large asphalt run-off with blue-belted tyre wall (renewed FIA 2024 at the T14 exit)" },
+  { "side": "L", "fromM": 4230, "toM": 4330, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2025: new concrete blocks with fences at T14 LHS until the bridge" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2026 §14.3: any driver passing to the right-hand side of the bollard at safety car line 1 will be considered as entering the pit lane" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA 2026 §14.3: SC1 at the pit entry bollard (entry of T14, RHS)" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "FIA 2025 §15.2: SC2 on the pit exit road" },
+  { "type": "line", "mouth": "exit", "toM": 600, "color": "#f2f2f2", "src": "FIA 2025 §15.2 / 2026 §14.2: after SC2 a continuous white line separates the cars from the pits from the track; drivers leaving the pits must stay to the right of it. FIA 2026 §24.2: the dotted white line intersecting the pit exit road marks the track edge (end estimated at the merge)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-c.md §1",
+  "FIA 2026 Hungarian GP race director's competition notes, FIA 2025 Hungarian GP event notes (read 2026-11-30): no corner rejoin instruction (only track limits at the T14 exit)",
+  "RacingNews365 2026 resurfacing; budappest.com 2025 main straight resurfacing"
+ ],
+ "unconfirmed": [
+  "T1 painted stripe extent and colours (imagery only)",
+  "T11 gravel trap: research [SAT] puts it outside T11 while OSM w823170832 lands outside T10 (right) in our frame and OSM w362387203 is asphalt outside T11; both kept, the hand gravel painted over the OSM asphalt",
+  "green strips at T11 and T13 exits (imagery), blue line offset at T7",
+  "patch extents of the 2026 corner resurfacing",
+  "barrier kinds per section (research estimates, not mapped in OSM)",
+  "pit exit white line end (lap 600 m)",
+  "the 2024 14 m full-width asphalt strip at race control / pit exit: position unknown, not drawn"
+ ]
+}

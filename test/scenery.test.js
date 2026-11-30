@@ -297,15 +297,14 @@ test('every day sky has physical-sky settings and an exposure; nights have an ex
     for (const [id, n] of Object.entries(NIGHTS)) assert.ok(n.exposure > 0 && n.exposure <= 2, `${id} night exposure`);
 });
 
-// The pit lane's ground follows its own road: Monaco's lane (23-28 m from its road, more than twice the track width) lost
-// the road it was following, a global search took the harbour leg, and the lane sank 1.1 m under its own pit wall
-for (const id of Track.TRACK_IDS) test(`${id}: pit lane at the height of its pit wall`, async () => {
-    const E = await import('../public/js/sim/elevation.js'), t = tracks[id], pit = t.pit;
-    if (!t.z) return;
-    const lane = E.pathHeights(t, pit.path), wall = E.pathHeights(t, pit.wall), bad = [];
+// The pit wall stands on the lane's ground (trackMesh.js takes lane point wallFrom + k's height for wall point k): each
+// wall point is beside that lane point. Its own smoothed heights drifted half a metre off the lane where Spa's wall
+// leaves the track at La Source (and Monaco's lane once sank 1.1 m under its wall)
+for (const id of Track.TRACK_IDS) test(`${id}: pit lane at the height of its pit wall`, () => {
+    const pit = tracks[id].pit, bad = [];
     pit.wall.forEach((w, k) => {
-        const n = Physics.nearestOnPath(w.x, w.y, pit.path, false), z = lane[n.i] + (lane[n.i + 1] - lane[n.i]) * n.t;
-        if (Math.abs(z - wall[k]) > 0.3) bad.push(`wall ${k}: lane ${z.toFixed(2)} m, wall ${wall[k].toFixed(2)} m`);
+        const i = Physics.nearestOnPath(w.x, w.y, pit.path, false).i;
+        if (Math.abs(i - (pit.wallFrom + k)) > 1) bad.push(`wall ${k}: beside lane point ${i}, not ${pit.wallFrom + k}`);
     });
     assert.deepStrictEqual(bad, []);
 });

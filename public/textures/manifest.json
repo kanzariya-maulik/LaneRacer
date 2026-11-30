@@ -116,10 +116,10 @@
     }
   },
   "gravel": {
-    "src": "polyhaven:dry_river_pebbles",
-    "url": "https://polyhaven.com/a/dry_river_pebbles",
+    "src": "polyhaven:gravel_floor_02",
+    "url": "https://polyhaven.com/a/gravel_floor_02",
     "licence": "CC0",
-    "why": "rounded gravel for traps",
+    "why": "gravel trap as LibreCorsa uses it: fine beige aggregate seen from a car",
     "sizeM": [
       2,
       2

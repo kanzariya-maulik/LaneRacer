@@ -1,0 +1,49 @@
+{
+ "about": "Circuit of the Americas as built for 2025, anti-clockwise. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §2 (FIA race director notes 2023-2025, press, OSM about 2017). Lap metres past the start line; apexes off the track (scripts/track-corners.mjs): T1 643 L, T2 841 R, T3 1151 L, T4 1241 R, T5 1331 L, T6 1561 R, T7 1701 L, T8 1901 R, T9 1960 L, T10 2160 L, T11 2560 L, T12 3759 L, T13 3987 R, T14 (not detected apart, about 4110-4200 L), T15 4275 L, T16 4584 R, T17-18 4684 R, T19 5024 L, T20 5324 L; pit entry 5066 (left, before T20), pit exit 607 (left, inside T1). The 2023-2025 FIA notes give no corner rejoin instruction for COTA, only the pit entry bollard.",
+ "asphalt": {
+  "tone": 0.3, "resurfaced": 2024,
+  "patchesM": [
+   { "fromM": 1090, "toM": 1650, "src": "FIA 2025 notes, Changes to the Circuit: 'Resurface from before Turn 3 to before Turn 7'" }
+  ]
+ },
+ "bands": [
+  { "side": "R", "fromM": 570, "toM": 700, "fromEdgeM": 6, "toEdgeM": 24, "kind": "paint", "paint": ["#d62828", "#f2f2f2", "#1e5bd8"], "src": "web (NASCAR, grid.life): large asphalt run-offs painted in red/white/blue bands (T1 outside); stripe layout unconfirmed" },
+  { "side": "R", "fromM": 5300, "toM": 5400, "fromEdgeM": 6, "toEdgeM": 24, "kind": "paint", "paint": ["#d62828", "#f2f2f2", "#1e5bd8"], "src": "circuits-b.md §2 T20: painted asphalt run-off (red/white/blue, layout unconfirmed)" },
+  { "side": "R", "fromM": 2590, "toM": 2660, "fromEdgeM": 1.5, "toEdgeM": 4.5, "kind": "gravel", "src": "web 2024 (thedrive.com): resin-bound gravel insert at the T11 exit in place of turtle bumps" },
+  { "side": "R", "fromM": 5035, "toM": 5110, "fromEdgeM": 2, "toEdgeM": 20, "kind": "gravel", "src": "web 2025 (formula1.com): gravel outside the T19 exit, Hamilton beached there in the 2025 race (extent estimated)" },
+  { "side": "R", "fromM": 1525, "toM": 1600, "fromEdgeM": 1.5, "toEdgeM": 3, "kind": "asphalt", "src": "FIA/web 2024: 1.5 m asphalt verge then synthetic turf at the T6 apex" },
+  { "side": "R", "fromM": 1525, "toM": 1600, "fromEdgeM": 3, "toEdgeM": 4.8, "kind": "astroturf", "src": "FIA/web 2024: synthetic turf behind the 1.5 m verge at the T6 apex (FIA guideline width 1.8 m)" },
+  { "side": "R", "fromM": 3955, "toM": 4025, "fromEdgeM": 1.5, "toEdgeM": 3, "kind": "asphalt", "src": "FIA/web 2024: 1.5 m asphalt verge then synthetic turf at the T13 apex" },
+  { "side": "R", "fromM": 3955, "toM": 4025, "fromEdgeM": 3, "toEdgeM": 4.8, "kind": "astroturf", "src": "FIA/web 2024: synthetic turf at the T13 apex" },
+  { "side": "L", "fromM": 4130, "toM": 4190, "fromEdgeM": 1.5, "toEdgeM": 3, "kind": "asphalt", "src": "FIA/web 2024: 1.5 m asphalt verge then synthetic turf at the T14 apex (T14 position estimated)" },
+  { "side": "L", "fromM": 4130, "toM": 4190, "fromEdgeM": 3, "toEdgeM": 4.8, "kind": "astroturf", "src": "FIA/web 2024: synthetic turf at the T14 apex" },
+  { "side": "L", "fromM": 4245, "toM": 4305, "fromEdgeM": 1.5, "toEdgeM": 3, "kind": "asphalt", "src": "FIA/web 2024: 1.5 m asphalt verge then synthetic turf at the T15 apex" },
+  { "side": "L", "fromM": 4245, "toM": 4305, "fromEdgeM": 3, "toEdgeM": 4.8, "kind": "astroturf", "src": "FIA/web 2024: synthetic turf at the T15 apex" }
+ ],
+ "barrierKinds": [
+  { "side": "R", "fromM": 560, "toM": 760, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2024 notes: 'New TecPro barriers in Turn 1 run-off'" },
+  { "side": "L", "fromM": 790, "toM": 1000, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2024 notes: 'New TecPro barriers in Turn 2 LHS'" },
+  { "side": "L", "fromM": 1540, "toM": 1660, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2024 notes: 'New TecPro barriers in Turn 6 LHS'" },
+  { "side": "L", "fromM": 1870, "toM": 1945, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2024 notes: 'New TecPro barriers in Turn 8 LHS'" },
+  { "side": "R", "fromM": 2130, "toM": 2240, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "FIA 2024 notes: 'New TecPro barriers in Turn 10 RHS'" },
+  { "side": "L", "fromM": 3940, "toM": 4320, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "circuits-b.md §2: new TecPro on the left from T13 to T15 (FIA 2024)" },
+  { "side": "L", "fromM": 2620, "toM": 3700, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §2: concrete walls realigned on the left between T11 and T12 (FIA 2024)" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2025 notes 15.2: 'any driver passing to the left hand side of the bollard at pit entry will be considered as entering the pit lane' (colour [K])" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §2 (FIA notes 2023-2025; NASCAR, grid.life, thedrive, RaceFans, formula1.com; OSM)",
+  "FIA 2025 United States GP Race Director's Event Notes v2: https://www.fia.com/system/files/decision-document/2025_united_states_grand_prix_-_race_directors_event_notes_v2.pdf",
+  "FIA 2024 United States GP Race Director's Event Notes (Changes to the Circuit)"
+ ],
+ "unconfirmed": [
+  "red/white/blue stripe layout and extent on the T1 and T20 run-offs",
+  "T14 apex position (not detected as its own corner)",
+  "T19 gravel and T11 resin gravel extents",
+  "TecPro and the T11-T12 walls apply only where OSM has no barrier line: OSM tags every COTA barrier guard_rail (Armco), which wins over the hand kind",
+  "OSM gravel polygons date from about 2017: the 2023 narrower T2 trap is not reflected",
+  "blue lines (T8 apex, T10 and T13 exits) and red-painted verges not drawn: no band form for a line between the white line and the kerb",
+  "synthetic turf colour"
+ ]
+}

@@ -135,11 +135,19 @@ export function groundMaterial(scene, tex, build, sc, grid, { base = 'grass', ta
     // circuit has; sharpened and normalised: about half a metre of blend
     const has = new Set((build?.surfaces || []).map((x) => x.kind)), layers = [{ w: share(0, 0), color: grassC, rough: G.rough, nor: G.nor }];
     if (['road', 'kerb', 'asphalt', 'paint'].some((k) => has.has(k))) layers.push({ w: share(1, 4), ...asphaltAt(g, tex, build, p) });
-    if (has.has('gravel')) layers.push({ w: share(6, 6), ...antiTiled(g, tex.gravel, p) });
+    if (has.has('gravel')) layers.push({ w: share(6, 6), ...gravelAt(g, tex, p) });
     if (has.has('astroturf')) layers.push({ w: share(5, 5), color: g.const([0.16, 0.42, 0.13]).mul(g.noise(p, 9).mul(0.1).add(0.9)).mul(g.step(0, along.mul(Math.PI / 1.8).sin()).sub(0.5).mul(0.06).add(1)), rough: g.const(0.85), nor: g.const([0.5, 0.5, 1]) });
     for (const l of layers) l.w = cube(l.w);
     const total = layers.reduce((a, l) => a.add(l.w), g.const(0)).max(1e-4), sum = (k) => layers.map((l) => l[k].mul(l.w)).reduce((a, b) => a.add(b)).div(total);
     return g.pbr({ color: sum('color').mul(dim), roughness: sum('rough'), normal: sum('nor'), uv: uvNor });
+}
+
+// Gravel trap: the scan's grain at a trap's pale beige (crushed river gravel, ~25 % reflectance; LibreCorsa tones the same
+// Poly Haven scan this way in scripts/tracks/rwanda-official/prep_scans.py; the raw scan is grey)
+const GRAVEL_ALBEDO = [0.3, 0.25, 0.18];
+function gravelAt(g, tex, p) {
+    const A = antiTiled(g, tex.gravel, p);
+    return { ...A, color: g.const(GRAVEL_ALBEDO).mul(A.flat.dot([0.3, 0.59, 0.11])) };
 }
 
 // Kerbs: the stripe colours (a 1 x n texture repeating along v, metres) over the kerb paint photo's grain and wear

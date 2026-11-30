@@ -1,0 +1,65 @@
+{
+ "about": "Silverstone (Arena GP) as built for 2026. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §3 (FIA F1 race director notes 2025, 2026; FIA F2 Silverstone notes 2025; motorsport.com 2024; OSM). Lap metres past the start line (lap 5885 m); apexes measured off the track (scripts/track-corners.mjs), matched to the FIA numbering by order and direction: T1 Abbey 397 R, T2 Farm 637 L, T3 Village 886 R, T4 The Loop 1036 L, T5 Aintree ~1220 L (inside the Loop's detected span 986-1275), T6 Brooklands 1995 L, T7 Luffield 2165 R, T8 Woodcote 2434-2544 R (two detected apexes), T9 Copse 3114 R, T10 Maggotts 3604 L, T11 3704 R, T12 Becketts 3884 L, T13 4004 R, T14 Chapel 4184 L, T15 Stowe 5074 R, T16 Vale 5513 L, T17 Club 5583 R, T18 ~5760 R (inside Club's detected span 5553-5802); pit entry 5280, pit exit 696.",
+ "asphalt": { "tone": 0.45, "resurfaced": 2019, "patchesM": [] },
+ "drop": [
+  "osm:559444577",
+  "osm:152337742",
+  "osm:606774714",
+  "osm:606774715",
+  "osm:606774716",
+  "osm:1320696080",
+  "osm:1526452842",
+  "osm:1526452843",
+  "osm:605922140"
+ ],
+ "bands": [
+  { "side": "L", "fromM": 350, "toM": 520, "fromEdgeM": 1.5, "toEdgeM": 22, "kind": "asphalt", "src": "research table: Abbey (T1) large asphalt run-off outside, the OSM gravel (605760825) beyond it [K]; FIA 2025: kerb on the left of the T1 run-off removed" },
+  { "side": "L", "fromM": 880, "toM": 1000, "fromEdgeM": 1.5, "toEdgeM": 20, "kind": "asphalt", "src": "FIA 2026: exit of Turn 3 grass was replaced by tarmac (width estimated)" },
+  { "side": "R", "fromM": 1960, "toM": 2080, "fromEdgeM": 1.5, "toEdgeM": 21, "kind": "asphalt", "src": "research table: Brooklands (T6) asphalt run-off, the OSM gravel (605869302) beyond it [K]" },
+  { "side": "L", "fromM": 4990, "toM": 5040, "fromEdgeM": 1.5, "toEdgeM": 3.5, "kind": "asphalt", "src": "FIA 2026: at the entrance of Turn 15 left hand side a strip of tarmac added behind the kerb" },
+  { "side": "L", "fromM": 5040, "toM": 5180, "fromEdgeM": 3.5, "toEdgeM": 15, "kind": "gravel", "src": "motorsport.com 2024: Stowe outside gravel moved 6-8 m closer to the track (OSM 605922113 starts 11 m out, pre-2024 mapping)" },
+  { "side": "L", "fromM": 400, "toM": 460, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T1" },
+  { "side": "R", "fromM": 1220, "toM": 1280, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T5" },
+  { "side": "R", "fromM": 2000, "toM": 2050, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T6" },
+  { "side": "L", "fromM": 2240, "toM": 2300, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T7" },
+  { "side": "R", "fromM": 2525, "toM": 2565, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the apex of T8" },
+  { "side": "L", "fromM": 2550, "toM": 2610, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T8" },
+  { "side": "L", "fromM": 3120, "toM": 3175, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T9" },
+  { "side": "L", "fromM": 4010, "toM": 4070, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T13" },
+  { "side": "L", "fromM": 5090, "toM": 5150, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T15" },
+  { "side": "L", "fromM": 5590, "toM": 5650, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T17" },
+  { "side": "L", "fromM": 5740, "toM": 5800, "fromEdgeM": 1.5, "toEdgeM": 1.8, "kind": "paint", "paint": ["#1e5bd8"], "src": "FIA 2026: blue line at the exit of T18 (its gravel changed to a lighter material, FIA 2025)" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 3080, "toM": 3300, "kind": "tyres", "h": 1, "fence": 3.5, "src": "research table: Copse tyre wall with conveyor belt, concrete behind [K]" },
+  { "side": "L", "fromM": 990, "toM": 1100, "kind": "armco", "h": 1, "fence": 3.5, "src": "FIA 2026: the barrier at Turn 4 left hand side was extended (kind [K])" },
+  { "side": "L", "fromM": 5000, "toM": 5250, "kind": "tecpro", "h": 1.2, "fence": 3.5, "src": "research table: Stowe tyre/TecPro and wall [K]" }
+ ],
+ "kerbStyles": [
+  { "side": "R", "fromM": 360, "toM": 420, "style": "flat", "src": "FIA 2025: 1 red kerb element in Turn 1 (apex) replaced by a flat kerb element" },
+  { "side": "L", "fromM": 1960, "toM": 2020, "style": "flat", "src": "FIA 2025: 2 red kerb elements in Turn 6 (apex) replaced by a flat kerb element" },
+  { "side": "R", "fromM": 2130, "toM": 2190, "style": "flat", "src": "FIA 2025: 1 red kerb element in Turn 7 (apex) replaced by a flat kerb element" },
+  { "side": "R", "fromM": 3080, "toM": 3140, "style": "flat", "src": "FIA 2025: 3 red kerb elements in Turn 9 (apex) replaced by a flat kerb element" }
+ ],
+ "features": [
+  { "type": "gore", "mouth": "entry", "color": "#f2f2f2", "src": "FIA photo (research): white gore hatching at the pit entry" },
+  { "type": "bollard", "mouth": "entry", "color": "#d62828", "src": "FIA F2 2025 §17.3: 'drivers must keep to the right of the bollard at the pit entry'; red/white bollard per FIA photo (drawn red)" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA 2025 §13.2: bollard at safety car line 1" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "FIA 2025 §10.4: SC2 on the pit exit road (FIA F2 2025 pit map)" },
+  { "type": "line", "mouth": "exit", "toM": 760, "color": "#f2f2f2", "src": "FIA 2025 §10.4/13.3: white line separating the pit exit road from the circuit; the merge after Abbey (end position unconfirmed)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §3 (FIA F1 race director notes 2025, 2026; FIA F2 Silverstone notes 2025 v2; motorsport.com 2024)",
+  "FIA 2025 British GP race director event notes §27 and 2026 competition notes §28 (changes to the circuit)",
+  "OSM ways dropped: 559444577 (car park), 152337742 (roundabout), 606774714-606774716 (tennis courts), 1320696080 (running track), 1526452842, 1526452843 (asphalt areas 120 m+ out), 605922140 (shingle 122 m out)"
+ ],
+ "unconfirmed": [
+  "[K] asphalt run-off depths at Abbey, Village exit, Brooklands",
+  "Stowe gravel band offsets (3.5-15 m) from the 6-8 m move",
+  "blue line placement (1.5-1.8 m past the white line) and lengths",
+  "[K] barrier kinds at Copse, the Loop, Stowe",
+  "pit exit line end position; bollard drawn plain red (it is red/white)",
+  "T18 exit gravel's lighter colour (no build field for gravel colour)",
+  "remaining red raised secondary kerb elements left as the generated kerbs"
+ ]
+}

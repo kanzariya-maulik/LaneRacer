@@ -1,0 +1,37 @@
+{
+ "about": "Circuit Gilles Villeneuve (Montreal) as built for 2026. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §5 (FIA race director notes 2023-2026, press, OSM). Lap metres past the start line; apexes off the track (scripts/track-corners.mjs): T1 232 L, T2 Senna hairpin 321 R, kink 511 R, 711 R, 771 L, 910 L, 970 R, 1240 L, 1310 R, chicane before the hairpin 1990 R then 2048 L (the FIA's 'Turn 9' orange apex kerb rule: taken as the right-hander 1990, going straight passes left of it), L'Epingle hairpin 2677 R, kink 2806 L, final chicane 3877 R (FIA T13) and 3924 L (FIA T14, Wall of Champions); pit entry 3867 (left, straight on instead of T13), pit exit 329 (left, after T2). FIA 2026 rejoin instructions for T1, T9 and T13 encoded as asphalt escape bands and orange lines.",
+ "asphalt": { "tone": 0.15, "resurfaced": 2024 },
+ "bands": [
+  { "side": "R", "fromM": 215, "toM": 290, "fromEdgeM": 1.5, "toEdgeM": 18, "kind": "asphalt", "src": "FIA 2025 notes 17.2: 'Any driver who fails to negotiate with Turn 1 and enters the runoff on the right hand side of the PZero branding on the ground must re-join the track at the far end of the asphalt run-off at the entry of Turn 2'; FIA 2026 notes 31.1 (drawing)" },
+  { "side": "R", "fromM": 240, "toM": 285, "fromEdgeM": 9, "toEdgeM": 16, "kind": "paint", "paint": ["#1b1b1b"], "src": "FIA 2026 notes 31.1 drawing: black P ZERO branding in the T1 run-off (position estimated)" },
+  { "side": "L", "fromM": 1965, "toM": 2120, "fromEdgeM": 1.5, "toEdgeM": 18, "kind": "asphalt", "src": "FIA 2026 notes 31.2: 'Any driver who fails to negotiate Turn 9 and passes completely to the left of the orange apex kerb must keep completely to the left and re-join the track at the far end of the asphalt run-off'; FIA 2025: run-off behind T8/T9 regraded, paved path" },
+  { "side": "L", "fromM": 2000, "toM": 2110, "fromEdgeM": 8, "toEdgeM": 8.3, "kind": "paint", "paint": ["#f28c28"], "src": "FIA 2025 notes 17.3: keep 'completely to the left of the orange line on the exit of the corner' (Turn 9; FIA 2026 drawing; offset estimated)" },
+  { "side": "L", "fromM": 3900, "toM": 3990, "fromEdgeM": 1.5, "toEdgeM": 16, "kind": "asphalt", "src": "FIA 2026 notes 31.3: 'Any driver who fails to negotiate Turn 13 and passes completely to the left of the orange apex kerb must keep completely to the left of the orange line on the exit of the corner and re-join the track at the far end of the asphalt run-off' (pit entry lane about 20 m out)" },
+  { "side": "L", "fromM": 3905, "toM": 3985, "fromEdgeM": 8, "toEdgeM": 8.3, "kind": "paint", "paint": ["#f28c28"], "src": "FIA 2026 notes 31.3: the orange line on the T13 run-off; FIA 2025: the end of the orange paint blacked out at the rejoin (offset estimated)" }
+ ],
+ "barrierM": [
+  { "side": "R", "fromM": 3930, "toM": 4000, "m": 1.8, "src": "FIA 2025 notes: 'Realignment of the width of the white line at Turn 14 with 1,8 meters to the wall' (Wall of Champions)" },
+  { "side": "L", "fromM": 700, "toM": 760, "m": 1.8, "src": "FIA 2025 notes: 'Realignment of the width of the white line at Turn 4 ... with 1,8 meters to the wall' (T4 taken as the right-hander at 711, wall on its outside)" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 2830, "toM": 3500, "kind": "concrete", "h": 1, "fence": 3.5, "src": "circuits-b.md §5: debris fence on the left after T11 raised to 3.5 m (FIA 2024)" },
+  { "side": "L", "fromM": 4000, "toM": 180, "kind": "concrete", "h": 1, "fence": 4, "src": "circuits-b.md §5: pit wall on the left, concrete with debris fence, gates in the openings (FIA 2026)" },
+  { "fromM": 0, "toM": 4352, "kind": "concrete", "h": 1, "fence": 3.5, "src": "FIA 2024 notes: all walls realigned to a guaranteed 1.0 m height; OSM concrete jersey barriers round the lap" }
+ ],
+ "kerbStyles": [
+  { "side": "R", "fromM": 1955, "toM": 2010, "colors": ["#f28c28", "#f28c28"], "src": "FIA 2025/2026 notes: orange apex kerb at Turn 9" },
+  { "side": "R", "fromM": 3840, "toM": 3900, "colors": ["#f28c28", "#f28c28"], "src": "FIA 2025/2026 notes: orange apex kerb at Turn 13" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-b.md §5 (FIA notes 2023-2026; planetf1; Wikipedia; OSM)",
+  "FIA 2026 Canadian GP Race Director's Competition Notes §31 Track Limits: https://www.fia.com/system/files/decision-document/2026_canadian_grand_prix_-_race_directors_competition_notes_.pdf",
+  "FIA 2025 Canadian GP Race Director's Event Notes §17 and Changes to the Circuit: https://www.fia.com/system/files/decision-document/2025_canadian_grand_prix_-_race_directors_event_notes_.pdf"
+ ],
+ "unconfirmed": [
+  "turn numbering: the game detects 15 corners against the FIA's 14; T4, T9, T13 and T14 mapped as in 'about'",
+  "escape run-off widths and the orange lines' offsets (8 m) and extents; P ZERO branding position",
+  "orange apex kerbs drawn solid orange",
+  "white line 1.8 m to the wall at T2-T3, T7-T8 and T8 (FIA 2024/2025) not encoded: sides unclear against the pit exit and the T8/T9 run-off",
+  "blue lines (T2 exit, T14) not drawn; TecPro positions (since 2017) unknown"
+ ]
+}

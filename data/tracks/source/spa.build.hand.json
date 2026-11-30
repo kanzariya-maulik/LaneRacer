@@ -1,0 +1,65 @@
+{
+ "about": "Spa-Francorchamps as built for 2026. Research: docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §2 (FIA F1 race director notes 2025, 2026; FIA F2 Spa notes 2024; racingnews365/planetf1 2022; OSM). Lap metres past the start line (lap 6996 m); apexes measured off the track (scripts/track-corners.mjs), matched to the FIA numbering by order and direction: T1 La Source 380 R, T2 Eau Rouge 1038 L, T3 Raidillon 1128 R, T4 1268 L, T5 Les Combes 2417 R, T6 2487 L, T7 Malmedy 2647 R, T8 Bruxelles 3066 R, T9 3286 L, T10 Pouhon 3856 L, T11 4006 L, T12 Fagnes 4516 R, T13 4635 L, T14 Stavelot 4945 R, T15 Paul Frere 5185 R, T16 Blanchimont 5935 L, T17 6185 L, T18 Bus Stop 6734 R, T19 6792 L; pit entry 6769, pit exit 540. Rain grooves cut into the Kemmel straight (FIA 2026) have no build field.",
+ "asphalt": {
+  "tone": 0.3, "resurfaced": 2022,
+  "patchesM": [
+   { "fromM": 6244, "toM": 1008, "src": "FIA F2 Spa 2024: new asphalt from the T17 exit to the T2 entry, F1 pit lane fast lane included" },
+   { "fromM": 1308, "toM": 2957, "src": "FIA F2 Spa 2024: new asphalt from the T4 exit to the T8 entry" },
+   { "fromM": 4885, "toM": 5245, "src": "FIA F2 Spa 2024: new asphalt from the T14 entry to the T15 exit" },
+   { "fromM": 280, "toM": 428, "src": "FIA 2025: racing line resurfaced from the 50 m board before T1 to the T1 exit" }
+  ]
+ },
+ "drop": [
+  "osm:175176698",
+  "osm:484949970",
+  "osm:484949971",
+  "osm:486818377"
+ ],
+ "bands": [
+  { "side": "L", "fromM": 1080, "toM": 1250, "fromEdgeM": 1.5, "toEdgeM": 25, "kind": "asphalt", "src": "racingnews365 2022: Raidillon (T3) large asphalt run-off on the left, then gravel" },
+  { "side": "L", "fromM": 1110, "toM": 1250, "fromEdgeM": 25, "toEdgeM": 42, "kind": "gravel", "src": "racingnews365 2022: gravel beyond the Raidillon asphalt run-off (depth estimated)" },
+  { "side": "R", "fromM": 1250, "toM": 1360, "fromEdgeM": 1.5, "toEdgeM": 20, "kind": "asphalt", "src": "racingnews365 2022: Raidillon top (T4) asphalt run-off on the right enlarged" },
+  { "side": "R", "fromM": 1270, "toM": 1360, "fromEdgeM": 20, "toEdgeM": 38, "kind": "gravel", "src": "racingnews365 2022: Raidillon gravel reinstated (split with the asphalt estimated)" },
+  { "side": "L", "fromM": 2380, "toM": 2480, "fromEdgeM": 1.5, "toEdgeM": 22, "kind": "gravel", "src": "racingnews365/planetf1 2022: Les Combes (T5) outside gravel replaced the asphalt" },
+  { "side": "L", "fromM": 2400, "toM": 2610, "fromEdgeM": 22, "toEdgeM": 28, "kind": "asphalt", "src": "FIA F2 Spa 2024 §20.3: 'If a driver overshoots the corner at turn 5, there is a small road along the front of the tyre barrier which leads back onto the track at turn 7' (offset estimated)" },
+  { "side": "L", "fromM": 2580, "toM": 2625, "fromEdgeM": 1.5, "toEdgeM": 28, "kind": "asphalt", "src": "FIA F2 Spa 2024 §20.3: the T5 escape road rejoins the track at T7 'in a safe manner' (rejoin place estimated)" },
+  { "side": "R", "fromM": 2395, "toM": 2435, "fromEdgeM": 1.5, "toEdgeM": 4, "kind": "asphalt", "src": "FIA 2026: at the T5 apex the grasscrete behind the kerb removed and replaced with asphalt" },
+  { "side": "R", "fromM": 3290, "toM": 3360, "fromEdgeM": 1.5, "toEdgeM": 8, "kind": "gravel", "src": "racingnews365 2022: T9 gravel at the track-limit border (outside, right)" },
+  { "side": "L", "fromM": 6700, "toM": 6765, "fromEdgeM": 1.5, "toEdgeM": 14, "kind": "asphalt", "src": "Bus Stop (T18) outside: asphalt run-off [K]" }
+ ],
+ "barrierKinds": [
+  { "side": "L", "fromM": 2380, "toM": 2620, "kind": "tyres", "h": 1, "fence": 3.5, "src": "FIA F2 Spa 2024 §20.3: the T5 escape road runs along the front of the tyre barrier" },
+  { "side": "L", "fromM": 4400, "toM": 4520, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA F2 Spa 2024: new concrete wall at the T12 entry, LHS" },
+  { "side": "R", "fromM": 5800, "toM": 6300, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA F2 Spa 2024: guardrail replaced with concrete walls and FIA fence at MP14 (210 m) and MP15 (450 m), Blanchimont (posts' lap metres estimated)" },
+  { "side": "R", "fromM": 900, "toM": 1010, "kind": "concrete", "h": 1, "fence": 4, "src": "FIA 2026: wall extended on the right approaching T2" },
+  { "side": "L", "fromM": 6600, "toM": 6900, "kind": "concrete", "h": 1, "fence": 4, "src": "research table: Bus Stop concrete wall and fence" }
+ ],
+ "kerbStyles": [
+  { "fromM": 6690, "toM": 6880, "colors": ["red", "yellow", "white"], "src": "FIA photo: red/yellow/white kerbs at the Bus Stop (colours unconfirmed)" }
+ ],
+ "kerbs": [
+  { "side": "L", "fromM": 1180, "toM": 1250, "style": "sausage", "colors": ["yellow", "black"], "w": 0.6, "src": "racingnews365 2022: new sausage kerb at Raidillon keeps the corner profile (place and colours estimated)" },
+  { "side": "L", "fromM": 3256, "toM": 3306, "style": "double", "colors": ["red", "white"], "w": 1.5, "src": "FIA F2 Spa 2024: new combination kerb installed in T9 on LHS" }
+ ],
+ "features": [
+  { "type": "bollard", "mouth": "entry", "color": "#facc15", "src": "FIA 2025 §16.2: 'any driver passing to the right hand side of the bollard at Safety Car line 1 will be considered as entering the pit lane' (colour unconfirmed)" },
+  { "type": "sc", "n": 1, "mouth": "entry", "src": "FIA 2025 §16.2: bollard at Safety Car line 1 at the pit entry" },
+  { "type": "sc", "n": 2, "mouth": "exit", "src": "FIA 2025 §14.1: practice starts on the RHS of the pit exit road after T1 and before the SC2 line" },
+  { "type": "line", "mouth": "exit", "toM": 650, "color": "#f2f2f2", "src": "FIA 2025 §16.3: white line separating the pit exit road from the circuit; merge on the run toward Eau Rouge (end position unconfirmed)" }
+ ],
+ "sources": [
+  "docs/superpowers/research/2026-10-17-track-surface/circuits-a.md §2 (FIA F1 race director notes 2025, 2026; FIA F2 Spa notes 2024 v4; racingnews365, planetf1, crash.net 2022)",
+  "FIA 2024 Spa F2 event notes v4 §20.3 (escape road at turn 5) and §13 (changes to the circuit)",
+  "OSM ways dropped: 175176698 (Route de l'Eau Rouge roundabout), 484949970, 484949971, 486818377 (sand/shingle 48-120 m from the track, not trackside run-off)"
+ ],
+ "unconfirmed": [
+  "[K] Bus Stop asphalt run-off extent",
+  "Raidillon asphalt/gravel split and depths; the Raidillon sausage kerb's place and colours",
+  "Les Combes escape road offset (22-28 m) and its rejoin place at T7",
+  "Blanchimont MP14/MP15 concrete sections' lap metres",
+  "pit entry bollard colour, pit exit line end",
+  "Bus Stop kerb colours (red/yellow/white from FIA photos)",
+  "light-green band beyond the white lines at T5-T7 (paint or turf) not built",
+  "red/white painted stripes in the pit exit area not built"
+ ]
+}
