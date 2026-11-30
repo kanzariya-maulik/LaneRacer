@@ -117,7 +117,7 @@ const { surfaceUnder } = require('../public/js/sim/drive.js');
 const ASPHALT = ['road', 'kerb', 'asphalt', 'paint'];
 // ponytail: known, also at 75b67fd: the pit side is held through the last corner at the racing line's speed, too fast for that
 // tighter path, and the car runs onto the grass. Fix = speeds for the path driven (a pit-side speed profile), then drop this list
-const OFF_ON_WAY_IN = ['silverstone', 'cota', 'hungaroring', 'imola'];
+const OFF_ON_WAY_IN = ['silverstone', 'hungaroring']; // Silverstone: the mouth itself; Hungaroring: the last corner at the limit (COTA, Imola clean since the eased pit-side aim)
 for (const id of Track.TRACK_IDS) {
     test(`${id}: a bot called into the pits reaches its box, on the asphalt`, () => {
         const g = new Game({ emit() {}, volatile: { emit() {} } }, fillGrid([], 'pro', 3, 1), Track.load(id), { maxLaps: 3, qualifying: false, tyreWear: true, collisions: true, formationLap: false }, () => {});

@@ -126,8 +126,8 @@ test('monza: the line beside each pit mouth is dashed where the lane blends in, 
 for (const id of Track.TRACK_IDS) test(`${id}: every kerb full width end to end`, () => {
     const G = build(id), sc = tracks[id].scale, bad = [];
     G.kerbs.forEach((kb, n) => {
-        const P = kb.position, w = [];
-        for (let i = 0; i + 5 < P.length; i += 6) w.push(Math.hypot(P[i + 3] - P[i], P[i + 5] - P[i + 2]) / sc); // a row: inner, outer
+        const P = kb.position, w = [], row = 3 * (kb.cols || 2), o = row - 3;
+        for (let i = 0; i + row - 1 < P.length; i += row) w.push(Math.hypot(P[i + o] - P[i], P[i + o + 2] - P[i + 2]) / sc); // a row: the road edge first, the outer edge last
         const max = Math.max(...w), ok = (x) => x >= max / 2, lead = w.findIndex(ok), trail = [...w].reverse().findIndex(ok);
         if (lead + trail > 2) bad.push(`kerb ${n}: ${lead} + ${trail} end rows under half width`); // (a fold mid-bend may narrow it)
     });

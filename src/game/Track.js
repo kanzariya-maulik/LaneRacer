@@ -569,10 +569,22 @@ function build(raw, circuit = {}, limits = readLimits(raw.id)) { // limits: null
         return k ? k.w * scale : 0;
     });
     track.kerbR = kerb('R'); track.kerbL = kerb('L');
-    for (const cp of checkpoints) {
-        const i = Physics.nearestOnTrack(cp.x, cp.y, track).i;
-        cp.radius = Math.min(CP_RADIUS_MAX_M * scale, Math.max(track.barrierR[i], track.barrierL[i]) + 10 * scale);
-    }
+    // A grid ahead of the timing line (gridLineM: Suzuka, Monza) starts having passed checkpoint 0 only: no checkpoint reaches
+    // back over it (deep run-off beside checkpoint 1 put Suzuka's back rows inside it)
+    const lapOf = (q) => { const nr = Physics.nearestOnTrack(q.x, q.y, track); return ((((cum[nr.i] + nr.t * (cum[nr.i + 1] - cum[nr.i]) - startS) % total) + total) % total); };
+    const gridEnd = Math.max(0, ...startPositions.map(lapOf).filter((d) => d < total / 2));
+    const reach = (cp) => { const i = Physics.nearestOnTrack(cp.x, cp.y, track).i; return Math.min(CP_RADIUS_MAX_M * scale, Math.max(track.barrierR[i], track.barrierL[i]) + 10 * scale); };
+    checkpoints.forEach((cp, k) => {
+        cp.radius = reach(cp);
+        // past the grid but reaching back over it: moved on along the track until it doesn't (before the next one)
+        for (let it = 0; k > 0 && it < 4 && cp.s > gridEnd && cp.s - cp.radius < gridEnd + 5 * scale; it++) {
+            const next = checkpoints[k + 1]?.s ?? total, s2 = Math.min(gridEnd + cp.radius + 5 * scale, next - 20 * scale);
+            if (s2 <= cp.s) break;
+            const p = pointAt(pts, cum, startS + s2);
+            Object.assign(cp, { x: p.x, y: p.y, s: s2 });
+            cp.radius = reach(cp);
+        }
+    });
     // Corner limits as the car really holds them (data/tracks/<id>.limits.json, scripts/calibrate-lines.mjs): the racing line
     // (bots, the drawn line) drives them. Stale (track reshaped): unused
     const fit = limits && limits.points === track.path.length ? limits : null;

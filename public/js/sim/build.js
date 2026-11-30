@@ -154,11 +154,180 @@ export function generatedKerbs(t) {
     return kerbs;
 }
 
-export function defaultBuild(t, wallM = WALL_OFFSET_M) {
-    const sc = t.scale, limR = t.edgeR.map((e) => e + wallM * sc), limL = t.edgeL.map((e) => e + wallM * sc);
-    const barriers = outlineBarriers(t, limR, limL).map((loop) => ({ kind: 'concrete', h: 1, fence: 3, pts: loop.map((p) => toM(t, p)), src: 'generated' }));
-    const kerbs = generatedKerbs(t);
-    return { id: t.id, asphalt: { tone: 0.6, resurfaced: null, patches: [] }, surfaces: [], kerbs, barriers, features: [], sources: [`generated: today's barrier rule (real edge + ${+wallM.toFixed(1)} m), as the outline of the area it allows`], unconfirmed: ['all'] };
+// ---- The circuit by rule, as LibreCorsa builds the circuits it has no scan for (scripts/tracks/build_track.py, reused
+// with the LibreCorsa team's permission): every corner found from the road's curvature gets an inside kerb round its apex
+// and an outside one from the apex past the exit, run-off on its outside as deep as its approach is fast (gravel at the
+// fast ones, paved at the slow), and the barrier there a tyre wall or TecPro; the straights a grass verge and Armco, the
+// pit straight concrete with a debris fence. OSM data (scripts/import-build.js) wins wherever it has some.
+const CORNER_R_M = 250, CORNER_EDGE_R_M = 600; // a corner: tighter than CORNER_R_M at its apex, from where it's tighter than the edge radius
+const KERB_R_M = 200, KERB_MIN_RUN_M = 20, KERB_W_M = 1.5;
+const VERGE_M = 12, INSIDE_M = 10, MIN_WALL_M = 1.5;          // barrier past the white line: straights, a corner's inside; never closer than
+const ENTRY_LOOK_M = 300, TOP_MS = 92;                         // the approach: the fastest point this far before the corner (at most ~330 km/h)
+const GRAVEL_KMH = 140, PAVED_STRIP_M = 3, TAPER_M = 30;       // gravel traps at corners taken faster; a paved strip before them
+const PIT_STRAIGHT_M = 250;                                    // concrete and fences this far either side of the line
+// Run-off on a corner's outside (m past the white line) for its approach speed: 14 m from 80 km/h, ~65 m from 250, 75 at most
+const runoffM = (kmh) => Math.min(75, Math.max(14, 0.3 * kmh - 10));
+
+// Corners: { i0, i1 (path points, its ends), apex, side ('R' a right-hander: its inside is the driver's right), apexKmh, entryKmh }
+export function corners(t) {
+    const P = t.path, n = P.length, sc = t.scale;
+    const ds = (i) => Math.hypot(P[(i + 1) % n].x - P[i].x, P[(i + 1) % n].y - P[i].y) / sc || 1;
+    const raw = P.map((_, i) => { let d = heading(P, (i + 1) % n) - heading(P, i); d = Math.atan2(Math.sin(d), Math.cos(d)); return d / ds(i); }); // + = right
+    const k = raw.map((_, i) => [-2, -1, 0, 1, 2].reduce((a, d) => a + raw[(i + d + n) % n], 0) / 5); // 1/m over ~50 m
+    const out = [];
+    for (const r of runs(P.map((_, i) => i), k.map((x) => Math.abs(x) > 1 / CORNER_EDGE_R_M))) {
+        // a run can hold a chicane (two corners of opposite sign): split it where the sign flips
+        let part = [r[0]];
+        const flush = () => {
+            const apex = part.reduce((a, i) => (Math.abs(k[i]) > Math.abs(k[a]) ? i : a), part[0]);
+            if (Math.abs(k[apex]) > 1 / CORNER_R_M) {
+                // speeds as driven: the racing line's (braking and acceleration in it) where the track has one, else the corner limits
+                const V = t.racingLine?.speed || t.safeSpeed;
+                let entry = 0;
+                for (let d = 0, j = part[0]; d < ENTRY_LOOK_M; d += ds(j), j = (j - 1 + n) % n) entry = Math.max(entry, Math.min(TOP_MS, V?.[j] ?? TOP_MS));
+                let slow = Infinity;
+                for (const i of part) slow = Math.min(slow, V?.[i] ?? 30);
+                out.push({ i0: part[0], i1: part.at(-1), apex, side: k[apex] > 0 ? 'R' : 'L', apexKmh: slow * 3.6, entryKmh: entry * 3.6, kMax: Math.abs(k[apex]) });
+            }
+        };
+        for (let q = 1; q < r.length; q++) { if (Math.sign(k[r[q]]) !== Math.sign(k[r[q - 1]])) { flush(); part = []; } part.push(r[q]); }
+        flush();
+    }
+    return out;
+}
+
+// Points from a to b round the loop (both included)
+const span = (a, b, n) => { const out = []; for (let i = a; ; i = (i + 1) % n) { out.push(i); if (i === b || out.length > n) break; } return out; };
+const ahead = (t, i, m) => { // the point m metres on from i (back when m < 0)
+    const P = t.path, n = P.length, sc = t.scale, dir = m < 0 ? -1 : 1;
+    let j = i, d = 0;
+    while (d < Math.abs(m)) { const k = (j + dir + n) % n; d += Math.hypot(P[k].x - P[j].x, P[k].y - P[j].y) / sc; j = k; }
+    return j;
+};
+
+// The rules for a whole circuit: barrier distance past the white line per point and side (metres), the barrier's kind
+// there, run-off bands ({ side, fromM, toM, fromEdgeM, toEdgeM, kind }) and kerbs
+export function circuitRules(t) {
+    const n = t.path.length, C = corners(t), opp = { R: 'L', L: 'R' };
+    const past = { R: new Float64Array(n).fill(VERGE_M), L: new Float64Array(n).fill(VERGE_M) };
+    const kind = { R: [], L: [] }, bands = [], kerbs = [];
+    const lapLen = t.cum[n] / t.scale, nearLine = (i) => { const m = lapM(t, i); return Math.min(m, lapLen - m) < PIT_STRAIGHT_M; };
+    for (const s of ['R', 'L']) for (let i = 0; i < n; i++) kind[s][i] = nearLine(i) ? { kind: 'concrete', h: 1, fence: 3.5 } : { kind: 'armco', h: 1, fence: 3 };
+    for (const c of C) {
+        const out = opp[c.side], D = runoffM(c.entryKmh), fast = c.apexKmh >= GRAVEL_KMH;
+        // the outside: from before the turn-in (cars brake late and run on) to past the exit (they run wide), eased in and out
+        const a = ahead(t, c.i0, -TAPER_M), b = ahead(t, c.i1, 50 + TAPER_M), pts = span(a, b, n), len = pts.length;
+        const tp = Math.max(1, Math.round(len * (TAPER_M / (TAPER_M * 2 + 50 + 1)))); // points in each taper
+        pts.forEach((i, q) => { const w = Math.min(1, (q + 1) / tp, (len - q) / tp); past[out][i] = Math.max(past[out][i], VERGE_M + (D - VERGE_M) * w); if (!nearLine(i)) kind[out][i] = fast ? { kind: 'tecpro', h: 1.2, fence: 3 } : { kind: 'tyres', h: 1, fence: 3 }; });
+        for (const i of span(c.i0, c.i1, n)) past[c.side][i] = Math.min(past[c.side][i], INSIDE_M);
+        const from = +lapM(t, ahead(t, c.i0, -10)).toFixed(1), to = +lapM(t, ahead(t, c.i1, 40)).toFixed(1), deep = D - 2;
+        if (deep > 6) bands.push(Object.assign(fast
+            ? [{ side: out, fromM: from, toM: to, fromEdgeM: KERB_W_M, toEdgeM: KERB_W_M + PAVED_STRIP_M, kind: 'asphalt', src: 'rule: paved strip before the trap' },
+                { side: out, fromM: from, toM: to, fromEdgeM: KERB_W_M + PAVED_STRIP_M, toEdgeM: deep, kind: 'gravel', src: `rule: gravel trap (${c.entryKmh.toFixed(0)} km/h approach)` }]
+            : [{ side: out, fromM: from, toM: to, fromEdgeM: KERB_W_M, toEdgeM: deep, kind: 'asphalt', src: `rule: paved run-off (${c.entryKmh.toFixed(0)} km/h approach)` }], { span: span(ahead(t, c.i0, -10), ahead(t, c.i1, 40), n), side: out }));
+        if (c.kMax > 1 / KERB_R_M) { // kerbs: inside round the apex, outside from the apex past the exit (LibreCorsa corner_kerbs)
+            const run = (side, i0, i1) => {
+                let A = i0, B = i1;
+                while (lapDist(t, A, B) < KERB_MIN_RUN_M) { A = (A - 1 + n) % n; B = (B + 1) % n; } // a short run stretched about its middle
+                kerbs.push({ side, fromM: +lapM(t, A).toFixed(1), toM: +lapM(t, B).toFixed(1), style: fast ? 'flat' : 'serrated', colors: ['red', 'white'], w: KERB_W_M, src: 'rule: corner kerb' });
+            };
+            run(c.side, ahead(t, c.apex, -25), ahead(t, c.apex, 15));
+            run(out, c.apex, ahead(t, c.i1, 30));
+        }
+    }
+    capAtPitLane(t, past);
+    for (const s of ['R', 'L']) for (let i = 0; i < n; i++) past[s][i] = Math.max(MIN_WALL_M, past[s][i]);
+    // each corner's bands no deeper than the barrier along them (stopped short of a pit lane above)
+    const out = [];
+    for (const group of bands) {
+        const lim = Math.min(...group.span.map((i) => past[group.side][i])) - 2;
+        for (const b of group) if (Math.min(b.toEdgeM, lim) - b.fromEdgeM > 2) out.push({ ...b, toEdgeM: Math.min(b.toEdgeM, lim) });
+    }
+    return { corners: C, past, kind, bands: out, kerbs };
+}
+const lapDist = (t, a, b) => { const n = t.path.length, total = t.cum[n]; return ((((t.cum[b] - t.cum[a]) % total) + total) % total) / t.scale; };
+
+// Barrier distances (metres past the white line, per point and side: { R, L }) never across the pit lane: where it runs
+// beside the track they stop short of it, and the lane's own barrier (build.js reachField: its half width + 2 m) stands
+// where it always did. Spa's entry, off the Bus Stop's deep run-off, lost the wall round its first bend
+const PIT_CLEAR_M = 15; // run-off stops this far short of the pit lane (its rays may pass beside the lane, not across it)
+export function capAtPitLane(t, past) {
+    if (!t.pit) return past;
+    const Q = t.pit.path, half = t.pit.width / 2, sc = t.scale, P = t.path, n = P.length;
+    const toLane = (x, y) => { let d = Infinity; for (let j = 0; j + 1 < Q.length; j++) { const a = Q[j], b = Q[j + 1], ex = b.x - a.x, ey = b.y - a.y, u = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1))); d = Math.min(d, Math.hypot(x - a.x - u * ex, y - a.y - u * ey)); } return d - half; };
+    for (const [s, dir, E] of [['R', 1, t.edgeR], ['L', -1, t.edgeL]]) for (let i = 0; i < n; i++) {
+        const a = P[(i - 1 + n) % n], b = P[(i + 1) % n], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = (-(b.y - a.y) / l) * dir, ny = ((b.x - a.x) / l) * dir;
+        for (let m = 0; m <= past[s][i]; m += 1) {
+            const o = E[i] + m * sc;
+            if (toLane(P[i].x + nx * o, P[i].y + ny * o) < PIT_CLEAR_M * sc) { past[s][i] = Math.min(past[s][i], Math.max(MIN_WALL_M, m)); break; }
+        }
+    }
+    return past;
+}
+
+// A strip beside the track: lap metres fromM..toM on side ('R' / 'L', or 0 the whole road), from a to b metres past the
+// white line, as a polygon in metres (TUMFTM)
+export function bandPoly(t, fromM, toM, side, a = 0, b = 0) {
+    const sc = t.scale, P = t.path, np = P.length, total = t.cum[np], STEP = 2.5 * sc, dir = side === 'R' || side === 1 ? 1 : side ? -1 : 0;
+    const len = ((((toM - fromM) * sc) % total) + total) % total, outer = [], inner = [];
+    for (let d = 0; d <= len + 1e-6; d += Math.min(STEP, len - d || STEP)) {
+        const s0 = (t.startS + fromM * sc + d) % total;
+        let i = 0; while (t.cum[i + 1] < s0) i++;
+        const j = (i + 1) % np, f = (s0 - t.cum[i]) / (t.cum[i + 1] - t.cum[i] || 1), x = P[i].x + (P[j].x - P[i].x) * f, y = P[i].y + (P[j].y - P[i].y) * f;
+        const ang = Math.atan2(P[j].y - P[i].y, P[j].x - P[i].x), eR = t.edgeR[i] + (t.edgeR[j] - t.edgeR[i]) * f, eL = t.edgeL[i] + (t.edgeL[j] - t.edgeL[i]) * f;
+        const off = (o) => [+((x - Math.sin(ang) * o) / sc).toFixed(2), +(-(y + Math.cos(ang) * o) / sc).toFixed(2)];
+        if (dir) { const e = dir > 0 ? eR : eL; outer.push(off(dir * (e + b * sc))); inner.push(off(dir * (e + a * sc))); }
+        else { outer.push(off(eR)); inner.push(off(-eL)); }
+        if (d >= len) break;
+    }
+    return [...outer, ...inner.reverse()];
+}
+
+// Barrier outline loops cut into pieces of one kind: kindAt(p) → { kind, h, fence, src }; pieces share their end points,
+// so every loop stays closed
+export function barrierPieces(t, loops, kindAt) {
+    const barriers = [];
+    for (const loop of loops) {
+        const m = loop.length - 1, ks = loop.slice(0, m).map(kindAt), key = (k) => `${k.kind}|${k.h}|${k.fence}|${k.src}`;
+        const start = ks.findIndex((k, i) => key(k) !== key(ks[(i - 1 + m) % m]));
+        if (start < 0) { barriers.push({ ...ks[0], pts: loop.map((p) => toM(t, p)) }); continue; }
+        let piece = [loop[start]];
+        for (let k = 1; k <= m; k++) {
+            const i = (start + k) % m;
+            piece.push(loop[i]);
+            if (key(ks[i]) !== key(ks[(i - 1 + m) % m])) { barriers.push({ ...ks[(i - 1 + m) % m], pts: piece.map((p) => toM(t, p)) }); piece = [loop[i]]; }
+        }
+    }
+    return barriers;
+}
+
+// The side of the track a world point is on, and its nearest path point (no Physics import: plain search)
+function sideOf(t, p) {
+    const P = t.path, n = P.length;
+    let best = 0, bd = Infinity, bu = 0;
+    for (let i = 0; i < n; i++) {
+        const a = P[i], b = P[(i + 1) % n], ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey || 1, u = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2));
+        const d = Math.hypot(p.x - a.x - u * ex, p.y - a.y - u * ey);
+        if (d < bd) { bd = d; best = i; bu = u; }
+    }
+    const a = P[best], b = P[(best + 1) % n];
+    return { i: bu > 0.5 ? (best + 1) % n : best, side: -(b.y - a.y) * (p.x - a.x) + (b.x - a.x) * (p.y - a.y) > 0 ? 'R' : 'L' };
+}
+export const ruleKindAt = (t, rules) => (p) => { const { i, side } = sideOf(t, p); return { ...rules.kind[side][i], src: 'rule: barrier kind' }; };
+
+export function defaultBuild(t, wallM = null) {
+    const sc = t.scale, rules = circuitRules(t);
+    if (wallM !== null && wallM !== undefined) { // a street circuit: its walls at the kerb's edge all round (circuits.json barrierM)
+        const limR = t.edgeR.map((e) => e + wallM * sc), limL = t.edgeL.map((e) => e + wallM * sc);
+        const barriers = outlineBarriers(t, limR, limL).map((loop) => ({ kind: 'concrete', h: 1, fence: 3, pts: loop.map((p) => toM(t, p)), src: 'generated: street walls' }));
+        return { id: t.id, asphalt: { tone: 0.6, resurfaced: null, patches: [] }, surfaces: [], kerbs: rules.kerbs, barriers, features: [], sources: [`generated: street walls ${wallM} m past the white line; kerbs by rule`], unconfirmed: ['all'] };
+    }
+    const surfaces = rules.bands.map((x) => ({ kind: x.kind, poly: bandPoly(t, x.fromM, x.toM, x.side, x.fromEdgeM, x.toEdgeM), src: x.src }));
+    const world = (poly) => poly.map(([x, y]) => ({ x: x * sc, y: -y * sc }));
+    const limR = t.edgeR.map((e, i) => e + rules.past.R[i] * sc), limL = t.edgeL.map((e, i) => e + rules.past.L[i] * sc);
+    const loops = outlineBarriers(t, limR, limL, surfaces.map((x) => world(x.poly)));
+    return { id: t.id, asphalt: { tone: 0.6, resurfaced: null, patches: [] }, surfaces, kerbs: rules.kerbs, barriers: barrierPieces(t, loops, ruleKindAt(t, rules)), features: [],
+        sources: ['generated: LibreCorsa-style corner rules (run-off by approach speed, kerbs round apexes, barrier kinds by place)'], unconfirmed: ['all'] };
 }
 
 // Metres (TUMFTM, y north) → world units (y down the screen), every [x, y] as { x, y }

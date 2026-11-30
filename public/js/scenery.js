@@ -193,11 +193,14 @@ export function onPit(t, x, y, extra = 0) {
 // How far the verge may reach from the centreline at each point on one side (dir 1 / -1), up to the barrier: stops where
 // another part of the track is nearer (inside of a hairpin, Suzuka's bridge), so it never lies over other asphalt, at
 // the pit lane, and short of a road at another height by room for a grass bank (BANK) so neither road floats over a cliff
+const VERGE_FLAT_M = 15;
 export function vergeReach(t, dir) {
     const P = t.path, edge = dir > 0 ? t.edgeR : t.edgeL, wall = dir > 0 ? t.barrierR : t.barrierL;
     const step = 2 * t.scale, n = P.length;
     const r = P.map((p, i) => {
-        const half = edge[i], max = wall[i];
+        // flat out to the barrier, but never more than VERGE_FLAT_M past the white line: deep run-off (LibreCorsa's rule:
+        // the road's plane carried on a few metres, then the land as it lies) follows the ground, not a platform cut into a hill
+        const half = edge[i], max = Math.min(wall[i], half + VERGE_FLAT_M * t.scale);
         const h = heading(P, i), at = (o) => {
             const q = offset(p, h, dir * o);
             if (nearestSeg(t, q.x, q.y).d < o * 0.95) return false;

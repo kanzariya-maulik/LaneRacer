@@ -11,7 +11,7 @@ const Physics = require('../Physics');
 const IDLE = Object.freeze({ throttle: 0, brake: 0, steer: 0, drs: false });
 const EDGE_M = 1.0;                                    // lane moves stay this far inside the white lines (real width)
 const LANE_RATE_MS = 3;                                // sideways moves at most this fast
-const PIT_APPROACH_M = 40, PIT_SETUP_M = 300, PIT_DEC = 10; // box called: over to the pit side and down to the limit from PIT_SETUP_M, the pit assist steers in for the last PIT_APPROACH_M
+const PIT_APPROACH_M = 40, PIT_SETUP_M = 300, PIT_DEC = 10, PIT_BLEND_M = 120; // box called: over to the pit side and down to the limit from PIT_SETUP_M, the pit assist steers in for the last PIT_APPROACH_M
 // Tuned by lap tests (test/botDriver.test.js): steering aim (s of travel, m bounds), steering gain (the grip cap makes the
 // real lock smaller than the geometric one). pace is lap ÷ racingLine.lapS; only the corners slow (the straights are flat
 // out at any pace), so the line's speeds are scaled by `gain` times the lap's share
@@ -268,7 +268,10 @@ function drive(p, ctx) {
     // on, up to 10 m, made the arc look gentler than the turn and the pedals took grip the corner needed)
     const look = Math.max(AIM_MIN_M, v * AIM_S) * sc;
     const offAt = (i) => {
-        let o = toPit < PIT_SETUP_M ? L.pitOff : t.racingLine.offset[i] + b.lane * sc;
+        // boxing: over to the pit entry's side, eased across PIT_BLEND_M (switched at once, mid-corner the path snapped
+        // tighter: full lock and full brake, and wide off Sakhir's last corner)
+        const own = t.racingLine.offset[i] + b.lane * sc;
+        let o = toPit < PIT_SETUP_M ? own + (L.pitOff - own) * Math.min(1, (PIT_SETUP_M - toPit) / PIT_BLEND_M) : own;
         if (r.alongside) { // room: their side of the track stays theirs through the corner
             const lim = (r.alongside.off - Math.sign(r.alongside.l) * ROOM_M) * sc;
             o = r.alongside.l > 0 ? Math.min(o, lim) : Math.max(o, lim);

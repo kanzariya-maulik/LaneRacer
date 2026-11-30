@@ -8,8 +8,12 @@
 //     interpolated, long ones take the generated default. The barriers are the outline of the area that leaves for cars
 //     plus the run-off areas (build.js outlineBarriers): closed by construction, on the OSM lines where they are mapped.
 //     Each piece's kind: the OSM barrier it lies on, else the hand file's "barrierKinds" section, else Armco.
-//   Kerbs: the generated ones (tight corners, both sides) restyled by the hand file's "kerbStyles" sections, plus its own
-//     "kerbs". Hand file: data/tracks/source/<id>.build.hand.json; "drop": ["osm:<wayId>"] removes an OSM entry.
+//   Kerbs: by rule (build.js circuitRules: inside round each apex, outside from the apex past the exit) restyled by the
+//     hand file's "kerbStyles" sections, plus its own "kerbs". Hand file: data/tracks/source/<id>.build.hand.json;
+//     "drop": ["osm:<wayId>"] removes an OSM entry.
+//   Where OSM has nothing, LibreCorsa-style rules (build.js circuitRules): run-off as deep as a corner's approach is fast
+//   (gravel at the fast ones, paved at the slow), tyre walls / TecPro on corner outsides, Armco on the straights.
+//   A circuit with no osmFit gets the rules alone. node scripts/import-build.js <id>[,<id>...] | all
 const fs = require('fs');
 const path = require('path');
 const Track = require('../src/game/Track');
@@ -21,12 +25,11 @@ const OVERPASS = 'https://overpass-api.de/api/interpreter'; // POST with a User-
 const NEAR_M = 150;          // OSM features farther than this from the centreline aren't trackside
 const RAY_M = 150;           // barriers this far out from the white line at most
 const GAP_M = 300;           // unmapped stretches up to this long (lap metres) are interpolated between their ends
-const DEFAULT_M = 80 / 6;    // past that, the generated rule (13.3 m past the white line)
 const ON_OSM_M = 3;          // an outline point this close to an OSM barrier takes its kind
 
 async function overpass(file, query) {
     if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
-    const r = await fetch(OVERPASS, { method: 'POST', headers: { 'User-Agent': 'LanRace track import (one-off)', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query) });
+    const r = await fetch(OVERPASS, { method: 'POST', headers: { 'User-Agent': 'racing-circuit-import/1.0 (one-off)', 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query) });
     if (!r.ok) throw new Error(`Overpass: HTTP ${r.status}`);
     const text = await r.text();
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -60,11 +63,18 @@ const covers = (q, side, m) => (!q.side || q.side === side) && (q.fromM <= q.toM
 
 async function importBuild(id) {
     const raw = JSON.parse(fs.readFileSync(path.join(DATA, `${id}.json`), 'utf8'));
-    if (!raw.osmFit) throw new Error(`${id}: no osmFit (node scripts/import-pits.js --fit-only)`);
+    if (!raw.osmFit) { // the rules alone (Monaco: street walls, circuits.json barrierM)
+        const B = await import('../public/js/sim/build.js'), t = Track.load(id), circuit = require(path.join(DATA, 'circuits.json'))[id] || {};
+        const build = B.defaultBuild(t, circuit.barrierM ?? null);
+        fs.writeFileSync(path.join(DATA, `${id}.build.json`), JSON.stringify(build, null, 1) + '\n');
+        console.log(`${id}: no osmFit, by rule: ${build.surfaces.length} surfaces, ${build.barriers.length} barrier pieces, ${build.kerbs.length} kerbs`);
+        return;
+    }
     const { toM } = geo(raw.osmFit), [w, s, e, n] = PITS[id].bbox.split(',');
     const q = `[out:json][timeout:120];(way[barrier](${s},${w},${n},${e});way[natural~"sand|shingle"](${s},${w},${n},${e});way[surface~"gravel|sand|pebblestone|fine_gravel|grass|asphalt"](${s},${w},${n},${e});way[landuse=grass](${s},${w},${n},${e});way["area:highway"](${s},${w},${n},${e}););out geom;`;
     const osm = JSON.parse(await overpass(path.join(__dirname, 'build', 'osm', `${id}-build.json`), q));
     const t = Track.load(id), sc = t.scale, C = raw.path.map((p) => [p.x / raw.scale, -p.y / raw.scale]);
+    const R = (await import('../public/js/sim/build.js')).circuitRules(t); // where OSM has nothing
     const near = (pts) => pts.some(([x, y]) => C.some(([cx, cy]) => Math.hypot(x - cx, y - cy) < NEAR_M));
     const handFile = path.join(DATA, 'source', `${id}.build.hand.json`), hand = fs.existsSync(handFile) ? JSON.parse(fs.readFileSync(handFile, 'utf8')) : {};
     const drop = new Set(hand.drop || []), osmSurfaces = [], osmBarriers = [];
@@ -101,7 +111,9 @@ async function importBuild(id) {
         const sd = x.side === 'R' ? 1 : -1, cols = x.paint || [null], w = (x.toEdgeM - x.fromEdgeM) / cols.length;
         return cols.map((c, k) => ({ kind: x.kind, poly: band(x.fromM, x.toM, sd, x.fromEdgeM + k * w, x.fromEdgeM + (k + 1) * w), ...(c ? { paint: [c] } : {}), src: x.src }));
     });
-    const surfaces = [...osmSurfaces, ...(hand.surfaces || []), ...bands];
+    const ruleSurfaces = R.bands.map((x) => ({ kind: x.kind, poly: band(x.fromM, x.toM, x.side === 'R' ? 1 : -1, x.fromEdgeM, x.toEdgeM), src: x.src }));
+    // later paints over: OSM's grass (the default anyway, mapped wide) under the rules' run-off, OSM's own run-off over it
+    const surfaces = [...osmSurfaces.filter((x) => x.kind === 'grass'), ...ruleSurfaces, ...osmSurfaces.filter((x) => x.kind !== 'grass'), ...(hand.surfaces || []), ...bands];
     const patches = (hand.asphalt?.patchesM || []).map((x) => ({ poly: band(x.fromM, x.toM, 0), src: x.src }));
 
     // Barrier distance past the white line per point and side (metres): OSM rays, hand sections, interpolation, default
@@ -124,7 +136,7 @@ async function importBuild(id) {
             while (known[(a - 1 + np) % np] === null && i - a < np) a--;
             while (known[(b + 1) % np] === null && b - i < np) b++;
             const ka = (a - 1 + np) % np, kb = (b + 1) % np, span = (((lap[kb] - lap[ka]) % lapLen) + lapLen) % lapLen;
-            if (known[ka] === null || known[kb] === null || span > GAP_M) return DEFAULT_M;
+            if (known[ka] === null || known[kb] === null || span > GAP_M) return R.past[side][i];
             const f = ((((lap[i] - lap[ka]) % lapLen) + lapLen) % lapLen) / (span || 1);
             return known[ka] + (known[kb] - known[ka]) * f;
         });
@@ -132,8 +144,13 @@ async function importBuild(id) {
     // a single ray reaching a far barrier (a fence-line behind a building, a barrier round the next corner) would bulge the
     // outline into a circle round that point: each distance is the median of its ±3 neighbours
     const med = (A) => A.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].map((d) => A[(i + d + np) % np]).sort((a, b) => a - b)[3]);
-    const limR = t.edgeR.map((e, i) => e + med(past.R)[i] * sc), limL = t.edgeL.map((e, i) => e + med(past.L)[i] * sc);
-    const runoff = surfaces.filter((x) => ['asphalt', 'paint', 'gravel'].includes(x.kind)).map((x) => world(x.poly));
+    const capped = B.capAtPitLane(t, { R: med(past.R), L: med(past.L) });
+    const limR = t.edgeR.map((e, i) => e + capped.R[i] * sc), limL = t.edgeL.map((e, i) => e + capped.L[i] * sc);
+    // run-off areas widen the space inside the barriers; an area reaching the pit lane is its apron or the paddock (behind
+    // the lane's own barrier), not run-off: at Spa's entry one put the barrier 40 m out from the lane's first bend
+    const Ql = t.pit?.path || [], laneHalf = (t.pit?.width || 0) / 2;
+    const touchesLane = (poly) => poly.some((q) => Ql.some((a, j) => { const b = Ql[j + 1]; if (!b) return false; const ex = b.x - a.x, ey = b.y - a.y, u = Math.max(0, Math.min(1, ((q.x - a.x) * ex + (q.y - a.y) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(q.x - a.x - u * ex, q.y - a.y - u * ey) < laneHalf + 3 * sc; }));
+    const runoff = surfaces.filter((x) => ['asphalt', 'paint', 'gravel'].includes(x.kind)).map((x) => world(x.poly)).filter((poly) => !touchesLane(poly));
     const loops = B.outlineBarriers(t, limR, limL, runoff);
 
     // Each outline point's kind: the OSM barrier under it, else the hand section for its place, else Armco
@@ -148,24 +165,15 @@ async function importBuild(id) {
         const o = nearOsm(p), nr = Physics.nearestOnTrack(p.x, p.y, t), a = t.path[nr.i], b = t.path[(nr.i + 1) % np];
         const side = -(b.y - a.y) * (p.x - nr.px) + (b.x - a.x) * (p.y - nr.py) > 0 ? 'R' : 'L';
         const sec = (hand.barrierKinds || []).find((x) => covers(x, side, lap[nr.i]));
-        const kind = o ? o.kind : sec ? sec.kind : 'armco';
-        return { kind, h: sec?.h ?? 1, fence: sec?.fence ?? 3.5, src: o ? o.src : sec ? sec.src : 'generated (kind unconfirmed)' };
+        const rule = R.kind[side][nr.i];
+        if (o) return { kind: o.kind, h: sec?.h ?? 1, fence: sec?.fence ?? 3.5, src: o.src };
+        if (sec) return { kind: sec.kind, h: sec.h ?? 1, fence: sec.fence ?? 3.5, src: sec.src };
+        return { ...rule, src: 'rule: barrier kind' };
     };
-    const barriers = [];
-    for (const loop of loops) {
-        const m = loop.length - 1, ks = loop.slice(0, m).map(kindAt), key = (k) => `${k.kind}|${k.h}|${k.fence}|${k.src}`;
-        const start = ks.findIndex((k, i) => key(k) !== key(ks[(i - 1 + m) % m]));
-        if (start < 0) { barriers.push({ ...ks[0], pts: loop.map((p) => B.toM(t, p)) }); continue; }
-        let piece = [loop[start]];
-        for (let k = 1; k <= m; k++) { // pieces share their end points, so the loop stays closed
-            const i = (start + k) % m;
-            piece.push(loop[i]);
-            if (key(ks[i]) !== key(ks[(i - 1 + m) % m])) { barriers.push({ ...ks[(i - 1 + m) % m], pts: piece.map((p) => B.toM(t, p)) }); piece = [loop[i]]; }
-        }
-    }
+    const barriers = B.barrierPieces(t, loops, kindAt);
 
     // Kerbs: generated ones, restyled where the hand file says; then its own
-    const kerbs = B.generatedKerbs(t).map((k) => {
+    const kerbs = R.kerbs.map((k) => {
         const mid = k.fromM <= k.toM ? (k.fromM + k.toM) / 2 : ((k.fromM + k.toM + lapLen) / 2) % lapLen;
         const st = (hand.kerbStyles || []).find((x) => covers(x, k.side, mid));
         return st ? { ...k, ...Object.fromEntries(Object.entries(st).filter(([f]) => ['style', 'colors', 'w'].includes(f))), src: st.src } : k;
@@ -181,6 +189,9 @@ async function importBuild(id) {
     console.log(`${id}: ${osmSurfaces.length} OSM surfaces (${relabelled} relabelled), ${osmBarriers.length} OSM barriers → ${barriers.length} barrier pieces; ${(hand.surfaces || []).length} hand surfaces`);
 }
 
-if (require.main === module) importBuild(process.argv[2]).catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) (async () => {
+    const arg = process.argv[2] || '';
+    for (const id of arg === 'all' ? Track.TRACK_IDS.filter((x) => x !== 'monza') : arg.split(',')) await importBuild(id); // monza: researched by hand, re-run it by name
+})().catch((e) => { console.error(e); process.exit(1); });
 
 module.exports = { geo, classify };

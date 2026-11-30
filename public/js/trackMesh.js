@@ -14,6 +14,15 @@ const MIN_AREA_M2 = 1e-4;  // triangles smaller than this are left out (a zero-w
 const APRON_MAX_M = 6;     // the pit apron fills gaps up to this wide between the road edge and the lane
 const UNDER_LANE_M = 0.05; // ...and reaches this far under the lane's edge
 const PIT_WALL_M = { thick: 0.6, tall: 1 };
+// Kerb cross-section, as LibreCorsa's (scripts/tracks/build_track.py KERB_PROFILE_*, reused with the team's permission):
+// height (m) at each share of the kerb's width from the road out: a 3 cm crown a third of the way across. A run rises from
+// flush over KERB_RAMP_M at both ends. The wheels ride it (hk.js collides with these ribbons), so a kerb is felt
+const KERB_PROFILE = [[0, 0], [0.21, 0.018], [0.45, 0.032], [0.76, 0.026], [1, 0]];
+const KERB_RAMP_M = 14;
+const kerbHeight = (f) => { // metres at share f of the width, between the profile's points
+    for (let i = 1; i < KERB_PROFILE.length; i++) if (f <= KERB_PROFILE[i][0]) { const [f0, h0] = KERB_PROFILE[i - 1], [f1, h1] = KERB_PROFILE[i]; return h0 + ((h1 - h0) * (f - f0)) / (f1 - f0); }
+    return 0;
+};
 // heights above the road surface (world units) each layer is drawn at: a centimetre or so, as the ground (sim/ground.js)
 // sits only SINK_M under the road now (the old 0.3-0.9 stack floated the road 10 cm over its own height)
 export const LAYER_Y = { verge: 0, apron: 0.03, lane: 0.05, road: 0.06, kerb: 0.07, mark: 0.08, line: 0.09 }; // mark: markings.js paint, on any of them
@@ -129,17 +138,30 @@ export function buildTrackGeometry(t) {
             if (ks.length < 2) continue;
             const m = mesher(sc), inner = {}, outerRun = [];
             let v = 0, prev = null;
-            const rows = ks.map((k) => {
+            const along = [0]; // metres along the run's outer edge at each row, for the ramps
+            for (let r = 1; r < ks.length; r++) { const a = at(ks[r - 1], O[ks[r - 1]], 0), b = at(ks[r], O[ks[r]], 0); along.push(along[r - 1] + Math.hypot(b[0] - a[0], b[2] - a[2]) / sc); }
+            const runM = along.at(-1), ramp = (r) => Math.min(1, along[r] / KERB_RAMP_M, (runM - along[r]) / KERB_RAMP_M);
+            const rows = ks.map((k, r) => {
                 const o = at(k, O[k], LAYER_Y.road);
                 if (prev) v += Math.hypot(o[0] - prev[0], o[2] - prev[2]) / sc;
                 prev = o;
-                const [ix, ih, iz, ic] = at(k, dir * E[k], LAYER_Y.road);
-                const a = m.vertex(ix, ih, iz, dir > 0 ? 0 : 1, v, lap[k], ic / sc), b = m.vertex(o[0], o[1], o[2], dir > 0 ? 1 : 0, v, lap[k], o[3] / sc);
-                inner[k] = a; outerRun.push(b);
-                return dir > 0 ? [a, b] : [b, a]; // left to right
+                // across the profile, road edge (f 0) to the outer edge (f 1); the outer vertex is the verge's inner edge. Each
+                // height is read where the vertex really lands: on the inside of a tight bend at() holds offsets inside its
+                // radius, and points squeezed together then share one height (no vertical slivers), the crown sinking with it
+                const c0 = at(k, dir * E[k], 0)[3], nominal = kb.w * sc, up = Math.max(0, ramp(r)); // against the kerb's own width
+                const row = KERB_PROFILE.map(([f]) => {
+                    const [x, h, z, c] = at(k, dir * E[k] + f * (O[k] - dir * E[k]), LAYER_Y.road);
+                    const fc = nominal > 0 ? Math.min(1, Math.abs(c - c0) / nominal) : 0;
+                    return m.vertex(x, h + kerbHeight(fc) * sc * up, z, dir > 0 ? f : 1 - f, v, lap[k], c / sc);
+                });
+                inner[k] = row[0]; outerRun.push(row.at(-1));
+                return dir > 0 ? row : row.slice().reverse(); // left to right
             });
-            for (let r = 0; r + 1 < rows.length; r++) { const [a, b] = rows[r], [c, d] = rows[r + 1]; m.tri(a, b, d); m.tri(a, d, c); }
-            kerbs.push(m.done({ side: dir, style: kb.style, colors: kb.colors, inner, outerRun }));
+            for (let r = 0; r + 1 < rows.length; r++) for (let q = 0; q + 1 < rows[r].length; q++) {
+                const a = rows[r][q], b = rows[r][q + 1], c = rows[r + 1][q], d = rows[r + 1][q + 1];
+                m.tri(a, b, d); m.tri(a, d, c);
+            }
+            kerbs.push(m.done({ side: dir, style: kb.style, colors: kb.colors, inner, outerRun, cols: KERB_PROFILE.length })); // cols: vertices a row, road edge first
         }
     }
 
