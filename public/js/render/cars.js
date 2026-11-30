@@ -26,6 +26,7 @@
 //   compileCars(ctx, cars)     every car's shaders compiled, solid and ghost, then the scene ready (whenReadyAsync)
 //   buildShowroom(ctx) / showroomCar(ctx, teamId) / renderShowroom(ctx, dt, view = window.lobbyView): the lobby's
 //       backdrop, its own scene on ctx.stage.engine; renderShowroom draws a frame (Low: only when something changed)
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { Scene } from '@babylonjs/core/scene.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import '@babylonjs/core/Meshes/instancedMesh.js';
@@ -103,7 +104,7 @@ export function makeCar(ctx, id, teamId, { name = null, color = '#888888', compo
 function proceduralBody(ctx, car, level) {
     const { scene, sc } = ctx, detail = CAR_DETAIL[level] || 'mid', model = new TransformNode('model', scene);
     const paint = liveryMaterial(scene, car.teamId, ctx.Q?.anisotropy);
-    const mesh = (name, d) => { const m = new Mesh(name, scene, model); bodyGeometry(scene, d).applyToMesh(m); m.material = paint; car.meshes.push(m); return m; };
+    const mesh = (name, d) => { const m = new Mesh(name, scene, model); m.sideOrientation = Material.CounterClockWiseSideOrientation; bodyGeometry(scene, d).applyToMesh(m); m.material = paint; car.meshes.push(m); return m; };
     const body = mesh('body', detail);
     if (detail !== 'low') body.addLODLevel(CAR_LOD_M * sc, mesh('body far', 'low')); // only the few cars near you need every curve
     for (const [name, [x, y, w]] of Object.entries(WHEELS)) addWheel(scene, car, model, name, toThree([x, y, WHEEL_RADIUS]), WHEEL_RADIUS, w);

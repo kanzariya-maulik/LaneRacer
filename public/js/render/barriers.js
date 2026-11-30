@@ -1,5 +1,6 @@
 // The circuit's barriers drawn (barriers.js says where every piece goes): concrete, Armco rails and the debris fence as
 // merged meshes, posts, tyre stacks and TecPro blocks as thin instances (one draw call a kind, a matrix per piece)
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
@@ -18,6 +19,7 @@ const pbr = (scene, name, color, { metallic = 0, roughness = 0.8, ...more } = {}
 
 function merged(scene, name, arrays, material, parent) {
     const mesh = new Mesh(name, scene, parent);
+    mesh.sideOrientation = Material.CounterClockWiseSideOrientation; // wound as three.js did (a right-handed scene's Mesh expects clockwise)
     const vd = new VertexData();
     vd.positions = arrays.positions; vd.indices = arrays.indices; vd.uvs = arrays.uvs;
     vd.normals = [];

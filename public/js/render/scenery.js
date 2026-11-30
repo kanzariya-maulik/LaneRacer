@@ -16,6 +16,7 @@
 // Each returns a TransformNode root: root.dispose(false, true) frees its meshes, materials and canvas textures.
 // Helpers: offsetPoints(path, offset), wall(ctx, path, offset, height, keep, colorAt, bottom, opts),
 // strip(ctx, path, from, to, y, keep, colorAt, opts), meshOf(ctx, name, positions, opts), solid(hex), freeze(root).
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
@@ -119,6 +120,7 @@ function atlasPlanes(scene, name, items, w, h, bg, fg = '#fff') {
 // opts: col (one Color3 a vertex), color (hex, when no col), uvs, indices (else 0..n), alpha, emissive (hex), material
 export function meshOf(ctx, name, positions, opts = {}) {
     const { scene } = ctx, mesh = new Mesh(name, scene), vd = new VertexData();
+    mesh.sideOrientation = Material.CounterClockWiseSideOrientation; // a right-handed scene's Mesh expects clockwise fronts
     vd.positions = positions;
     vd.indices = opts.indices || Array.from({ length: positions.length / 3 }, (_, i) => i);
     if (opts.uvs) vd.uvs = opts.uvs;

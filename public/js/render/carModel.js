@@ -2,6 +2,7 @@
 // car), the wheel's tyre and cover as instance sources (every car's wheels are instances of them: one draw each), team
 // liveries painted off the main thread (livery-worker.js) into raw textures, and the cockpit's steering wheel.
 // Model frame: metres, x forward, y up, z the driver's right (carShape.js's car frame turned y up: views.js toThree).
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import '@babylonjs/core/Meshes/instancedMesh.js'; // createInstance, registerInstancedBuffer
 import { Geometry } from '@babylonjs/core/Meshes/geometry.js';
@@ -69,6 +70,7 @@ export function wheelSources(scene, segs = 36) {
     prof.push(...side(-0.5).reverse());
     const source = (name, vd, material) => {
         const m = new Mesh(name, scene);
+        m.sideOrientation = Material.CounterClockWiseSideOrientation; // lathed counter-clockwise, as three.js wound it
         vd.applyToMesh(m);
         Object.assign(m, { material, isVisible: false, isPickable: false, receiveShadows: true });
         return m;

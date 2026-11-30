@@ -17,6 +17,7 @@
 //   createCrews(ctx)               -> { update(dt, gameState, meId, drawn(id)), dispose() }   at most CREWS crews
 //
 // Every builder parents to one node; node.dispose(false, true) frees its meshes, materials and textures.
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
@@ -100,6 +101,7 @@ function atlasPlanes(ctx, name, items, w, h, bg, fg = '#fff') {
         indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
     const mesh = new Mesh(name, ctx.scene);
+    mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
     Object.assign(new VertexData(), { positions, uvs, indices, normals }).applyToMesh(mesh);
     mesh.material = textMat(ctx.scene, name, tex, clear);
     mesh.receiveShadows = true;
@@ -173,6 +175,7 @@ class Paint {
 // A trackMesh.js ribbon ({ position, uv, track, index }) as a mesh; track (lap, lateral metres) goes to uv2 for asphaltMaterial
 function ribbon(scene, name, r, material, parent) {
     const m = new Mesh(name, scene, parent), normals = [];
+    m.sideOrientation = Material.CounterClockWiseSideOrientation;
     VertexData.ComputeNormals(r.position, r.index, normals, { useRightHandedSystem: true }); // three.js winding: counter-clockwise front
     Object.assign(new VertexData(), { positions: r.position, indices: r.index, uvs: r.uv, uvs2: r.track, normals }).applyToMesh(m);
     Object.assign(m, { material, receiveShadows: true });
