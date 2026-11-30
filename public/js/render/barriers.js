@@ -84,7 +84,8 @@ export function buildBarriers(scene, walls, textures, sc, heights) {
     if (P['fence:mesh']) {
         const alpha = tex('fence', 'alpha');
         const m = pbr(scene, 'fence', '#d8dde2', { albedoTexture: tex('fence', 'diff'), opacityTexture: alpha, metallic: 0.6, roughness: 0.5, backFaceCulling: false });
-        if (alpha) { m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.5; m.useAlphaFromAlbedoTexture = false; } else m.alpha = 0.22;
+        // the alpha photo is greyscale RGB (no alpha channel): opacity is its brightness
+        if (alpha) { alpha.getAlphaFromRGB = true; m.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST; m.alphaCutOff = 0.5; m.useAlphaFromAlbedoTexture = false; } else m.alpha = 0.22;
         merged(scene, 'fence', mergedBoxes(P['fence:mesh'], sc, 0, textures?.fence?.sizeM?.[0] || 2), m, root);
     }
     if (P['fence:post']) batch(Object.assign(unitBox('fence posts'), { material: pbr(scene, 'fence post', '#8a9096', { metallic: 0.6, roughness: 0.5 }) }), P['fence:post'], (q) => [0.1 * sc, q.h, 0.1 * sc]);
