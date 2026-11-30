@@ -76,12 +76,12 @@ test('braking help leaves the driver alone on a straight and never weakens braki
 });
 
 test('braking help: Off never brakes; Low brakes later than High', () => {
-    const s0 = monza.cum.findIndex(c => c >= 750 * monza.scale);
+    const s0 = monza.cum.findIndex(c => c >= 800 * monza.scale);
     const p = Track.pointAt(monza.path, monza.cum, monza.cum[s0]);
     const at = (kmh) => { const v = kmh / 3.6 * monza.scale; return { x: p.x, y: p.y, angle: p.angle, vx: Math.cos(p.angle) * v, vy: Math.sin(p.angle) * v, speed: v, steer: 0 }; };
     const near = Physics.nearestOnTrack(p.x, p.y, monza), FULL = { throttle: 1, brake: 0, steer: 0 };
     const brakes = (kmh, level) => Assist.brakeAssist(at(kmh), FULL, monza, near, level).brake === 1;
-    let high = null, low = null; // lowest speed at which each level brakes here, 150 m before the chicane
+    let high = null, low = null; // lowest speed at which each level brakes here, 100 m before the chicane (the Havok car brakes for it from about 120 m at 340 km/h)
     for (let kmh = 120; kmh <= 360; kmh += 5) { if (high === null && brakes(kmh, 1)) high = kmh; if (low === null && brakes(kmh, 0.5)) low = kmh; }
     for (let kmh = 120; kmh <= 360; kmh += 5) assert.strictEqual(brakes(kmh, 0), false, `Off braked at ${kmh} km/h`);
     assert.ok(high !== null && low !== null && low > high, `High from ${high} km/h, Low from ${low} km/h`);
@@ -133,16 +133,16 @@ test('braking help Low lifts only shortly before it brakes (Monza first chicane 
     assert.ok(brake !== null && lift !== null && brake - lift <= 92, `lifts ${brake - lift} m (${((brake - lift) / (330 / 3.6)).toFixed(2)} s) before braking`);
 });
 
-// A car `off` metres to the side of the racing line, 150 m before Monza's first chicane, flat out at kmh
+// A car `off` metres to the side of the racing line, 100 m before Monza's first chicane, flat out at kmh
 function besideLine(off) {
-    const P = monza.path, n = P.length, i = monza.cum.findIndex(c => c >= 750 * monza.scale);
+    const P = monza.path, n = P.length, i = monza.cum.findIndex(c => c >= 800 * monza.scale);
     const a = P[(i - 1 + n) % n], b = P[(i + 1) % n], l = Math.hypot(b.x - a.x, b.y - a.y);
     const N = { x: -(b.y - a.y) / l, y: (b.x - a.x) / l }, o = monza.racingLine.offset[i] + off * monza.scale;
     const x = P[i].x + N.x * o, y = P[i].y + N.y * o, angle = Math.atan2(b.y - a.y, b.x - a.x);
     const near = Physics.nearestOnTrack(x, y, monza), FULL = { throttle: 1, brake: 0, steer: 0 };
     // Lowest speed the help brakes from here (km/h)
     return (level, extra = {}) => {
-        for (let kmh = 120; kmh <= 360; kmh += 0.5) {
+        for (let kmh = 120; kmh <= 360; kmh += 0.1) {
             const v = kmh / 3.6 * monza.scale, car = { x, y, angle, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v, speed: v, steer: 0, ...extra };
             if (Assist.brakeAssist(car, FULL, monza, near, level).brake === 1) return kmh;
         }
