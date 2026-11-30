@@ -333,6 +333,7 @@ export function beginDrive(p, input, t, dt, world) {
     const used = level > 0 && !p.inPit && !p.stop ? brakeAssist(p, input, t, before, level) : input;
     p.assistBrake = used.brake > (input.brake || 0) + 0.05; // the help braked for the driver (the coach doesn't tell them to brake later)
     p.usedThrottle = used.throttle; // what the car got after the help (engine sound follows the help's lift)
+    p.usedBrake = used.brake || 0; // and the brake it got: the dash shows the pedals the car really used
     p.dragMul = (p.drs ? DRS_DRAG : 1) * (1 - (p.tow || 0));
     world.drive(p, used, grounds);
     return { x0: p.x, y0: p.y, speed0: p.speed || 0, used, ground, grounds, nearPit };

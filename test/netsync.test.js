@@ -264,3 +264,12 @@ test('the body: height interpolated, orientation slerped (w rebuilt), its headin
     assert.strictEqual(s.h, undefined);
     assert.strictEqual(s.q, null);
 });
+
+test('loss: by sequence over the last 2 s, so a start-up hole does not stick for the session', () => {
+    const b = new N.SnapshotBuffer();
+    b.push(pkt(1, 0, [car(0, 0)]), 0);
+    for (let s = 100; s < 400; s++) b.push(pkt(s, s / 60, [car(0, s)]), s / 60); // 98 lost while the world loaded
+    assert.strictEqual(b.loss, 0, 'the hole is out of the window');
+    for (let s = 400; s < 520; s++) if (s % 10) b.push(pkt(s, s / 60, [car(0, s)]), s / 60);
+    assert.ok(Math.abs(b.loss - 0.1) < 0.02, `one in ten missing: ${b.loss}`);
+});

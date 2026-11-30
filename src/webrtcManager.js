@@ -10,6 +10,18 @@ try {
 // Open and still hearing from the client: a channel that went quiet (WiFi roam, IP change) can take ICE tens of
 // seconds to report as failed, so judge it by traffic instead
 const QUIET_MS = 500;
+// Every send goes through here: libdatachannel throws (a native Napi::Error) on a channel that closed under us, and one
+// thrown from inside a dc callback aborts the whole process. A failed send marks the channel down; never throws.
+function send(peer, msg, binary = false) {
+    try {
+        if (!peer.dc || !peer.dc.isOpen()) return false;
+        if (binary) peer.dc.sendMessageBinary(msg); else peer.dc.sendMessage(msg);
+        return true;
+    } catch (err) {
+        peer.isOpen = false;
+        return false;
+    }
+}
 const live = (peer) => peer.isOpen && peer.dc && peer.dc.isOpen() && (peer.lastRx === undefined || Date.now() - peer.lastRx < QUIET_MS);
 
 class WebRTCManager {
@@ -80,7 +92,7 @@ class WebRTCManager {
                 peerRecord.lastRx = Date.now();
                 console.log(`[WebRTC] 🚀 UDP DataChannel OPEN for player: ${socket.id}`);
                 // Notify client that UDP is active
-                dc.sendMessage(JSON.stringify({ type: 'UDP_READY', timestamp: Date.now() }));
+                send(peerRecord, JSON.stringify({ type: 'UDP_READY', timestamp: Date.now() }));
             });
 
             dc.onClosed(() => {
@@ -101,7 +113,7 @@ class WebRTCManager {
                         if (onInput) onInput(socket.id, data.payload);
                     } else if (data.type === 'PING') {
                         // Echo ping back immediately for latency calculation
-                        dc.sendMessage(JSON.stringify({ type: 'PONG', clientTime: data.clientTime }));
+                        send(peerRecord, JSON.stringify({ type: 'PONG', clientTime: data.clientTime }));
                     }
                 } catch (e) {
                     // Fast path: if raw inputs object sent
@@ -128,9 +140,7 @@ class WebRTCManager {
         for (const [id, peer] of Object.entries(this.peers)) {
             if (live(peer)) {
                 // NET_SIM may deliver later (returns undefined); without it this runs now and reports failure
-                const ok = this.sendLater(() => {
-                    try { peer.dc.sendMessageBinary(payload); return true; } catch (err) { peer.isOpen = false; return false; }
-                });
+                const ok = this.sendLater(() => send(peer, payload, true));
                 if (ok !== false) viaUDP.add(id);
             }
         }

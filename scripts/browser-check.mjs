@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1] ?? true; };
-const PORT = 3299, DBG = 9299, track = arg('track', 'monza'), level = arg('level', 'high'), time = arg('time', 'day');
+const PORT = Number(process.env.BC_PORT || 3299), DBG = PORT + 6000, track = arg('track', 'monza'), level = arg('level', 'high'), time = arg('time', 'day');
 const views = String(arg('views', 'chase')).split(','), out = arg('out', 'shots'), fpsSecs = Number(arg('fps', 0));
 const webgl = process.argv.includes('--webgl'), logdepth = process.argv.includes('--logdepth'), headed = process.argv.includes('--headed'), lose = process.argv.includes('--lose');
 const extra = process.env.CHROME_FLAGS ? process.env.CHROME_FLAGS.split(' ') : [];

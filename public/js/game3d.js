@@ -28,6 +28,7 @@ import { clockText, lapBanner, fmtLap, boxBanner, clockLeftMs } from './qualiTex
 import { nextHarder } from './sim/tyres.js';
 import { Gearbox, shiftLights } from './audio/gearbox.js';
 import { estimateLoad } from './audio/mix.js';
+import { loading } from './loading.js';
 import * as Sound from './audio/audio.js';
 import { gapText, lapDelta, stepFollow, watchTarget, inDrsZone, drsHint, liveSectors, resultCells, sectorClass, lastLapClass, lapLabel as lapLabelOf } from './timing.js';
 import { cornersOf, createCoach, pastLine, SHOW_S } from './coach.js';
@@ -258,6 +259,17 @@ function pollInput(dt) {
     simAcc = Math.min(simAcc + dt * (predictor?.rate ?? 1), 0.25); // paced to the server's input cushion; a long stall doesn't fire a burst
     while (simAcc >= STEP_S) { simStep(); simAcc -= STEP_S; }
 }
+// Inputs run on their own clock: real elapsed time, pumped each frame and by a 4 ms timer between frames. The frame's dt is
+// clamped at 0.1 s for drawing; as the input clock every longer frame lost time for good, our seq fell behind the server's
+// slots and each late input was thrown away (input starvation). The timer also spreads sends out of per-frame bursts.
+let inputAt = null;
+function pumpInput() {
+    const now = performance.now();
+    if (document.hidden || clientState.paused || clientState.status === 'LOBBY' || !lobbyEl.classList.contains('hidden')) { inputAt = null; return; }
+    pollInput(inputAt === null ? 0 : (now - inputAt) / 1000);
+    inputAt = now;
+}
+setInterval(pumpInput, 4);
 
 // Virtual joystick for touch devices
 const joyZone = document.getElementById('joystick-zone');
@@ -501,6 +513,9 @@ function buildWorld(t) {
     const ctx = { scene, stage, t, sc: scale, tex: loadTrackTextures(scene, level), Q, night, theme, land, teams: teamInfo, roadY, pitY, groundY, heights };
     world = buildTrackWorld(ctx);
     worldKey = key;
+    // Nothing under the world's root moves once built (the box ring, grid ring and crews live outside it): their world
+    // matrices and bounds are worked out once, not every frame for every mesh (7 % of a frame in a 20-car profile)
+    for (const m of world.root.getChildMeshes(false)) { m.freezeWorldMatrix(); m.doNotSyncBoundingInfo = true; }
     entryGuide = world.pit?.entryGuide || null;
     rings = { box: makeBoxRing(ctx), grid: makeGridRing(ctx) };
     crews = createCrews(ctx);
@@ -597,7 +612,7 @@ function applyNet(nowS, dt) {
     const n = window.lanraceNet || (window.lanraceNet = {}); // F3 overlay readings
     n.delayMs = netBuf.targetDelayS() * 1000;
     n.jitterMs = netBuf.jitterS * 1000;
-    n.lossPct = netBuf.expected ? Math.max(0, 100 * (1 - netBuf.received / netBuf.expected)) : 0;
+    n.lossPct = netBuf.loss * 100;
     n.predErrCm = predictor && predictor.car ? (predictor.lastError / scale) * 100 : null;
 }
 
@@ -630,19 +645,63 @@ async function getReady() {
     const run = ++readyRun, alive = () => run === readyRun;
     const gridTeams = () => Object.values(clientState.gameState || {}).map((p) => p.teamId).filter(Boolean);
     const t0 = performance.now();
+    loading.set('Loading the cars', 0.12);
     // the models parse one at a time while no one drives; then the cars are rebuilt with them on the next frames
     while (alive() && performance.now() - t0 < 25000 && !(carsReady(carCtx, gridTeams())
-        && Object.keys(clientState.gameState || {}).every((id) => cars[id] && !isStale(carCtx, cars[id])))) await nextFrame();
+        && Object.keys(clientState.gameState || {}).every((id) => cars[id] && !isStale(carCtx, cars[id])))) {
+        const teams = [...new Set(gridTeams())], ready = teams.filter((id) => carsReady(carCtx, [id])).length;
+        loading.set(`Loading the cars · ${ready} of ${teams.length}`, 0.12 + 0.43 * (ready / (teams.length || 1)));
+        await nextFrame();
+    }
     if (!alive()) return;
+    loading.set('Preparing the cars', 0.56);
     await prebuilding; // a lobby prebuild still compiling: its shaders are this world's
     if (!alive()) return;
     try { await compileCars(carCtx, Object.values(cars)); } catch (e) { console.warn('compile', e); }
     if (!alive()) return;
+    loading.set('Loading textures', 0.68);
     await scene.whenReadyAsync(); // every material and texture of the world in: before, the start lights came on over a black road
     if (!alive()) return;
     if (stage.worldBuilt()) { await scene.whenReadyAsync(); if (!alive()) return; } // screen-space reflections join once the world's materials are compiled
+    await warmUp(alive);
+    if (!alive()) return;
     await nextFrame();
-    socket.emit('world_drawn'); // the server holds the formation lap and the start lights for this
+    socket.emit('world_drawn');
+    loading.done(); // the server holds the formation lap and the start lights for this
+}
+// WebGPU builds a render pipeline the first time a mesh, LOD level and material state is drawn: mid-race that froze a
+// frame for 20-60 ms whenever something new came into view (a profile of a 20-car race at Monza: setSampler 23 ms,
+// _setColorStates 18 ms...). So, as LibreCorsa's loading screen does, everything is drawn once before the lights: the
+// camera visits the grid close and far (each car LOD level), the cars see-through (the ghost start), then points round
+// the lap, a few frames each (the shadow cascades and post passes too). warmPose: the camera's pose meanwhile
+let warmPose = null;
+const WARM_LAP_POINTS = 12, WARM_FRAMES = 2;
+async function warmUp(alive) {
+    const t = elev, P = t?.path, me = clientState.gameState?.[clientState.me];
+    if (!P || !world) return;
+    const n = P.length, sc = scale, poses = [];
+    const view = (x, y, a, back, up, ahead) => {
+        const h = roadY(x, y, a), c = Math.cos(a), s = Math.sin(a);
+        return { pos: new Vector3(x - c * back * sc, h + up * sc, y - s * back * sc), look: new Vector3(x + c * ahead * sc, h, y + s * ahead * sc) };
+    };
+    if (me) for (const back of [6, 30, 90]) poses.push({ ...view(me.x, me.y, me.angle, back, back / 4 + 1.5, 20), ghost: back === 6 });
+    for (let k = 0; k < WARM_LAP_POINTS; k++) {
+        const i = Math.floor((k / WARM_LAP_POINTS) * n), a = P[i], b = P[(i + 2) % n];
+        poses.push(view(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), 8, 3, 60));
+    }
+    const carMeshes = Object.values(cars).flatMap((c) => c.meshes || []), shown = carMeshes.map((m) => m.visibility);
+    try {
+        for (let k = 0; k < poses.length && alive(); k++) {
+            warmPose = poses[k];
+            if (poses[k].ghost) for (const m of carMeshes) m.visibility = 0.5;
+            loading.set('Compiling shaders', 0.85 + (0.15 * k) / poses.length);
+            for (let f = 0; f < WARM_FRAMES; f++) await nextFrame();
+            if (poses[k].ghost) carMeshes.forEach((m, j) => { m.visibility = shown[j]; });
+        }
+    } finally {
+        warmPose = null;
+        carMeshes.forEach((m, j) => { m.visibility = shown[j]; });
+    }
 }
 // Lobby: each browser builds the chosen track's world and compiles its shaders and one car per team (solid and ghost)
 // while everyone waits. On a cold shader cache that's many seconds of GPU work: in the race it froze the screen through
@@ -1046,12 +1105,13 @@ function updateHUD(withTower = true) {
     if (pickKey !== hudPick) {
         hudPick = pickKey;
         const t = cardText({ compound: comp, next, fitted });
-        // The wear ring lives in the dash; in a race this card holds the BOX button (B), and opens the tyre pick for a stop
+        // The wear ring lives in the tyre widget; in a race this card holds the BOX button (B), and opens the tyre pick for a stop
         $('tyre-card').classList.toggle('hidden', spectator || !(open || me?.boxCall || clientState.status === 'RACE'));
         $('tc-tyre').className = `tc-tyre tyre-${comp}${wearPct < 20 ? ' worn' : ''}`;
         $('tc-tyre').style.setProperty('--wear', wearPct);
         $('tc-tyre').firstElementChild.textContent = comp;
         $('tc-wear').textContent = `${wearPct}%`;
+        $('tw-name').textContent = { S: 'SOFT', M: 'MEDIUM', H: 'HARD' }[comp] || comp;
         $('tc-next').textContent = me?.boxCall ? `${me.boxCall === 'next' ? 'BOX NEXT LAP' : 'BOX THIS LAP'} · ${t.next}` : ''; // the plan only matters once you call the stop
         $('tc-box').classList.toggle('hidden', clientState.status !== 'RACE' || spectator);
         $('tc-box').classList.toggle('on', !!me?.boxCall);
@@ -1274,6 +1334,7 @@ const ownFrame = { rpm: 0, load: 0, limiter: false, pit: false, speedMs: 0 };
 const listenerFrame = { x: 0, y: 0, fx: 1, fy: 0, vx: 0, vy: 0 }, sndFrame = { own: null, others: soundOthers, listener: listenerFrame };
 const silentFrame = { own: null, others: [], listener: listenerFrame };
 let hudStopWarnLap = null; // the lap the two-compound warning was last shown on
+let hudThr = -1, hudBrk = -1;
 let hudQClock = '', hudBox = null, lastDrs = false, hudLit = -1, hudFlash = null, hudGear = '', hudPick = '', pickIdx = null, hudHadStop = false, hudGoUntil = 0, hudLastStop, hudPrevPhase = null, hudGhost = false, bannerText = '', bannerUntil = 0;
 function updateSound(dt) {
     const gs = clientState.gameState, me = gs[clientState.me], racing = !!me && !isSpectator();
@@ -1315,6 +1376,12 @@ function updateSound(dt) {
     const L = hud ? shiftLights(hud.rpm, hud.limiter) : { lit: 0, flash: false };
     if (L.lit !== hudLit) { hudLit = L.lit; document.querySelectorAll('#rev-lights i').forEach((el, i) => el.classList.toggle('on', i < L.lit)); }
     if (L.flash !== hudFlash) { hudFlash = L.flash; $('rev-lights').classList.toggle('flash', L.flash); }
+    // The pedal arcs: what the car really got (the braking help's brake, its throttle lift), in whole percent
+    const car = racing ? predictor?.car : null;
+    const thr = racing ? Math.round(100 * Math.max(0, Math.min(1, car?.usedThrottle ?? input.throttle))) : 0;
+    const brk = racing ? Math.round(100 * Math.max(0, Math.min(1, car?.usedBrake ?? input.brake))) : 0;
+    if (thr !== hudThr) { hudThr = thr; $('arc-thr').style.strokeDashoffset = 100 - thr; }
+    if (brk !== hudBrk) { hudBrk = brk; $('arc-brk').style.strokeDashoffset = 100 - brk; }
 }
 
 function frame(now) {
@@ -1332,12 +1399,13 @@ function frame(now) {
         return;
     }
     const paused = !!clientState.paused; // host pause: nothing is driven, cars hold where they are
-    if (!paused) pollInput(dt);
+    pumpInput();
     if (!world || !clientState.gameState) { Sound.update(silentFrame); return; }
     if (!paused) applyNet(now / 1000, dt);
     updateCars(dt);
     crews?.update(dt, clientState.gameState, clientState.me, (id) => !!cars[id]);
-    if (!window.lanraceDebug?.freeCam) updateCamera(dt);
+    if (warmPose) { camera.position.copyFrom(warmPose.pos); camera.setTarget(warmPose.look); }
+    else if (!window.lanraceDebug?.freeCam) updateCamera(dt);
     else { activeView = 'chase'; onboardCar = null; }
     stage.follow(camera.position); // the sun (and its shadow cascades) over what the camera sees
     if (paused) Sound.update(silentFrame); else updateSound(dt);
@@ -1450,6 +1518,8 @@ window.initGameVisuals = () => {
     for (const k in liveSec) delete liveSec[k]; // new session, new timing
     $('fl-card').classList.add('hidden');
     $('race-results').classList.add('hidden'); // next session: last race's classification goes
+    const meP = clientState.gameState?.[clientState.me], st = clientState.settings || {};
+    loading.show(clientState.trackData, { laps: st.maxLaps, night: st.timeOfDay === 'night', quali: clientState.status === 'QUALIFYING', team: teamInfo[meP?.teamId]?.chatColor });
     buildWorld(clientState.trackData);
     getReady(); // the world is drawn at once (under the start lights); the server waits until this browser is really ready
     simStep(false); // resend what's held when a new session starts

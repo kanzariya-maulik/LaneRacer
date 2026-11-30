@@ -119,27 +119,33 @@
 
 /* ---------- Bottom centre: the dash; tyre wear ring | gear + DRS | speed ---------- */
 #hud-bottom { position: absolute; bottom: var(--pad); left: 50%; transform: translateX(-50%); }
-#cluster { padding: 0.55em 1.1em 0.6em; border-radius: 1.2em; color: var(--text); }
-#rev-lights { display: flex; gap: 0.16em; padding: 0 0.6em 0.5em; }
-#rev-lights i { flex: 1; height: 0.32em; border-radius: 1px; background: rgba(255, 255, 255, 0.08); }
+/* The dash: an 18 x 10.5 em plate; the arcs' SVG spans it, the core sits inside the circle. Throttle green and brake red
+   are the F1 broadcast's telemetry colours (signals, as the timing colours are), nothing else on the dash is coloured */
+#cluster { position: relative; width: 18em; height: 10.5em; color: var(--text);
+    background: radial-gradient(closest-side circle at 50% 52%, var(--plate-deep) 0 70%, rgba(9, 11, 15, 0.55) 86%, transparent 100%); border: none; border-radius: 0; box-shadow: none; }
+.cl-arcs { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cl-arcs path { fill: none; stroke-width: 7; stroke-linecap: round; }
+.cl-arcs .arc-bg { stroke: rgba(255, 255, 255, 0.09); }
+.cl-arcs .arc-fill { stroke-dasharray: 100 100; stroke-dashoffset: 100; }
+.cl-arcs .thr { stroke: var(--go); }
+.cl-arcs .brk { stroke: #ff3b30; }
+.cl-core { position: absolute; left: 50%; top: 0.95em; transform: translateX(-50%); width: 7.4em; display: flex; flex-direction: column; align-items: center; }
+#rev-lights { display: flex; gap: 0.14em; width: 100%; padding-bottom: 0.45em; }
+#rev-lights i { flex: 1; height: 0.42em; border-radius: 1px; background: rgba(255, 255, 255, 0.1); }
 #rev-lights i.on:nth-child(-n+5) { background: var(--go); box-shadow: 0 0 0.5em rgba(25, 195, 125, 0.6); }
 #rev-lights i.on:nth-child(n+6):nth-child(-n+10) { background: #ff2a1e; box-shadow: 0 0 0.5em rgba(255, 42, 30, 0.6); }
 #rev-lights i.on:nth-child(n+11) { background: var(--info); box-shadow: 0 0 0.5em rgba(61, 139, 255, 0.7); }
 #rev-lights.flash i { animation: revflash 0.12s steps(1) infinite; }
 @keyframes revflash { 50% { background: rgba(255, 255, 255, 0.1); box-shadow: none; } }
-.cl-main { display: grid; grid-template-columns: 5.2em 4.2em 5.2em; align-items: center; justify-items: center; gap: 0.6em; }
-.cl-tyre { display: flex; align-items: center; gap: 0.45em; justify-self: start; }
-#tc-wear { font-size: 1.05em; font-weight: 800; font-stretch: 108%; }
-.cl-gear { display: flex; flex-direction: column; align-items: center; gap: 0.2em; }
-#hud-gear { font-size: 3em; font-weight: 800; font-stretch: 112%; line-height: 0.9; color: var(--text); }
-.cl-speed { display: flex; flex-direction: column; align-items: flex-end; justify-self: end; }
-.cl-speed small { font-size: 0.6em; font-weight: 700; letter-spacing: 0.18em; color: var(--muted); }
-#hud-speed { font-size: 2.1em; font-weight: 800; font-stretch: 112%; line-height: 1; color: var(--text); }
+#hud-gear { font-size: 3.4em; font-weight: 800; font-stretch: 112%; line-height: 0.92; color: var(--text); }
+.cl-speed { display: flex; align-items: baseline; gap: 0.3em; margin: 0.1em 0 0.35em; }
+.cl-speed small { font-size: max(11px, 0.62em); font-weight: 700; letter-spacing: 0.18em; color: var(--muted); }
+#hud-speed { font-size: 1.45em; font-weight: 800; font-stretch: 108%; line-height: 1; color: var(--text); }
 #drs-badge { padding: 0.1em 0.45em; border-radius: 0.2em; font-size: 0.62em; font-weight: 800; font-stretch: 112%; letter-spacing: 0.16em;
     color: var(--dim); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
 #drs-badge.drs-avail { color: var(--go); box-shadow: inset 0 0 0 1px var(--go); }
 #drs-badge.drs-open { color: #04140c; background: var(--go); box-shadow: 0 0 1em rgba(25, 195, 125, 0.45); }
-#drs-hint { margin-top: 0.35em; font-size: 0.6em; font-weight: 600; letter-spacing: 0.06em; text-align: center; color: var(--muted); }
+#drs-hint { position: absolute; left: 50%; bottom: -1.2em; transform: translateX(-50%); white-space: nowrap; font-size: 0.6em; font-weight: 600; letter-spacing: 0.06em; text-align: center; color: var(--muted); }
 #drs-hint:empty { display: none; }
 #cluster:has(.drs-off) #drs-hint { display: none; } /* only the prompt to open it */
 /* Formation lap stop gauge, above the dash: your grid position, a bar filling toward the mark, the distance left */
@@ -152,10 +158,19 @@
 #form-gauge.ok { --bar: var(--go); } #form-gauge.ok #fg-dist { color: var(--go); }
 #form-gauge.over { --bar: #ff4d4d; } #form-gauge.over #fg-dist { color: #ff4d4d; }
 #form-gauge.held #fg-dist { letter-spacing: 0.16em; }
-/* Cockpit: the steering wheel shows gear, speed and revs; tyres and DRS stay */
+/* Cockpit: the steering wheel shows gear, speed and revs; the pedal arcs and DRS stay, smaller, clear of the wheel */
 body.view-cockpit #rev-lights, body.view-cockpit #hud-gear, body.view-cockpit .cl-speed { display: none; }
-body.view-cockpit .cl-main { grid-template-columns: auto auto; }
-body.view-cockpit #hud-bottom { left: auto; right: calc(var(--pad) + 3.6em); transform: none; } /* clear of the wheel display */
+body.view-cockpit #cluster { width: 11em; height: 6.4em; }
+body.view-cockpit .cl-core { top: 2.6em; }
+body.view-cockpit #hud-bottom { left: auto; right: calc(var(--pad) + 13em); transform: none; }
+
+/* Tyres, bottom right: the compound ring (its wear round it), the compound and the wear left */
+#tyre-widget { position: absolute; right: var(--pad); bottom: var(--pad); display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.9em 0.35em 0.45em;
+    background: var(--plate); border: 1px solid var(--line); border-radius: 0.6em; box-shadow: var(--lift); color: var(--text); }
+#hud:has(#hud-host:not(.hidden)) #tyre-widget { right: calc(var(--pad) + 3.2em); } /* the host's menu button sits in the corner */
+.tw-text { display: flex; flex-direction: column; line-height: 1.05; }
+#tw-name { font-size: max(11px, 0.64em); font-weight: 700; letter-spacing: 0.18em; color: var(--muted); }
+#tc-wear { font-size: 1.35em; font-weight: 800; font-stretch: 108%; }
 
 .tyre-S { --c: #e10600; } .tyre-M { --c: #ffd12e; } .tyre-H { --c: #f2f2f2; }
 .tc-tyre { --wear: 100; width: 2.3em; height: 2.3em; flex: none; margin: 0.3em; border-radius: 50%; border: 0.26em solid var(--c); display: grid; place-items: center; position: relative; isolation: isolate;
@@ -381,4 +396,57 @@ body.touch #cam-btn { display: block; position: absolute; right: var(--pad); bot
 }
 @media (prefers-reduced-motion: reduce) {
     #countdown-overlay.tick #countdown-text, #fl-card, .rr-card, #pit-limiter::before, #rev-lights.flash i { animation: none; }
+}
+
+/* Race loading (js/loading.js): the lobby's studio black, the circuit filling round in the team colour, the start
+   gantry lighting a pod per 20 % and going out at the end. Over everything from game_init until the world is drawn */
+#loading {
+    --team: #64748b;
+    --red: #e10600;
+    --text: #f4f5f7;
+    --muted: #a3acb7;
+    --dim: #7d8691;
+    --line: rgba(255, 255, 255, 0.09);
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --fill: color-mix(in srgb, var(--team) 82%, white);
+    position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(320px, 540px) minmax(0, 1fr); align-items: center;
+    gap: clamp(32px, 6vw, 120px); padding: clamp(24px, 6vh, 72px) clamp(24px, 7vw, 140px);
+    background: radial-gradient(60% 70% at 72% 48%, color-mix(in srgb, var(--team) 10%, transparent), transparent 70%), #06080b;
+    color: var(--text); font-family: 'Saira', 'Outfit', system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    transition: opacity 0.45s var(--ease), transform 0.45s var(--ease);
+}
+#loading.out { opacity: 0; transform: scale(1.015); pointer-events: none; }
+.ld-brand { margin-bottom: clamp(28px, 6vh, 64px); }
+#ld-pct { font-size: clamp(4.5rem, 11vh, 6rem); font-weight: 800; font-stretch: 112%; line-height: 0.9; letter-spacing: -0.02em; }
+#ld-lights { display: inline-flex; gap: 10px; margin: clamp(18px, 3.4vh, 30px) 0 clamp(26px, 5vh, 48px); padding: 12px 14px; border-radius: 10px;
+    background: #0b0d11; border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+.ld-pod { display: flex; flex-direction: column; gap: 8px; padding: 6px; border-radius: 8px; background: #050608; }
+.ld-pod i { width: 22px; height: 22px; border-radius: 50%; background: #1b1e24; box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6); transition: background-color 0.12s, box-shadow 0.12s; }
+.ld-pod.on i { background: radial-gradient(circle at 38% 34%, #ff7a6e, #ff1e10 58%, #c20a00); box-shadow: 0 0 14px rgba(255, 30, 16, 0.55); }
+.ld-progress { max-width: 540px; }
+.ld-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+#ld-stage { font-size: 1rem; font-weight: 600; }
+#ld-bar-pct { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+.ld-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+#ld-bar { display: block; height: 100%; background: var(--fill); transform: scaleX(0); transform-origin: left; }
+#ld-tip { max-width: 46ch; min-height: 2.9em; margin-top: clamp(24px, 4.5vh, 40px); font-size: 1.02rem; font-weight: 500; line-height: 1.45; color: var(--muted); }
+.ld-right { display: flex; flex-direction: column; align-items: center; gap: 22px; min-width: 0; }
+#ld-map { width: min(100%, 780px); height: min(62vh, 640px); overflow: visible; }
+#ld-map path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#ld-map .ld-casing { stroke: rgba(255, 255, 255, 0.035); stroke-width: 40; }
+#ld-map .ld-base { stroke: rgba(255, 255, 255, 0.13); stroke-width: 10; }
+#ld-map .ld-trace { stroke: var(--fill); stroke-width: 13; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--team) 45%, transparent)); }
+#ld-map .ld-start { stroke: #fff; stroke-width: 7; stroke-linecap: round; }
+#ld-map .ld-head { fill: #fff; stroke: #06080b; stroke-width: 5; }
+.ld-caption { text-align: center; }
+#ld-name { margin: 0; font-size: clamp(1.4rem, 3vh, 1.9rem); font-weight: 800; font-stretch: 112%; letter-spacing: 0.04em; text-transform: uppercase; }
+#ld-sub { margin: 6px 0 0; font-size: 0.9rem; font-weight: 500; color: var(--muted); }
+@media (max-width: 980px) {
+    #loading { grid-template-columns: 1fr; align-content: center; }
+    .ld-right { order: -1; }
+    #ld-map { height: 30vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #loading.out { transform: none; }
+    .ld-pod i { transition: none; }
 }

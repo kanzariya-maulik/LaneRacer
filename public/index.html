@@ -295,15 +295,25 @@
             </div>
             <div id="hud-bottom">
                 <div id="form-gauge" class="hidden"><span id="fg-pos">P1</span><div class="fg-bar"><i></i></div><span id="fg-dist">0.0 m</span></div>
+                <!-- The F1 game dash: throttle (left) and brake (right) arcs round the gear, revs across the top -->
                 <div id="cluster">
-                    <div id="rev-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                    <div class="cl-main">
-                        <div class="cl-tyre"><div id="tc-tyre" class="tc-tyre tyre-M"><span>M</span></div><b id="tc-wear">100 %</b></div>
-                        <div class="cl-gear"><div id="hud-gear">1</div><div id="drs-badge" class="drs-off" title="DRS: press E (gamepad Y) when green">DRS</div></div>
-                        <div class="cl-speed"><small>KM/H</small><span id="hud-speed">0</span></div>
+                    <svg class="cl-arcs" viewBox="0 0 240 140" aria-hidden="true">
+                        <path class="arc-bg" d="M82.14 128.06A66 66 0 0 1 82.14 19.94"/><path id="arc-thr" class="arc-fill thr" pathLength="100" d="M82.14 128.06A66 66 0 0 1 82.14 19.94"/>
+                        <path class="arc-bg" d="M157.86 128.06A66 66 0 0 0 157.86 19.94"/><path id="arc-brk" class="arc-fill brk" pathLength="100" d="M157.86 128.06A66 66 0 0 0 157.86 19.94"/>
+                    </svg>
+                    <div class="cl-core">
+                        <div id="rev-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        <div id="hud-gear">1</div>
+                        <div class="cl-speed"><span id="hud-speed">0</span><small>KM/H</small></div>
+                        <div id="drs-badge" class="drs-off" title="DRS: press E (gamepad Y) when green">DRS</div>
                     </div>
                     <div id="drs-hint"></div>
                 </div>
+            </div>
+            <!-- Tyres, bottom right: the compound ring with its wear, as the F1 game's tyre widget -->
+            <div id="tyre-widget">
+                <div id="tc-tyre" class="tc-tyre tyre-M"><span>M</span></div>
+                <div class="tw-text"><span id="tw-name">MEDIUM</span><b id="tc-wear">100%</b></div>
             </div>
             <canvas id="minimap" width="220" height="220"></canvas>
             <div id="session-bar"></div>
@@ -384,6 +394,21 @@
             <div class="rr-cols"><span>POS</span><span></span><span>DRIVER</span><span></span><span>LAPS</span><span>BEST LAP</span><span>PEN</span><span>TIME</span></div>
             <ol id="rr-list"></ol>
             <div class="rr-foot">Times include penalties · <span id="rr-count">back to lobby in 15 s</span></div>
+        </div>
+    </div>
+
+    <!-- Race loading: what is loading and how far, a tip, the circuit filling round (js/loading.js) -->
+    <div id="loading" class="hidden" role="status" aria-live="polite">
+        <div class="ld-left">
+            <div class="lb-brand ld-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
+            <div id="ld-pct" aria-hidden="true">0%</div>
+            <div id="ld-lights" aria-hidden="true"><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span></div>
+            <div class="ld-progress"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
+            <p id="ld-tip"></p>
+        </div>
+        <div class="ld-right">
+            <svg id="ld-map" aria-hidden="true"></svg>
+            <div class="ld-caption"><h2 id="ld-name"></h2><p id="ld-sub"></p></div>
         </div>
     </div>
 

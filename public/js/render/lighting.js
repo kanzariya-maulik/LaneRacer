@@ -67,7 +67,7 @@ export function daylight(elevation, cloud = 0, sc = 1) {
         fogDensity: FOG_DENSITY_M / sc,
         contrast: 1 + GRADE_CONTRAST,
         saturation: GRADE_SATURATION * 100, // colour curves' global saturation (-100..100)
-        turbidity: SKY_TURBIDITY + 6 * cl,
+        turbidity: SKY_TURBIDITY + 2.5 * cl, // (+6 under heavy cloud tinted Babylon's Preetham sky pink: Spa read as a sunset)
         rayleigh: SKY_RAYLEIGH * (1 - 0.5 * cl),
     };
 }

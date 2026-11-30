@@ -28,3 +28,29 @@ test('a UDP channel that has gone quiet (WiFi roam) counts as down: Socket.IO ta
     assert.strictEqual(net.hasOpenChannel('quiet'), true);
     net.peers = {};
 });
+
+test('a send on a channel closed under us (PONG, UDP_READY, state) never throws: libdatachannel aborted the server', () => {
+    const ndc = require('node-datachannel'), Real = ndc.PeerConnection;
+    const closed = () => { throw new Error('libdatachannel error while sending data channel message: DataChannel is closed'); };
+    let dc;
+    ndc.PeerConnection = class {
+        onLocalDescription() {} onLocalCandidate() {}
+        createDataChannel() {
+            dc = { cb: {}, isOpen: () => true, sendMessage: closed, sendMessageBinary: closed };
+            for (const k of ['onOpen', 'onClosed', 'onError', 'onMessage']) dc[k] = (f) => (dc.cb[k] = f);
+            return dc;
+        }
+    };
+    try {
+        const socket = { id: 'x', on() {}, emit() {} };
+        net.setupPeer(socket, () => {});
+        assert.doesNotThrow(() => dc.cb.onOpen(), 'UDP_READY');
+        assert.doesNotThrow(() => dc.cb.onMessage(JSON.stringify({ type: 'PING', clientTime: 1 })), 'PONG');
+        assert.strictEqual(net.peers.x.isOpen, false, 'the failed send marks the channel down');
+        net.peers.x.isOpen = true;
+        assert.doesNotThrow(() => net.broadcastGameState({ s: 1, t: 0, c: [] }, null), 'state');
+    } finally {
+        ndc.PeerConnection = Real;
+        net.peers = {};
+    }
+});

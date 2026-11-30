@@ -15,6 +15,7 @@ const WHEELBASE_M = 3.6;          // CarPhysics.C.WHEELBASE
 const OFFSET_DRIFT = 0.05;        // how fast the clock estimate follows packets that arrive later than the best seen
 const NEW_SESSION_GAP = 600;      // seq this far below the newest (10 s of ticks) = the server started a new session
 const JITTER_WINDOW_S = 2;
+const LOSS_WINDOW_S = 2;          // loss is counted over the last 2 s, so a start-up hole (world loading) doesn't stick
 export const FLAGS = { inPit: 1, limiter: 2, drs: 4, drsAvailable: 8, finished: 16, lapValid: 32, ghost: 64, attack: 128 }; // matches Game.FLAGS
 
 export function decodeFlags(f, out = {}) {
@@ -76,9 +77,7 @@ export class SnapshotBuffer {
         this.jitterS = 0;    // RFC 3550 smoothed jitter
         this.dev = [];       // [arrival, |transit change|] over the last 2 s, for the p95
         this.lastTransit = null;
-        this.received = 0;
-        this.expected = 0;
-        this.firstS = null;
+        this.recent = [];    // [arrival, seq] over the last LOSS_WINDOW_S, for the loss reading
     }
 
     push(pkt, arrivalS) {
@@ -108,11 +107,18 @@ export class SnapshotBuffer {
             }
             this.lastTransit = o;
         }
-        this.received++;
-        if (this.firstS === null || pkt.s < this.firstS) this.firstS = pkt.s;
-        this.expected = Math.max(this.expected, this.snaps.at(-1).s - this.firstS + 1);
+        this.recent.push([arrivalS, pkt.s]);
+        while (this.recent[0][0] < arrivalS - LOSS_WINDOW_S) this.recent.shift();
         while (this.snaps.length > 2 && this.snaps.at(-1).t - this.snaps[0].t > BUFFER_S) this.snaps.shift();
         return true;
+    }
+
+    // Share of the 60 Hz packets missing over the last LOSS_WINDOW_S, by sequence number (duplicates were dropped above)
+    get loss() {
+        if (this.recent.length < 2) return 0;
+        let lo = Infinity, hi = -Infinity;
+        for (const [, s] of this.recent) { if (s < lo) lo = s; if (s > hi) hi = s; }
+        return Math.max(0, 1 - this.recent.length / (hi - lo + 1));
     }
 
     get jitterP95S() {

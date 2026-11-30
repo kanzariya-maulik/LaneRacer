@@ -296,6 +296,8 @@ socket.on('game_init', (data) => {
     clientState.paused = !!data.paused; // a late joiner can arrive mid-pause
     clientState.resuming = false;
     clientState.pausedAt = clientState.paused ? Date.now() : null;
+    // The loading screen at once: the 3D module may still be starting (it takes over the screen in initGameVisuals)
+    document.getElementById('loading')?.classList.remove('hidden', 'out');
     if (window.initGameVisuals) window.initGameVisuals();
     if (clientState.paused) window.onPaused?.(true); else window.renderSessionPanel?.(); // a new session: no resume banner
 });
