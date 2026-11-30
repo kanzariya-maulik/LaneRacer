@@ -13,9 +13,10 @@ const EDGE_M = 1.0;                                    // lane moves stay this f
 const LANE_RATE_MS = 3;                                // sideways moves at most this fast
 const PIT_APPROACH_M = 40, PIT_SETUP_M = 300, PIT_DEC = 10; // box called: over to the pit side and down to the limit from PIT_SETUP_M, the pit assist steers in for the last PIT_APPROACH_M
 // Tuned by lap tests (test/botDriver.test.js): steering aim (s of travel, m bounds), steering gain (the grip cap makes the
-// real lock smaller than the geometric one), line speed × base / pace
+// real lock smaller than the geometric one). pace is lap ÷ racingLine.lapS; only the corners slow (the straights are flat
+// out at any pace), so the line's speeds are scaled by `gain` times the lap's share
 const FORMATION_PACE = 0.6; // share of race pace on the formation lap
-const PACE = { base: 1 };
+const PACE = { base: 1, gain: 1.6 };
 
 const lines = new WeakMap();
 function lineOf(t) {
@@ -76,7 +77,7 @@ const LAUNCH_S = 1.5; // after its own launch a car starts no pass for this long
 const START_AGG = 0.25, START_LATE = 1.03, START_MAX_S = 25; // the run to turn 1: more willing to attack, alongside brakes a touch later; never past 25 s
 const AIM_S = 0.3, AIM_MIN_M = 8; // steer for the point this far ahead on my lane (as lineFollower.js)
 const CRAWL_MS = 8; // below this the throttle keeps a floor (crawling out of gravel)
-const PATH_AHEAD = 10, PATH_STEP = 2, PATH_DEC = 20; // off the line: its own corners over PATH_AHEAD steps of PATH_STEP path points (~200 m), braked for at m/s²
+const PATH_AHEAD = 10, PATH_STEP = 2, PATH_DEC = 20, PATH_K = new Float64Array(10), PATH_D = new Float64Array(10); // off the line: its own corners over PATH_AHEAD steps of PATH_STEP path points (~200 m), braked for at m/s²
 const LOCK_K = 1.2; // the arc to the aim point wants this much more than full lock: it can't make it, slow down (as a driver)
 const OVER_K = 1.1; // this far over the target speed: brake whatever the turn takes (run wide off a move, or shoved)
 const OFF_LINE_LANE_M = 1; // driving a lane this far off the line (passing, defending) or side by side: the line's true limits aren't this path's
@@ -223,7 +224,7 @@ function drive(p, ctx) {
     if (b.bog === undefined) b.bog = ctx.mode === 'race' && ctx.rng() < (ai.bog || 0);
     const bogging = b.bog && ctx.time < ai.reaction + 0.3;
     const here = b.idx;
-    let factor = (PACE.base / ai.pace) * Math.sqrt(p.tyreGrip ?? 1);
+    let factor = (PACE.base / (1 + (ai.pace - 1) * PACE.gain)) * Math.sqrt(p.tyreGrip ?? 1);
     if (ctx.mode === 'quali' && p.lapStart === null) factor *= 0.9; // out-lap
     if (ctx.formation) factor *= FORMATION_PACE; // formation lap: a steady lap, not a race one
     // A mistake at a corner entry, never with someone right there; it lasts until the corner is done (or 2.5 s)
@@ -284,15 +285,22 @@ function drive(p, ctx) {
     // the edge (a sub-metre kink near an apex) isn't a corner
     let vPath = Infinity;
     if (boxing !== 1) {
-        const step = (i) => (i + PATH_STEP) % n;
-        let A = offAt(li), i1 = step(li), B = offAt(i1), d = 0;
+        // Each step's own corner speed, then backward from the furthest: braking into a bend gets what cornering leaves of the
+        // tyres (friction circle; PATH_DEC is the straight-line figure). Braked at PATH_DEC all the way, a lane through
+        // Suzuka's esses arrived at full lock with the tyres already cornering flat out, and slid off
+        const step = (i) => (i + PATH_STEP) % n, K = PATH_K, D = PATH_D;
+        let A = offAt(li), i1 = step(li), B = offAt(i1);
         for (let k = 0; k < PATH_AHEAD; k++) {
             const i2 = step(i1), Q = offAt(i2), ab = Math.hypot(B.x - A.x, B.y - A.y), bq = Math.hypot(Q.x - B.x, Q.y - B.y), aq = Math.hypot(Q.x - A.x, Q.y - A.y);
-            const cr = Math.abs((B.x - A.x) * (Q.y - A.y) - (B.y - A.y) * (Q.x - A.x)), k1 = ab && bq && aq ? ((2 * cr) / (ab * bq * aq)) * sc : 0; // 1/m
-            d += ab / sc;
-            vPath = Math.min(vPath, Math.sqrt(RacingLine.cornerSpeed(k1) ** 2 + 2 * PATH_DEC * d));
+            const cr = Math.abs((B.x - A.x) * (Q.y - A.y) - (B.y - A.y) * (Q.x - A.x));
+            K[k] = ab && bq && aq ? ((2 * cr) / (ab * bq * aq)) * sc : 0; // 1/m, at B
+            D[k] = ab / sc; // from A to B
             A = B; B = Q; i1 = i2;
         }
+        const decel = (E, k1) => PATH_DEC * Math.sqrt(Math.max(0.05, 1 - ((E * E * k1) / RacingLine.latMax(E)) ** 2));
+        let E = RacingLine.cornerSpeed(K[PATH_AHEAD - 1]);
+        for (let k = PATH_AHEAD - 2; k >= 0; k--) E = Math.min(RacingLine.cornerSpeed(K[k]), Math.sqrt(E * E + 2 * decel(E, K[k + 1]) * D[k + 1]));
+        vPath = Math.sqrt(E * E + 2 * decel(E, K[0]) * D[0]);
     }
     const vGo = Math.min(vt, vPath);
     // Measured along the path being driven (a lane, the pit side): through a chicane the racing line cuts across it, and

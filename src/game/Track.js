@@ -577,6 +577,7 @@ function build(raw, circuit = {}, limits = readLimits(raw.id)) { // limits: null
     // (bots, the drawn line) drives them. Stale (track reshaped): unused
     const fit = limits && limits.points === track.path.length ? limits : null;
     const { limit: lineLimit, modelLimit, ...line } = RacingLine.compute(track, fit?.help);
+    if (fit?.lapS) line.lapS = fit.lapS; // the lap the car really makes on it (calibrate-lines.mjs), not the profile's promise
     track.racingLine = line;  // visual guide, sent to clients in game_init
     track.lineLimit = lineLimit;  // the line's corner speeds
     // The braking help's: the grip model's. The true limits hold only for a car right on the line; with the help a driver
