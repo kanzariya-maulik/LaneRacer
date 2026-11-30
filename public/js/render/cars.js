@@ -66,8 +66,9 @@ const GHOST = 0.5;
 // A wheel's compression at static rest (sim/hk.js: the springs carry a quarter of the car each): the model's own wheel
 // height is that pose, so a wheel is drawn (compression - this) higher in the body
 const REST_COMP = CAR.REST + CAR.WHEEL_R - CAR.ANCHOR_Y;
-// Day: the models' near-mirror paint (roughness 0.1-0.2) showed the sky as navy blobs on dark cars: satin by day; night
-// keeps the paint as modelled
+// The models' near-mirror paint (roughness 0.1-0.2) showed the sky as navy blobs on dark cars by day, and by night
+// mirrored the black sky: a black shape under the floodlights. Satin, lit by the sun or the floodlight key (as LibreCorsa's
+// cars under its venue key)
 const DAY_PAINT = { metallicTexture: null, roughness: 0.4, metallic: 0 };
 
 const linear = (hex) => Color3.FromHexString(hex).toLinearSpace();
@@ -115,7 +116,7 @@ function proceduralBody(ctx, car, level) {
 // LOD pair, wheels at the model's own marker nodes and sizes, the driver in team colours (near only)
 function realBody(ctx, car, level) {
     const { scene, sc } = ctx, asset = car.asset;
-    lightPaint(asset, !!ctx.night);
+    lightPaint(asset);
     const made = asset.container.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
     const model = made.rootNodes[0], find = (n) => model.getDescendants(false, (d) => d.name === n)[0];
     model.name = 'model';
@@ -150,15 +151,11 @@ function driver(ctx, car, model) {
     return node;
 }
 
-// The team's shared paint for the session's light, once per change (it rebuilds their shaders)
-const modelled = new WeakMap();
-function lightPaint(asset, night) {
-    if (asset.night === night) return;
-    asset.night = night;
-    for (const m of asset.container.materials) {
-        if (!modelled.has(m)) modelled.set(m, { metallicTexture: m.metallicTexture, roughness: m.roughness, metallic: m.metallic });
-        Object.assign(m, night ? modelled.get(m) : DAY_PAINT, { environmentIntensity: 0.6 });
-    }
+// The team's shared paint, satin (DAY_PAINT), once per asset (it rebuilds their shaders)
+function lightPaint(asset) {
+    if (asset.satin) return;
+    asset.satin = true;
+    for (const m of asset.container.materials) Object.assign(m, DAY_PAINT, { environmentIntensity: 0.6 });
 }
 
 // A wheel: its node (steer about y, then spin about z) at the hub, and inside it the tyre's frame: 0.36 m radius and unit
@@ -327,6 +324,10 @@ export function buildShowroom(ctx) {
     table.position.y = 0.035;
     table.material = pbr('turntable', '#15181d', 0.42, 0.35);
     for (const m of [floor, table]) m.receiveShadows = true;
+    // The backdrop: a dome in the fog's colour, tone mapped like the floor that fades into it (the clear colour isn't: a
+    // hard line where the floor met it)
+    const dome = MeshBuilder.CreateSphere('backdrop', { diameter: 90, segments: 16, sideOrientation: Mesh.BACKSIDE }, scene);
+    dome.material = Object.assign(new StandardMaterial('backdrop', scene), { emissiveColor: bg, disableLighting: true });
     const shadow = blobShadow(scene, 5.6 * 1.15, 2.3 * 1.15, 0.95); // a bit wider for the studio's soft key
     shadow.position.set(0.15, 0.072, 0);
     const ring = MeshBuilder.CreateCylinder('ring', { diameter: 5.904, height: 0.025, tessellation: 160, cap: Mesh.NO_CAP }, scene);
@@ -357,6 +358,7 @@ export function buildShowroom(ctx) {
     };
     // a brighter key clipped white liveries (the Suzuka car) to flat white
     spot('key', new Vector3(2, 9, 5), new Vector3(0, 0.4, 0), 1.1, 0.65, 300);
+    spot('front fill', new Vector3(1, 3.5, 11), new Vector3(0, 0.6, 0), 0.9, 0.9, 120); // from the camera's side: the flank the key misses
     const hemi = new HemisphericLight('studio fill', Vector3.Up(), scene);
     Object.assign(hemi, { diffuse: linear('#9fb3c8'), groundColor: linear('#0a0b0e'), intensity: 0.35 });
     const rims = [-1, 1].map((z) => spot('rim', new Vector3(-4.5, 1.6, 4 * z), new Vector3(0.8, 0.7, 0), 1.0, 0.8, 240)); // team colour, from behind

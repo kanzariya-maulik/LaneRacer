@@ -214,8 +214,8 @@ export function buildWorld(ctx) {
     const { scene, t, sc, tex, Q, night, theme, land } = ctx, root = new TransformNode(`world ${t.id}`, scene);
     const sandy = theme.land === 'desert', stripeDir = t.start.angle;
     // The ground: surface kinds from the grid the physics feels (prepareTrack), the land beyond without them
-    const surfaceMat = groundMaterial(scene, tex, t.build, sc, prepareTrack(t).grid, { base: sandy ? 'sand' : 'grass', target: sandy ? null : land.verge, stripeDir, dim: night ? 0.55 : 1 });
-    const landMat = groundMaterial(scene, tex, t.build, sc, null, { base: sandy ? 'sand' : theme.land === 'city' ? 'concrete' : 'grass', target: sandy || theme.land === 'city' ? null : land.ground[0], dim: night ? 0.3 : 1, stripeDir });
+    const surfaceMat = groundMaterial(scene, tex, t.build, sc, prepareTrack(t).grid, { base: sandy ? 'sand' : 'grass', target: sandy ? null : land.verge, stripeDir }); // floodlit at night: the circuit's ground takes the full light
+    const landMat = groundMaterial(scene, tex, t.build, sc, null, { base: sandy ? 'sand' : theme.land === 'city' ? 'concrete' : 'grass', target: sandy || theme.land === 'city' ? null : land.ground[0], dim: night ? 0.12 : 1, stripeDir }); // beyond the circuit at night: moonlight (LibreCorsa's floor, ~0.05 of the key)
     buildGround(ctx, root, surfaceMat, landMat);
     // The road, its lines and kerbs: seamless ribbons along the smooth curve (trackMesh.js), uv in metres, uv2 = lap and
     // lateral metres (the rubber, the asphalt patches)

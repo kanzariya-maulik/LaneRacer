@@ -3,12 +3,12 @@
 
 // Ground colours (two tones for the mown stripes), the hemisphere light's ground bounce, the verge grass
 export const LANDS = {
-    park:   { ground: ['#4b8030', '#538a36'], speck: '#3f6f27', bounce: 0x4f7a2a, verge: '#4b8030' },
-    forest: { ground: ['#3e6f29', '#467831'], speck: '#325d20', bounce: 0x3e6a22, verge: '#447631' },
+    park:   { ground: ['#647f3c', '#6b8742'], speck: '#566f33', bounce: 0x5f7a38, verge: '#69853f' },
+    forest: { ground: ['#55703a', '#5c7840'], speck: '#486131', bounce: 0x506a33, verge: '#5f7c3d' },
     dry:    { ground: ['#76863e', '#7f8e47'], speck: '#677633', bounce: 0x7a7a3a, verge: '#667e3a' },
     desert: { ground: ['#d8b98a', '#dfc294'], speck: '#c4a274', bounce: 0xb89a6a, verge: '#c9b07c' },
     dunes:  { ground: ['#b9b27a', '#c4bc86'], speck: '#8f9a55', bounce: 0x9a9460, verge: '#667e42' },
-    city:   { ground: ['#8b8d8f', '#929496'], speck: '#7a7c7e', bounce: 0x6f7378, verge: '#58803a' },
+    city:   { ground: ['#8b8d8f', '#929496'], speck: '#7a7c7e', bounce: 0x6f7378, verge: '#66843f' },
 };
 
 // Sky gradient (zenith, horizon = fog), sun colour and strength, sun height and bearing (degrees), sky light strength

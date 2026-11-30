@@ -16,7 +16,9 @@ const ENV_INTENSITY = [[-18, 0.36], [-8, 0.36], [-3, 0.42], [4, 0.7], [14, 1], [
 const EXPOSURE = [[-18, 1.85], [-8, 1.72], [-3, 1.55], [4, 1.32], [14, 1.15], [35, 1.08], [70, 1.05]];
 const FILL_SKY = 0xc4d8ee, FILL_GROUND = 0x6b6a3a, OVERCAST_SUN = 0xe6e8ea, OVERCAST_FOG = 0xb2b6ba, OVERCAST_FILL_SKY = 0xc6cad0;
 const FOG_DENSITY_M = 0.00035;
-const GRADE_CONTRAST = 0.12, GRADE_SATURATION = 0.18;
+// no saturation boost: AgX (LibreCorsa's tone mapper) desaturates bright colours and their +18 % makes up for it; the
+// Khronos neutral mapper here keeps hues, so the same boost made the grass neon
+const GRADE_CONTRAST = 0.08, GRADE_SATURATION = 0;
 // LibreCorsa's turbidity; Rayleigh 3 not 1.8: Babylon's Preetham sky emitted as raw HDR (tone mapped with the frame) read
 // grey at 1.8, where three.js's tone maps itself bluer
 const SKY_TURBIDITY = 2.8, SKY_RAYLEIGH = 3;
@@ -44,6 +46,13 @@ function colorCurve(keys, x) {
 }
 
 // The light for a sun `elevation` degrees up and `cloud` cover (0..1). sc: world units a metre (fog density)
+// A circuit raced under lights, as LibreCorsa's VENUE_NIGHT_LOOK (src/lib/render/venue-night-lighting.ts): one near-white
+// key high overhead (the masts all round, as one light), a faint sky fill, the night sky's environment, and the floodlit
+// corridor's even light (venue-night-lighting.ts adds it as irradiance along the road: masts on both sides) for the
+// circuit's ground; away from it, moonlight. Intensities in three.js units (divided by pi where they're used)
+export const FLOODLIT = { keyColor: 0xf3f1ff, keyIntensity: 2.65, keyElevationDeg: 62, fillIntensity: 0.14, environmentIntensity: 0.36, exposure: 1.28, fogColor: 0x0b1020, corridor: [0.55, 0.58, 0.66] };
+export const floodHex = hex;
+
 export function daylight(elevation, cloud = 0, sc = 1) {
     const cl = Math.min(1, Math.max(0, cloud)), overcast = Math.pow(cl, 1.5);
     return {

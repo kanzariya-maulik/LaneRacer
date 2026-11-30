@@ -235,7 +235,7 @@ export function buildScenery(ctx, scen) {
         return m;
     }, scen.buildings.map((b) => ({
         x: b.x, y: groundY(b.x, b.y) + ((b.h - 6) / 2) * sc, z: b.y, angle: -b.angle, sx: b.w * sc, sy: (b.h + 6) * sc, sz: b.d * sc,
-        color: (town ? PALETTES.town : PALETTES.sky)[Math.floor(b.tone * 7) % 7],
+        color: ((list) => list[Math.floor(b.tone * list.length) % list.length])(town ? PALETTES.town : PALETTES.sky), // (sky has 6: a % 7 index left one in 7 uncoloured, and the world build threw)
     })));
 
     // Grandstands: the stand, and its seat deck full of people

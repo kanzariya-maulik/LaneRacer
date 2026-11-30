@@ -38,11 +38,12 @@ import { GradientMaterial } from '@babylonjs/materials/gradient/gradientMaterial
 import { LEVELS } from '../quality.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
-import { daylight } from './lighting.js';
+import { daylight, FLOODLIT, floodHex } from './lighting.js';
 
 const SHADOW_REACH_M = 300; // cascades over the first 300 m of view: crisp on the car and kerbs, still there on far stands
 const SKY_SIZE = 0.9;       // the sky box, as a share of the camera's far plane (inside it, outside everything else)
-const SKY_RADIANCE = 0.08;  // the Preetham sky's radiance at this scene's exposure (LibreCorsa's SKY_RADIANCE_SCALE, 0.15 for three's)
+const SKY_RADIANCE = 0.15;  // the Preetham sky's radiance at this scene's exposure: LibreCorsa's SKY_RADIANCE_SCALE (at 0.08 the sky read
+                            // darker than the sunlit road, where photos and F1 25 have it twice as bright)
 
 // The environment bake's sky: zenith to horizon above, the ground's colour below (linear colours, unlit)
 Effect.ShadersStore.skyLightVertexShader = `precision highp float;
@@ -171,6 +172,15 @@ export class Stage {
         for (const m of meshesOf(node)) this.shadows.removeShadowCaster(m, false);
     }
 
+    // The world's materials compiled: true when that changed the chain (SSR joined)
+    worldBuilt() {
+        if (this.worldUp) return false;
+        this.worldUp = true;
+        if (!this.Q?.effects.includes('ssr')) return false;
+        this.buildPost(this.Q.effects);
+        return true;
+    }
+
     buildPost(effects) {
         for (const p of this.pipelines) p.dispose();
         this.pipelines = [];
@@ -183,7 +193,9 @@ export class Stage {
             Object.assign(ao, { radius: 0.6 * this.scale, totalStrength: 0.9, samples: 16, maxZ: 250 * this.scale, expensiveBlur: true });
             this.pipelines.push(ao);
         }
-        if (has('ssr')) {
+        // SSR made before the world's materials (configure runs ahead of the world) left them without its depth binding on
+        // WebGPU ("Texture depthSampler not found": Ultra never drew a frame): only once a world is in (worldBuilt)
+        if (has('ssr') && this.worldUp) {
             const ssr = new SSRRenderingPipeline('ssr', scene, [camera], false);
             Object.assign(ssr, { thickness: 0.5 * this.scale, strength: 0.6, reflectionSpecularFalloffExponent: 2, maxDistance: 400 * this.scale, step: 1 * this.scale, enableAutomaticThicknessComputation: true, blurDispersionStrength: 0.02 });
             this.pipelines.push(ssr);
@@ -253,22 +265,22 @@ export class Stage {
             envHorizon = Color3.Lerp(hor, L.fogColor, 0.5); // the haze on the horizon lights the scene too
             envGround = Color3.FromHexString('#3a3833').scale(0.6); // LibreCorsa's stand-in tarmac and grass, in the sky's light
             this.skyLook = L;
-        } else { // floodlit night (themes.js NIGHTS, three.js units: Lambert's 1 / pi undone)
-            this.sun.diffuse = this.sun.specular = color3(sky.sun);
-            this.sun.intensity = sky.power / Math.PI;
-            this.fill.direction = new Vector3(toSun.x, -toSun.y, toSun.z);
-            this.fill.diffuse = color3(sky.sun);
-            this.fill.intensity = (sky.power * 0.6) / Math.PI;
-            this.hemi.diffuse = Color3.Lerp(top, Color3.White(), 0.5);
-            this.hemi.groundColor = color3(sky.bounce ?? 0x4f7a2a);
-            this.hemi.intensity = (sky.hemi * 0.6) / Math.PI;
-            scene.fogColor = hor;
+        } else { // floodlit night: LibreCorsa's venue look (lighting.js FLOODLIT); the theme gives the sky and the bearing
+            const F = FLOODLIT, ke = (F.keyElevationDeg * Math.PI) / 180, key = new Vector3(Math.cos(ke) * Math.sin(az), Math.sin(ke), Math.cos(ke) * Math.cos(az));
+            this.sun.direction = key.negate();
+            this.sun.diffuse = this.sun.specular = floodHex(F.keyColor);
+            this.sun.intensity = F.keyIntensity / Math.PI;
+            this.fill.intensity = 0;
+            // the corridor's even floodlight plus the sky fill, from above and below alike (it is the masts' spill, not a sky)
+            this.hemi.diffuse = this.hemi.groundColor = new Color3(...F.corridor);
+            this.hemi.intensity = (1 + F.fillIntensity) / Math.PI;
+            scene.fogColor = floodHex(F.fogColor);
             this.fogDensity = 0;
-            ip.exposure = (sky.exposure ?? 0.5) / 0.6;
-            ip.contrast = 1;
-            if (ip.colorCurves) ip.colorCurves.globalSaturation = 5;
-            envIntensity = 0.6;
-            envTop = envHorizon = envGround = color3(0x707880); // an even floodlit grey: the black dome left every car a black shape
+            ip.exposure = F.exposure;
+            ip.contrast = 1 + 0.08;
+            if (ip.colorCurves) ip.colorCurves.globalSaturation = 0;
+            envIntensity = F.environmentIntensity;
+            envTop = top; envHorizon = hor; envGround = Color3.FromHexString('#3a3833').scale(0.6); // the night sky lights the paint
         }
         this.applyFog();
         scene.clearColor = new Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);

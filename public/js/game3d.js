@@ -638,6 +638,9 @@ async function getReady() {
     if (!alive()) return;
     try { await compileCars(carCtx, Object.values(cars)); } catch (e) { console.warn('compile', e); }
     if (!alive()) return;
+    await scene.whenReadyAsync(); // every material and texture of the world in: before, the start lights came on over a black road
+    if (!alive()) return;
+    if (stage.worldBuilt()) { await scene.whenReadyAsync(); if (!alive()) return; } // screen-space reflections join once the world's materials are compiled
     await nextFrame();
     socket.emit('world_drawn'); // the server holds the formation lap and the start lights for this
 }
