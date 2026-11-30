@@ -38,17 +38,19 @@ const LINE_GRIP = 0.98;
 const latMax = (v) => LINE_GRIP * C.LAT_ASSIST * C.MU * (C.G + DOWN * v * v);
 const drag = (v) => (0.5 * C.RHO * C.CDA * v * v) / C.MASS + C.ROLL_G * C.G;
 
-function cornerSpeed(k) {
-    if (k * MAX_SAFE * MAX_SAFE <= latMax(MAX_SAFE)) return MAX_SAFE;
+// g2: the share of the model's grip the corner holds (a calibrated corner s× the model's speed: s²)
+function cornerSpeed(k, g2 = 1) {
+    if (k * MAX_SAFE * MAX_SAFE <= latMax(MAX_SAFE) * g2) return MAX_SAFE;
     let lo = 0, hi = MAX_SAFE;
-    for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; if (m * m * k <= latMax(m)) lo = m; else hi = m; }
+    for (let it = 0; it < 40; it++) { const m = (lo + hi) / 2; if (m * m * k <= latMax(m) * g2) lo = m; else hi = m; }
     return lo;
 }
 
 // Speed along a line: corner limits, then forward (drive) and backward (brake) passes, twice round so the lap wraps
 function profile(L, scale, cap, scaleBy = null) {
     const n = L.length, k = curvatures(L, scale);
-    const vmax = k.map((x, i) => Math.min(cornerSpeed(x) * (scaleBy ? scaleBy[i] : 1), cap ? cap[i] : Infinity, MAX_SAFE));
+    // A calibrated corner: s× the model's speed, and never past s² its grip (slowed down, the car also loses downforce)
+    const vmax = k.map((x, i) => { const s = scaleBy ? scaleBy[i] : 1; return Math.min(cornerSpeed(x) * s, cornerSpeed(x, s * s), cap ? cap[i] : Infinity, MAX_SAFE); });
     const v = vmax.slice();
     const ds = L.map((p, i) => Math.hypot(L[(i + 1) % n].x - p.x, L[(i + 1) % n].y - p.y) / scale);
     const grip = (i, vi) => latMax(vi) * (scaleBy ? scaleBy[i] ** 2 : 1); // a corner calibrated s× faster holds s²× the model's grip
