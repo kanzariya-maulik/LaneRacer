@@ -12,6 +12,7 @@ import { PBRMetallicRoughnessBlock } from '@babylonjs/core/Materials/Node/Blocks
 import { ReflectionBlock } from '@babylonjs/core/Materials/Node/Blocks/PBR/reflectionBlock.js';
 import { FogBlock } from '@babylonjs/core/Materials/Node/Blocks/Dual/fogBlock.js';
 import { TextureBlock } from '@babylonjs/core/Materials/Node/Blocks/Dual/textureBlock.js';
+import { ImageSourceBlock } from '@babylonjs/core/Materials/Node/Blocks/Dual/imageSourceBlock.js';
 import { AddBlock } from '@babylonjs/core/Materials/Node/Blocks/addBlock.js';
 import { SubtractBlock } from '@babylonjs/core/Materials/Node/Blocks/subtractBlock.js';
 import { MultiplyBlock } from '@babylonjs/core/Materials/Node/Blocks/multiplyBlock.js';
@@ -29,6 +30,7 @@ import { VectorMergerBlock } from '@babylonjs/core/Materials/Node/Blocks/vectorM
 import { SimplexPerlin3DBlock } from '@babylonjs/core/Materials/Node/Blocks/simplexPerlin3DBlock.js';
 import { NodeMaterialSystemValues } from '@babylonjs/core/Materials/Node/Enums/nodeMaterialSystemValues.js';
 import { NodeMaterialBlockConnectionPointTypes as T } from '@babylonjs/core/Materials/Node/Enums/nodeMaterialBlockConnectionPointTypes.js';
+import { NodeMaterialBlockTargets } from '@babylonjs/core/Materials/Node/Enums/nodeMaterialBlockTargets.js';
 import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 
@@ -85,9 +87,13 @@ export class Graph {
         const out = this.block(VertexOutputBlock);
         clip.output.connectTo(out.vector);
         nm.addOutputNode(out);
+        // Everything after this is per pixel: left neutral, Babylon would work any math that needs only vertex data (the
+        // metres, the noise, the tiling) in the vertex shader and pass each result over as its own varying, past
+        // WebGPU's 16 once the shadow cascades take theirs. Only the world position, normal and uvs cross over
+        this.perPixel = true;
     }
 
-    block(Kind) { return new Kind(Kind.name); }
+    block(Kind) { const k = new Kind(Kind.name); if (this.perPixel) k.target = NodeMaterialBlockTargets.Fragment; return k; }
     system(value) { const k = new InputBlock(`sys${value}`); k.setAsSystemValue(value); return k.output; }
     attribute(name, type) {
         if (!this.attrs[name]) { const k = new InputBlock(name); k.setAsAttribute(name); this.attrs[name] = new Val(this, k.output, type); }
@@ -147,10 +153,13 @@ export class Graph {
         this.vec3(p.x, p.y, 0).point.connectTo(k.seed);
         return new Val(this, k.output, 'f');
     }
-    // a texture at uv: { rgb, r, a } (a photo in sRGB is read as linear colour)
+    // a texture at uv: { rgb, r, a } (a photo in sRGB is read as linear colour). Every lookup of one image shares one
+    // ImageSourceBlock, so the shader binds it once however often it is sampled (WebGPU allows 16 per stage by default)
     texture(tex, uv, { linear = false } = {}) {
         const k = this.block(TextureBlock);
-        k.texture = tex;
+        let src = (this.sources ||= new Map()).get(tex);
+        if (!src) { src = new ImageSourceBlock('image'); src.texture = tex; this.sources.set(tex, src); }
+        src.source.connectTo(k.source);
         k.convertToLinearSpace = linear;
         uv.point.connectTo(k.uv);
         return { rgb: new Val(this, k.rgb, 'v3'), r: new Val(this, k.r, 'f'), a: new Val(this, k.a, 'f') };

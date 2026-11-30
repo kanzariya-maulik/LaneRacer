@@ -11,6 +11,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
+import { Material } from '@babylonjs/core/Materials/material.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
@@ -33,9 +34,11 @@ const KERB_COLORS = { red: '#d62828', white: '#f2f2f2', green: '#1f8a3b', yellow
 const FAR_LAND_M = 20000; // the land beyond the grid reaches the horizon (the fog hides its end)
 
 // A mesh from flat arrays (world units), normals computed as the triangles are wound (counter-clockwise from the front,
-// right-handed, as trackMesh.js and ground.js build them)
+// right-handed, as trackMesh.js and ground.js build them). A right-handed scene's new Mesh expects clockwise fronts
+// (Babylon's own builders), so the mesh is told its data's winding
 function meshFrom(scene, name, parent, { position, index, uv = null, uv2 = null, color = null }, material) {
     const mesh = new Mesh(name, scene, parent), vd = new VertexData();
+    mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
     vd.positions = position; vd.indices = index;
     if (uv) vd.uvs = uv;
     if (uv2) vd.uvs2 = uv2;
