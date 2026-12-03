@@ -20,7 +20,7 @@ import { rubberLevel } from './rubber.js';
 import { slotFrame, FORM_SETTLE_M, FORM_SNAP_M } from './sim/drive.js';
 import { themeOf, LANDS, SKIES, nightOf } from './themes.js';
 import { SnapshotBuffer, RenderClock, sample, samplePresent, decodeFlags } from './netsync.js';
-import { decodeFast } from './netcodec.js';
+import { decodeFast, saneFast, staleFormat } from './netcodec.js';
 const driverOf = (id) => window.driverOf(id); // lobby player or AI driver (socket.js)
 import { Predictor, STEP_S } from './predict.js';
 import { stewardText } from './steward.js';
@@ -598,12 +598,22 @@ const presentClock = new RenderClock(); // 'present' mode time: server now, ease
 // The remote cars' clocks run on real elapsed time: the frame's dt is clamped at 0.1 s, and after a longer frame the
 // present clock fell that far behind and eased back at 5%, drawing everyone metres behind the server for seconds
 let netAt = null;
+// The server speaks another packet format: reload once for its code; if that didn't help (a cache), say so.
+// The first good packet clears the mark, so a later deploy in the same tab reloads again
+let staleTried = !!sessionStorage.getItem('lanrace-stale');
+function staleCode() {
+    if (!sessionStorage.getItem('lanrace-stale')) { sessionStorage.setItem('lanrace-stale', '1'); location.reload(); return; }
+    if (!$('race-msg').classList.contains('hidden') && $('race-msg').textContent.startsWith('Game updated')) return;
+    window.showBanner?.('Game updated: reload the page (Ctrl+Shift+R)');
+}
 function applyNet(nowS) {
     const dt = netAt === null ? 0 : Math.max(0, nowS - netAt);
     netAt = nowS;
     const myIdx = clientState.netIndex[clientState.me];
     for (const [raw, at] of clientState.netIn.splice(0)) {
-        const pkt = raw instanceof ArrayBuffer ? decodeFast(raw) : raw;
+        const pkt = raw instanceof ArrayBuffer ? decodeFast(raw) : saneFast(raw) ? raw : null;
+        if (!pkt && raw instanceof ArrayBuffer && staleFormat(raw)) staleCode();
+        if (pkt && staleTried) { staleTried = false; sessionStorage.removeItem('lanrace-stale'); }
         if (pkt) window.lanraceDebug?.trace?.('pkt', pkt, at); // ?stats=1: a recorder may log every server packet
         if (!pkt || !netBuf.push(pkt, at) || !predictor || myIdx === undefined) continue; // duplicate / stale: dropped
         const mine = netBuf.latest().s === pkt.s && netBuf.latest().cars.get(myIdx);
@@ -656,17 +666,44 @@ function applyNet(nowS) {
 // The countdown counts as quiet: cars are frozen and the lights wait, so a model the lobby didn't get to (a slow laptop, a
 // quick start) still replaces the procedural car before lights out
 const quiet = () => !['QUALIFYING', 'RACE'].includes(clientState.status);
+
+// Boot screen (index.html #boot): stage n of 5 lit, then green and a fade once the garage car is drawn. Never longer than
+// BOOT_MAX_MS (a model that never comes: the procedural car is drawn anyway), nor over a session's own loading screen
+const BOOT_MAX_MS = 20000;
+let bootAt = 1;
+function boot(n, stage) {
+    const el = document.getElementById('boot');
+    if (!el || el.classList.contains('ready') || n <= bootAt) return;
+    bootAt = n;
+    el.querySelectorAll('.bt-gantry i').forEach((i, k) => i.classList.toggle('on', k < n));
+    document.getElementById('bt-bar').style.transform = `scaleX(${n / 5})`;
+    document.getElementById('bt-stage').textContent = stage;
+}
+function bootDone() {
+    const el = document.getElementById('boot');
+    if (!el || el.classList.contains('ready')) return;
+    el.classList.add('ready');
+    document.getElementById('bt-bar').style.transform = 'scaleX(1)';
+    document.getElementById('bt-stage').textContent = 'Ready';
+    setTimeout(() => el.classList.add('out'), 350);
+    setTimeout(() => el.remove(), 900);
+}
+setTimeout(bootDone, BOOT_MAX_MS);
+boot(2, 'Building the garage');
 let teamIds = [], parsing = null;
 const asked = new Set();
 fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
+    boot(3, 'Fetching the cars');
     for (const u of carFiles(teamIds)) fetchModel(u).catch(() => {}); // the shared body, liveries, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving
     if (!quiet() || parsing || !teamIds.length) return;
     const team = [window.lobbyView?.team, ...teamIds].find((id) => id && !asked.has(id));
-    if (!asked.has('parts')) { asked.add('parts'); parsing = loadParts(scene); }
-    else if (team) { asked.add(team); parsing = loadTeamCar(scene, team); }
+    if (!asked.has('parts')) { asked.add('parts'); parsing = loadParts(scene); boot(4, 'Building the car'); }
+    else if (team) { asked.add(team); parsing = loadTeamCar(scene, team); boot(5, 'Painting the livery'); }
+    // the garage's own car parsed: the next frame draws it, then the boot screen goes
+    if (team && asked.size === 2) parsing?.finally(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
     parsing?.finally(() => { parsing = null; });
 }
 
@@ -1549,7 +1586,11 @@ window.showQualiBreak = (d) => {
     box.classList.remove('hidden');
 };
 
+// app.js on leaving the lobby, before game_init: the loading screen with only the circuit's name
+window.loadingSoon = (name) => { if (!loading.open) loading.show({ name }); };
+
 window.initGameVisuals = () => {
+    bootDone(); // joined mid-session: the session's own loading screen takes over
     netBuf = new SnapshotBuffer();
     // New session: predict from the new grid (reset on our first entry); spectators never get one, so never predict
     predictor?.dispose(); // the last session's physics world

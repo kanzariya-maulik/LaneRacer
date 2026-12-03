@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { encodeFast, decodeFast } = require('../public/js/netcodec.js');
+const { encodeFast, decodeFast, saneFast, staleFormat } = require('../public/js/netcodec.js');
 
 test('binary fast update round-trips every field within its rounding', () => {
     // ... and format 2's rigid body: height, tilt (quaternion x y z), vertical speed, spin
@@ -43,4 +43,34 @@ test('random bytes and an older format never throw, finish fast, and decode only
         if (out) assert.ok(out.c.length === b[21] && b.length >= 22 + 52 * b[21]);
     }
     assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+});
+
+test('a packet carrying NaN or Infinity in a float field is dropped', () => {
+    const e = [1, 10, 20, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.2, 0, 0, 0, 0, 0, 0, 0];
+    const good = Buffer.from(encodeFast({ s: 1, t: 1, g: 1, c: [e] }));
+    assert.ok(decodeFast(good));
+    const car = good.length - 52;
+    for (const off of [4, 8, 12, 34]) for (const bad of [NaN, Infinity, -Infinity]) {
+        const b = Buffer.from(good);
+        b.writeFloatLE(bad, car + off);
+        assert.strictEqual(decodeFast(b), null, `offset ${off} = ${bad}`);
+    }
+});
+
+test('plain-object packets pass the same finite check as binary ones', () => {
+    const car = [1, 10, 20, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.2];
+    assert.ok(saneFast({ s: 1, c: [car] }));
+    for (const i of [1, 2, 3, 15]) for (const bad of [NaN, Infinity, '5', null]) {
+        const c = car.slice(); c[i] = bad;
+        assert.strictEqual(saneFast({ s: 1, c: [c] }), false, `index ${i} = ${bad}`);
+    }
+    for (const bad of [null, {}, { c: 'x' }, { c: [null] }, { c: [[]] }]) assert.strictEqual(saneFast(bad), false);
+});
+
+test('a binary packet of another format is told apart from a corrupt one', () => {
+    const good = Buffer.from(encodeFast({ s: 1, t: 1, g: 1, c: [] }));
+    assert.strictEqual(staleFormat(good), false);
+    const old = Buffer.from(good); old[0] = 2;
+    assert.strictEqual(staleFormat(old), true);
+    assert.strictEqual(staleFormat(new ArrayBuffer(0)), false);
 });

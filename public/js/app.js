@@ -545,6 +545,9 @@ window.handleStatusChange = (status) => {
     const me = clientState.players[clientState.me];
     if (!me) return; // visitors who haven't joined stay in the lobby
 
+    // Leaving the lobby: the server builds the session for a few seconds before game_init brings the circuit, so the
+    // loading screen goes up now, over the empty world (game_init restarts it with the drawing)
+    if (!screenLobby.classList.contains('hidden')) window.loadingSoon?.(setTrack.selectedOptions[0]?.textContent);
     screenLobby.classList.add('hidden');
     screenGame.classList.remove('hidden');
     spOverlay.classList.toggle('hidden', !me.isSpectating);

@@ -55,5 +55,16 @@ export function decodeFast(buf) {
             d.getFloat32(o + 34, true), ...[0, 1, 2].map((k) => d.getInt16(o + 38 + 2 * k, true) / 32767),
             d.getInt16(o + 44, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 46 + 2 * k, true) / 500)];
     }
-    return { s: d.getUint32(1, true), t: d.getFloat64(5, true), g: d.getFloat64(13, true), c };
+    const pkt = { s: d.getUint32(1, true), t: d.getFloat64(5, true), g: d.getFloat64(13, true), c };
+    return saneFast(pkt) ? pkt : null;
+}
+
+// Every car's x, y, angle and height finite: a corrupt or hostile packet (binary, or a plain object from the
+// Socket.IO fallback) would otherwise put NaN into the remote car's pose
+export const saneFast = (pkt) => Array.isArray(pkt?.c) && pkt.c.every((e) => Array.isArray(e) && [1, 2, 3, 15].every((i) => Number.isFinite(e[i])));
+
+// A binary packet of another format: this page's code and the server's differ (a deploy without a restart)
+export function staleFormat(buf) {
+    const b = ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf);
+    return b.length > 0 && b[0] !== VERSION;
 }

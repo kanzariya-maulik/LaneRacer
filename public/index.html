@@ -20,6 +20,15 @@
 
     <!-- The 3D view: the race, or in the lobby the showroom car (game3d.js); both screens sit over it -->
     <canvas id="game-canvas"></canvas>
+    <!-- Boot: up from the first paint until the garage car is drawn (game3d.js boot()); the race loading's look, its own screen -->
+    <div id="boot" role="status" aria-live="polite">
+        <div class="bt-wrap">
+            <div class="lb-brand bt-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
+            <div class="bt-gantry" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+            <div class="bt-track" aria-hidden="true"><b id="bt-bar"></b></div>
+            <p id="bt-stage">Starting the engine</p>
+        </div>
+    </div>
 
     <!-- LOBBY: step 1 the garage (name + team), step 2 the race lobby (grid, session, chat); app.js sets data-step -->
     <div id="lobby-screen" class="screen" data-step="garage">

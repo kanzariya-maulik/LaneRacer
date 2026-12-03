@@ -22,3 +22,7 @@ __pycache__/
 
 # Browser bundle (npm run build)
 public/dist/
+
+# Livery sources: third-party renders and logos, not redistributed
+scripts/cars/liveries2023/
+scripts/cars/logos/

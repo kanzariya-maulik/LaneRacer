@@ -362,12 +362,12 @@ body.touch #cam-btn { display: block; position: absolute; right: var(--pad); bot
     #countdown-overlay.tick #countdown-text, #fl-card, .rr-card, #pit-limiter::before, #rev-lights.flash i { animation: none; }
 }
 
-/* Race loading (js/loading.js), as LibreCorsa's LoadingScreen: void black, the circuit echoed in carbon contour rings,
-   the percentage over the five-column gantry, a meter (cyan while loading, green when ready), the tip, the makers; the
-   circuit drawing itself in volt on the right. Over everything from game_init until the player continues */
+/* Race loading (js/loading.js), laid out as LibreCorsa's LoadingScreen in LanRace's colours (lobby.css): ink black, the
+   circuit echoed in carbon contour rings, the percentage over the five-column gantry, a meter (red while loading, green
+   when ready), the tip, the makers; the circuit drawing itself in race red on the right. Over everything from game_init until the player continues */
 #loading {
-    --void: #08090d; --chalk: #f5f7fa; --fog: #c5cbd8; --slate: #8e96aa; --line: #262b3d; --carbon: #11131a; --titanium: #1b1f2b;
-    --volt: #ccff00; --cyan: #00e5ff; --green: #00e676; --crimson: #ff2a3c; --red: #e10600;
+    --void: #0a0c10; --chalk: #f4f5f7; --fog: #a3acb7; --slate: #7d8691; --line: #23262c; --carbon: #111318; --titanium: #1a1d23;
+    --volt: #e10600; --cyan: #e10600; --green: #19c37d; --crimson: #e10600; --red: #e10600;
     position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; overflow-y: auto; background: var(--void); color: var(--chalk);
     font-family: 'Saira', 'Outfit', system-ui, sans-serif; font-variant-numeric: tabular-nums; transition: opacity 0.5s ease;
 }
@@ -423,9 +423,10 @@ body.touch #cam-btn { display: block; position: absolute; right: var(--pad); bot
    (display: italic caps; data: tabular figures; labels: 9 px caps at 0.18em). Overrides the plates above.
    ====================================================================================================================== */
 #game-screen {
-    --lc-void: #08090d; --lc-chalk: #f5f7fa; --lc-fog: #c5cbd8; --lc-slate: #8e96aa; --lc-well: #050608; --lc-line: #262b3d;
-    --lc-titanium: #1b1f2b; --lc-carbon: #11131a; --lc-volt: #ccff00; --lc-cyan: #00e5ff; --lc-green: #00e676; --lc-crimson: #ff2a3c;
-    --lc-purple: #b845ff; --lc-amber: #ffb300;
+    /* LanRace's colours (lobby.css): race red the accent, info blue the shift and top revs, green go, purple best */
+    --lc-void: #0a0c10; --lc-chalk: #f4f5f7; --lc-fog: #a3acb7; --lc-slate: #7d8691; --lc-well: #050608; --lc-line: #23262c;
+    --lc-titanium: #1a1d23; --lc-carbon: #111318; --lc-volt: #e10600; --lc-cyan: #3d8bff; --lc-green: #19c37d; --lc-crimson: #e10600;
+    --lc-purple: #a24bf2; --lc-amber: #ffb21f;
     --lc-glass: rgba(8, 9, 13, 0.84); --lc-pop: 0 0.5em 1.5em rgba(0, 0, 0, 0.45); --lc-edge: clamp(14px, 2.2vw, 24px);
 }
 .lc-lbl { font-size: max(11px, 0.5625em); font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--lc-slate); line-height: 1; }
@@ -447,7 +448,7 @@ body.quali #tt-head { display: flex; } /* qualifying: the session clock line sta
 .tt-team { width: 3px; height: 1em; border-radius: 2px; }
 .tt-name { font-size: 0.8125em; font-weight: 800; font-style: italic; letter-spacing: 0.04em; min-width: 0; max-width: none; }
 .tt-gap { min-width: 4.3em; font-size: 0.75em; font-weight: 700; }
-#leaderboard-list li.me { background: var(--lc-volt); color: var(--lc-void); }
+#leaderboard-list li.me { background: var(--lc-chalk); color: var(--lc-void); } /* F1 broadcast: the followed driver on white */
 #leaderboard-list li.me .tt-pos, #leaderboard-list li.me .tt-gap { color: rgba(8, 9, 13, 0.6); }
 #leaderboard-list li.me .tt-team { background: var(--lc-void) !important; }
 #leaderboard-list li.me .tt-tyre { color: var(--lc-void); }
@@ -504,19 +505,19 @@ body.quali #tt-head { display: flex; } /* qualifying: the session clock line sta
 #rev-lights i.on { opacity: 1; }
 #rev-lights i.on:nth-child(-n+5) { background: var(--lc-green); }
 #rev-lights i.on:nth-child(n+6):nth-child(-n+10) { background: var(--lc-crimson); }
-#rev-lights i.on:nth-child(n+11) { background: #7a5cff; }
+#rev-lights i.on:nth-child(n+11) { background: var(--lc-cyan); }
 #rev-lights.flash i { opacity: 1; background: var(--lc-cyan); animation: revflash 0.12s steps(1) infinite; }
 @keyframes revflash { 50% { opacity: 0.14; } }
-.dl-gear { width: 2.75em; height: 2.75em; display: grid; place-items: center; border-radius: 0.375em; background: var(--lc-volt); color: var(--lc-void); transition: background-color 75ms; }
+.dl-gear { width: 2.75em; height: 2.75em; display: grid; place-items: center; border-radius: 0.375em; background: var(--lc-volt); color: var(--lc-chalk); transition: background-color 75ms; }
 #cluster.shift .dl-gear { background: var(--lc-cyan); }
 #hud-gear { font-size: 2.125em; font-weight: 800; font-style: italic; line-height: 1; color: inherit; }
 .dl-aids { height: 1em; display: flex; align-items: center; gap: 0.75em; }
-.dl-lamp { font-size: max(11px, 0.5625em); font-weight: 700; letter-spacing: 0.14em; color: #5b6275; }
+.dl-lamp { font-size: max(11px, 0.5625em); font-weight: 700; letter-spacing: 0.14em; color: #4b5058; }
 .dl-lamp.on { color: var(--lc-amber); }
 .dl-dock { display: flex; gap: 0.375em; }
 #drs-badge { color: var(--lc-slate); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
-#drs-badge.drs-avail { color: var(--lc-cyan); box-shadow: inset 0 0 0 1px var(--lc-cyan); }
-#drs-badge.drs-open { color: var(--lc-void); background: var(--lc-cyan); box-shadow: none; }
+#drs-badge.drs-avail { color: var(--lc-green); box-shadow: inset 0 0 0 1px var(--lc-green); }
+#drs-badge.drs-open { color: var(--lc-void); background: var(--lc-green); box-shadow: none; }
 #drs-hint { bottom: -1.4em; }
 /* Cockpit: the wheel shows gear and revs; the dial stays, beside it */
 body.view-cockpit #hud-bottom { left: auto; right: calc(var(--lc-edge) + 15em); transform: none; }
@@ -542,3 +543,23 @@ body.view-cockpit #hud-bottom { left: auto; right: calc(var(--lc-edge) + 15em); 
 .cs-pct { fill: var(--lc-chalk); font-size: 11.5px; font-weight: 700; font-family: 'Saira', system-ui, sans-serif; }
 .cs-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding: 0.375em 0.125em 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 #cs-compound { width: 1.4em; height: 1.4em; font-size: 0.8em; }
+
+/* Boot (index.html #boot, game3d.js boot()): from the first paint until the garage car is drawn. The race loading's
+   language in LanRace's colours: ink black, the brand, a five-light gantry filling red stage by stage, a meter, the stage;
+   all green when the garage is in, then a fade */
+#boot { --red: #e10600; position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #14171d, #0a0c10 70%);
+    color: #f4f5f7; transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1); font-family: 'Saira', 'Outfit', sans-serif;
+    animation: btGiveUp 0.5s 25s forwards; } /* the game's script never ran (a failed download): the page underneath anyway */
+@keyframes btGiveUp { to { opacity: 0; visibility: hidden; } }
+#boot.out { opacity: 0; pointer-events: none; }
+.bt-wrap { display: flex; flex-direction: column; align-items: center; gap: 1.6rem; width: min(360px, 80vw); }
+.bt-brand { font-size: 2rem; }
+.bt-gantry { display: flex; gap: 0.6rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: #050608; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.bt-gantry i { width: 22px; height: 22px; border-radius: 50%; background: #1a1d23; box-shadow: inset 0 1px 2px #0a0c10; transition: background 0.2s, box-shadow 0.2s; }
+.bt-gantry i.on { background: #e10600; box-shadow: 0 0 16px #e10600; }
+#boot.ready .bt-gantry i { background: #19c37d; box-shadow: 0 0 14px #19c37d; }
+.bt-track { width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+#bt-bar { display: block; height: 100%; background: #e10600; transform: scaleX(0.2); transform-origin: left; transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s; }
+#boot.ready #bt-bar { background: #19c37d; }
+#bt-stage { margin: 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: #a3acb7; }
+@media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-gantry i { transition: none; } }
