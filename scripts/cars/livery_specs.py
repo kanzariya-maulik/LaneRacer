@@ -16,6 +16,8 @@ Ops:
   ("move", "lr", (y0, y1, z0, z1), dz or (dy, dz) or (dy, dz, scale))   side photos ('l', 'r' or both): move the
       lettering in the box off the shared body's shoulder or sidepod recess onto a flat panel, scaled about the
       box's centre (a word longer than the panel: scale < 1)
+  ("move", "lr", box, (dy, dz, scale), ("#rrggbb", tolerance))   the same for paint of one colour only (RGB distance
+      under tolerance, 0-1.7): one of two touching words; it sees what earlier moves laid down
 """
 
 

@@ -124,7 +124,7 @@ class Game {
         this.doneSectors = [null, null, null]; // bests from completed valid laps only (kept if the driver leaves)
         this.doneSectorIds = [null, null, null];
         this.fastestLap = null;                // { id, time, lap }: purple lap, valid laps only
-        this.lastDetect = [];                  // per DRS zone: the last car across its detection point { id, at }
+        this.lastDetect = [];                  // per DRS zone: the cars across its detection point in the last 2 s { id, at }
 
         const cpCount = track.checkpoints.length;
         this.players = {};
@@ -490,17 +490,26 @@ class Game {
     // The driver opens it with the button; braking or leaving the zone closes it.
     updateDrs(p, prevS, curS) {
         const t = this.track, total = t.cum[t.path.length], race = this.mode === 'race';
-        const passed = (x) => {
+        // when in this tick the car crossed x (null: it didn't): within the tick, so two cars across in the same tick
+        // are ordered by who crossed first, not by which the server moved first
+        const crossedAt = (x) => {
             const step = (curS - prevS + total) % total, d = (x - prevS + total) % total;
-            return step < total / 2 && d > 0 && d <= step;
+            return step < total / 2 && d > 0 && d <= step ? this.time + this.dt * (d / step - 1) : null;
         };
         const inZone = (z) => (z.startS <= z.endS ? curS >= z.startS && curS < z.endS : curS >= z.startS || curS < z.endS);
         let available = false;
         t.drsZones.forEach((z, k) => {
-            if (race && !p.inPit && passed(z.detectS)) { // pit lane: not racing, gives and gets nothing
-                const last = this.lastDetect[k];  // re-crossing after a spin: not within 1 s of yourself
-                p.drsEligible[k] = !!last && last.id !== p.id && this.time - last.at <= DRS_GAP_S;
-                this.lastDetect[k] = { id: p.id, at: this.time };
+            const at = race ? crossedAt(z.detectS) : null;
+            if (at !== null && p.inPit) p.drsEligible[k] = false; // pit lane: not racing, gives and gets nothing (nor keeps last lap's)
+            else if (at !== null) {
+                // within 1 s of a car that crossed before it (a re-crossing after a spin: not of itself)
+                const seen = (this.lastDetect[k] ||= []);
+                p.drsEligible[k] = seen.some((c) => c.id !== p.id && this.players[c.id] && c.at <= at && at - c.at <= DRS_GAP_S); // a dead heat: the later moved
+                for (const c of seen) { // a car moved earlier this tick but across after this one: it now has a car ahead
+                    if (c.id !== p.id && c.at > at && c.at - at <= DRS_GAP_S && this.players[c.id]) this.players[c.id].drsEligible[k] = true;
+                }
+                seen.push({ id: p.id, at });
+                while (seen.length && seen[0].at < this.time - 2 * DRS_GAP_S) seen.shift(); // only the last 2 s matter
             }
             if (inZone(z) && !p.inPit && (!race || (p.lap >= 1 && p.drsEligible[k]))) available = true;
         });

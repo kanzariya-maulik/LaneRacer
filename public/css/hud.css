@@ -473,8 +473,14 @@ body.quali #tt-head { display: flex; } /* qualifying: the session clock line sta
 #minimap { left: var(--lc-edge); bottom: var(--lc-edge); padding: 0.5em 0.75em; box-sizing: content-box; }
 #tyre-card, #fl-card { left: var(--lc-edge); bottom: calc(var(--lc-edge) + 16em); }
 
-/* Bottom centre: the dial, 386 x 128: one sculpted dark-glass body (two pods and a raised bridge), rings in the pods */
-#hud-bottom { bottom: var(--lc-edge); }
+/* Bottom right, as the F1 games (23 to 25) lay out their HUD: the speed and gear dial in the corner, the car's tyres above it
+   where the games put the MFD, so the bottom centre stays clear for the car in the chase and T-cam views.
+   --br: the corner's right edge, left of the menu button when it shows */
+#hud { --br: var(--lc-edge); }
+#hud:has(#hud-host:not(.hidden)) { --br: calc(var(--lc-edge) + 3.2em); }
+body.touch #hud:has(#hud-host) { --br: calc(var(--pad) + 4em); } /* and left of the touch camera button, which is wider */
+/* The dial, 386 x 128: one sculpted dark-glass body (two pods and a raised bridge), rings in the pods */
+#hud-bottom { bottom: var(--lc-edge); left: auto; right: var(--br); transform: none; }
 #cluster { position: relative; font-size: 1.15em; width: 24.125em; height: 8em; background: none; border: 0; box-shadow: none; filter: drop-shadow(0 0.6em 1em rgba(0, 0, 0, 0.45)); color: var(--lc-chalk); }
 .dl-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dl-body { fill: var(--lc-void); fill-opacity: 0.86; stroke: var(--lc-chalk); stroke-opacity: 0.14; stroke-width: 1.1; stroke-linejoin: round; }
@@ -519,12 +525,14 @@ body.quali #tt-head { display: flex; } /* qualifying: the session clock line sta
 #drs-badge.drs-avail { color: var(--lc-green); box-shadow: inset 0 0 0 1px var(--lc-green); }
 #drs-badge.drs-open { color: var(--lc-void); background: var(--lc-green); box-shadow: none; }
 #drs-hint { bottom: -1.4em; }
-/* Cockpit: the wheel shows gear and revs; the dial stays, beside it */
-body.view-cockpit #hud-bottom { left: auto; right: calc(var(--lc-edge) + 15em); transform: none; }
+/* Cockpit: the games' on-screen display is off by default there (the wheel shows gear and revs): the dial stays for
+   DRS and the pedals, the car-status card goes */
+body.view-cockpit #car-status { display: none; }
+/* The formation-lap grid gauge sits on the dial: the card goes above it */
+#hud:has(#form-gauge:not(.hidden)) #car-status { bottom: calc(var(--lc-edge) + 13.4em); }
 
 /* Bottom right: car status: the car from above, a life ring per tyre (one wear for the set), the compound */
-#car-status { position: absolute; right: var(--lc-edge); bottom: var(--lc-edge); width: 14.25em; padding: 0.5em 0.625em; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.25em; color: var(--lc-chalk); }
-#hud:has(#hud-host:not(.hidden)) #car-status { right: calc(var(--lc-edge) + 3.2em); }
+#car-status { position: absolute; right: var(--br); bottom: calc(var(--lc-edge) + 10.2em); width: 14.25em; padding: 0.5em 0.625em; box-sizing: border-box; display: flex; flex-direction: column; gap: 0.25em; color: var(--lc-chalk); }
 #car-status svg { width: 100%; display: block; }
 .cs-car path, .cs-car rect, .cs-car line { stroke-linecap: round; }
 .cs-car .w { fill: none; stroke: var(--lc-chalk); stroke-opacity: 0.42; stroke-width: 1.5; }

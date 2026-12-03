@@ -818,6 +818,47 @@ test('DRS: not on lap 1, and more than 1 s behind is not enough', () => {
     assert.ok(!b.drsAvailable, '1.5 s behind is too far');
 });
 
+test('DRS: eligibility is judged afresh each lap; crossing detection in the pit lane leaves the car with none', () => {
+    const g = new Game(io, [lp('a'), lp('b', 'haas')], monza, RACE, () => {});
+    g.release();
+    const { a, b } = g.players, z = Z(), d = z.detectS, sc = monza.scale, inZone = z.startS + 50 * sc;
+    a.lap = b.lap = 1;
+    g.time = 50; g.updateDrs(a, d - sc, d + sc);
+    g.time = 50.5; g.updateDrs(b, d - sc, d + sc);
+    assert.ok(b.drsEligible[0], 'lap N: 0.5 s behind, eligible');
+    g.time = 150; g.updateDrs(a, d - sc, d + sc);           // next lap: b is in the pit lane at detection, 50 s behind
+    g.time = 200; b.inPit = true; g.updateDrs(b, d - sc, d + sc);
+    b.inPit = false; b.input = { throttle: 1, brake: 0, steer: 0, drs: true };
+    g.updateDrs(b, inZone - sc, inZone);                    // back on track in the zone
+    assert.ok(!b.drsAvailable && !b.drs, 'last lap\'s eligibility carried through the pit lane');
+});
+
+test('DRS: two cars across detection in one tick are ordered by when each crossed, not by who the server moved first', () => {
+    const g = new Game(io, [lp('a'), lp('b', 'haas')], monza, RACE, () => {});
+    g.release();
+    const { a, b } = g.players, d = Z().detectS, sc = monza.scale;
+    a.lap = b.lap = 1;
+    g.time = 60;
+    g.updateDrs(b, d - 2.5 * sc, d + 0.5 * sc);   // b crossed late in the tick: behind
+    g.updateDrs(a, d - 0.5 * sc, d + 2.5 * sc);   // a crossed early in the same tick: ahead, nobody in front of it
+    assert.ok(!a.drsEligible[0], 'the leader got DRS from the car behind it');
+    assert.ok(b.drsEligible[0], 'the car a fraction behind got none');
+});
+
+test('DRS: a car that left the race gives none; a dead heat at detection gives the second car DRS', () => {
+    const g = new Game(io, [lp('a'), lp('b', 'haas'), lp('c', 'ferrari')], monza, RACE, () => {});
+    g.release();
+    const { a, b, c } = g.players, d = Z().detectS, sc = monza.scale;
+    a.lap = b.lap = c.lap = 1;
+    g.time = 70; g.updateDrs(a, d - sc, d + sc);
+    g.removePlayer('a');
+    g.time = 70.5; g.updateDrs(b, d - sc, d + sc);
+    assert.ok(!b.drsEligible[0], 'DRS from a car no longer in the race');
+    g.time = 90; g.updateDrs(b, d - sc, d + sc);
+    g.updateDrs(c, d - sc, d + sc);                         // same tick, same spot: a dead heat
+    assert.ok(c.drsEligible[0], 'neither car of a dead heat got DRS');
+});
+
 test('DRS: free to use in the zones in qualifying', () => {
     const g = new Game(io, [lp('a')], monza, QUALI, () => {}, 'quali');
     const a = g.players.a, inZone = Z().startS + 50 * monza.scale;

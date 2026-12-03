@@ -254,11 +254,28 @@ def apply_moves(layer, moves, canvas, side):
     out = body.copy()
     H, W = body.shape[:2]
     for op in moves:
-        _, sides, (Y0, Y1, Z0, Z1), shift = op
+        _, sides, (Y0, Y1, Z0, Z1), shift = op[:4]
         if side not in sides:
             continue
         C0, C1 = int((Y0 - canvas.y0) * PX_PER_M), int((Y1 - canvas.y0) * PX_PER_M)
         R0, R1 = int((Z0 - canvas.z0) * PX_PER_M), int((Z1 - canvas.z0) * PX_PER_M)
+        if len(op) > 4:  # colour key: only paint of that colour in the box moves (one of two touching words; also
+            # lettering an earlier move laid down, which the lettering mask does not know)
+            rgb, tol = np.array(hex_rgb(op[4][0])), op[4][1]
+            keyed = np.linalg.norm(out[R0:R1, C0:C1, :3] - rgb, axis=2) < tol
+            patch = out[R0:R1, C0:C1].copy()
+            patch[:, :, 3:4] = box_blur(keyed.astype(np.float32)[:, :, None], 1)[:, :, :1]
+            # the old place, the letters' soft edges too, back to the text-free copy; where that is well brighter than
+            # the box's plain paint (filled in grey from a white word alongside), the plain paint's median instead
+            wide = box_blur(np.pad(keyed, 4).astype(np.float32)[:, :, None], 4)[4:-4, 4:-4, 0] > 0.01
+            a0 = box_blur(wide.astype(np.float32)[:, :, None], 2)[:, :, :1]
+            median = np.median(out[R0:R1, C0:C1][~wide & ~lettering[R0:R1, C0:C1]], axis=0)
+            fill = flat[R0:R1, C0:C1].copy()
+            fill[fill[:, :, :3].mean(axis=2) > median[:3].mean() + 0.06] = median
+            out[R0:R1, C0:C1] = out[R0:R1, C0:C1] * (1 - a0) + fill * a0
+            dy, dz, k = (*shift, 1.0)[:3]
+            lay_patch(out, patch, R0, R1, C0, C1, dy, dz, k)
+            continue
         if shift is None:  # drop: lettering the photo cut off (under a tyre) goes, and no later move carries it
             lettering[R0:R1, C0:C1] = False
             out[R0:R1, C0:C1] = flat[R0:R1, C0:C1]
@@ -272,15 +289,20 @@ def apply_moves(layer, moves, canvas, side):
         edge = np.ones((R1 - R0, C1 - C0, 1), np.float32)
         edge = box_blur(np.pad(edge, ((8, 8), (8, 8), (0, 0)))[:, :, :], 6)[8:-8, 8:-8]
         out[R0:R1, C0:C1] = out[R0:R1, C0:C1] * (1 - edge) + flat[R0:R1, C0:C1] * edge
-        # where the patch lands: the box's centre moved by (dy, dz), its size times k
-        cr, cc = (R0 + R1) / 2 + dz * PX_PER_M, (C0 + C1) / 2 + dy * PX_PER_M
-        hr, hc = (R1 - R0) * k / 2, (C1 - C0) * k / 2
-        r0, r1, c0, c1 = max(0, int(cr - hr)), min(H, int(cr + hr)), max(0, int(cc - hc)), min(W, int(cc + hc))
-        rr, cc_ = np.meshgrid(np.arange(r0, r1), np.arange(c0, c1), indexing="ij")
-        laid = sample(patch, (cc_ - (cc - hc)) / k, (rr - (cr - hr)) / k)
-        a = laid[:, :, 3:4]
-        out[r0:r1, c0:c1, :3] = out[r0:r1, c0:c1, :3] * (1 - a) + laid[:, :, :3] * a
+        lay_patch(out, patch, R0, R1, C0, C1, dy, dz, k)
     layer["body"] = out
+
+
+def lay_patch(out, patch, R0, R1, C0, C1, dy, dz, k):
+    """Lay a lifted patch (alpha: its letters' coverage) down with its box's centre moved by (dy, dz), its size times k."""
+    H, W = out.shape[:2]
+    cr, cc = (R0 + R1) / 2 + dz * PX_PER_M, (C0 + C1) / 2 + dy * PX_PER_M
+    hr, hc = (R1 - R0) * k / 2, (C1 - C0) * k / 2
+    r0, r1, c0, c1 = max(0, int(cr - hr)), min(H, int(cr + hr)), max(0, int(cc - hc)), min(W, int(cc + hc))
+    rr, cc_ = np.meshgrid(np.arange(r0, r1), np.arange(c0, c1), indexing="ij")
+    laid = sample(patch, (cc_ - (cc - hc)) / k, (rr - (cr - hr)) / k)
+    a = laid[:, :, 3:4]
+    out[r0:r1, c0:c1, :3] = out[r0:r1, c0:c1, :3] * (1 - a) + laid[:, :, :3] * a
 
 
 def pull_push_fill(px):

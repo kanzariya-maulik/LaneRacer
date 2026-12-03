@@ -1,4 +1,5 @@
-"""RB20 (2024 formula1.com renders): matte navy, yellow nose tip with the charging bulls where it meets the
+"""RB19 (2023) from the RB20's 2024 formula1.com renders, the sharpest of the car (2023's exist only at 465 px): the
+same sponsors in the same places but for the sidepod's Red Bull (RB19_SIDEPOD). RB20: matte navy, yellow nose tip with the charging bulls where it meets the
 navy, nose sponsors, carbon front wing with Red Bull in red, yellow airbox, carbon rear wing with Oracle.
 Rotation 180 on the nose and front wing: upright seen from ahead, as in the front render."""
 from livery_specs import RB_NAVY, RB_YELLOW, RB_RED, nose_outline
@@ -28,8 +29,13 @@ def rb20(halo="#15171f"):
         # above its end, both a little smaller, forward and lower, sit whole on the flat panel
         # HONDA ran under the photo's rear tyre (its A lost) and no wordmark asset exists: dropped, not shown cut
         ("move", "lr", (0.80, 1.20, 0.475, 0.565), None),
-        ("move", "lr", (-1.15, 1.17, 0.33, 0.625), (-0.12, -0.08, 0.82)),
+        ("move", "lr", (-1.15, 1.17, 0.33, 0.625), (-0.04, -0.08, 0.82)),
     ]
 
 
-SPEC = rb20()
+# The RB19 (2023 team-page render): Red Bull above and behind ORACLE's rear end, clear of it, not run into its last
+# letter as on the RB20. Only the red paint moves (the box holds ORACLE's end too); under the shoulder at about 0.60 m.
+# With Red Bull out of its way ORACLE moves forward only 4 cm (12 cm wrapped its O into the sidepod inlet)
+RB19_SIDEPOD = [("move", "lr", (0.06, 0.64, 0.33, 0.53), (0.02, 0.08, 0.9), ("#f00010", 0.6))]
+
+SPEC = rb20() + RB19_SIDEPOD
