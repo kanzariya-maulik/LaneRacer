@@ -90,3 +90,40 @@ test('credits.json lists exactly the models used, each with name, author, licenc
         for (const k of ['name', 'author', 'licence', 'url']) assert.strictEqual(c[k], used.get(c.uid)[k], `${c.uid}: ${k}`);
     }
 });
+
+// The shared car every team drives (downforce-web's MCL60 body, models/f1car.glb + its far LOD) and the team liveries
+// baked onto it (scripts/cars/bake_liveries.py)
+test('shared body: real size, its own wheels with the cover and nut outside on both sides, the DRS flap; light', () => {
+    for (const [file, maxTris, maxMb] of [['f1car.glb', 80000, 1.5], ['f1car_lod1.glb', 6000, 0.25]]) {
+        const G = readGlb(path.join(ROOT, 'public/models', file)), n = (k) => G.nodes.get(k);
+        assert.ok(G.bytes / 1e6 <= maxMb, `${file}: ${(G.bytes / 1e6).toFixed(2)} MB`);
+        assert.ok(G.triangles('F1Car') <= maxTris, `${file}: ${G.triangles('F1Car')} triangles`);
+        assert.ok((G.json.extensionsUsed || []).includes('EXT_meshopt_compression'), `${file}: meshopt`);
+        assert.ok(n('DRS_Flap') && n('DRS_FlapMesh'), `${file}: DRS flap`);
+        assert.ok(G.json.materials.some((m) => m.name === 'Livery_Primary'), `${file}: the livery material`);
+        for (const c of ['FL', 'FR', 'RL', 'RR']) {
+            const corner = n(`Corner_${c}`).translation, left = c.endsWith('L');
+            assert.ok(n(`Spin_${c}`), `${file}: Spin_${c}`);
+            assert.ok(Math.abs(Math.abs(corner[0]) - 0.806) < 0.01 && (corner[0] > 0) === left, `${file}: ${c} track (x is the driver's left)`);
+            assert.ok(Math.abs(corner[1] - (0.36 - 0.03 / 0.62)) < 0.01, `${file}: ${c} hub at the tyre radius over the ground`);
+        }
+        const wb = n('Corner_FL').translation[2] - n('Corner_RL').translation[2];
+        assert.ok(Math.abs(wb - 3.596) < 0.01, `${file}: wheelbase ${wb}`);
+    }
+    const G = readGlb(path.join(ROOT, 'public/models/f1car.glb'));
+    for (const c of ['FL', 'FR', 'RL', 'RR']) { // the wheel nut sits outboard of the hub: the outer face out on both sides
+        const nut = G.json.nodes[G.nodes.get(`Nut_${c}`).index].translation[0];
+        assert.ok(c.endsWith('L') ? nut > 0.1 : nut < -0.1, `Nut_${c} outboard (${nut})`);
+    }
+    const b = G.bounds('Body_Static'), len = b.max[2] - b.min[2];
+    assert.ok(Math.abs(len - 5.6) < 0.1, `length ${len.toFixed(2)} m`);
+});
+
+test('liveries: every team baked at 4096, 2048 and 1024 px (webp)', () => {
+    for (const team of TEAMS) for (const px of [4096, 2048, 1024]) {
+        const f = path.join(ROOT, 'public/models/liveries', `${team}_${px}.webp`);
+        assert.ok(fs.existsSync(f), `${team}_${px}.webp`);
+        const b = fs.readFileSync(f);
+        assert.strictEqual(b.toString('ascii', 8, 12), 'WEBP', `${team}_${px}: webp`);
+    }
+});

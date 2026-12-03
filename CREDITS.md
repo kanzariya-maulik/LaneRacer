@@ -1,0 +1,30 @@
+# Credits
+
+The game has no credits screen; attributions live here and in `public/models/credits.json` (every 3D model, its author,
+licence and link).
+
+## The car
+
+Every team drives one shared car body (`public/models/f1car.glb`, far LOD `public/models/f1car_lod1.glb`):
+"McLaren MCL60 F1 2023" (https://sketchfab.com/3d-models/mclaren-mcl60-f1-2023-8340e27c325345e4aa92a6a31cc34b1e)
+by Redgrund (https://sketchfab.com/redgrund), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+
+Changes, made in the downforce-web project (its `tools/blender/build_mclaren.py` and `build_f1car.py`) and taken over
+here: built at real size; the source's wheels, brakes, ducts, suspension and driver removed; simplified; the rear-wing
+flap separated so it opens for DRS; its own wheels (tyres with a compound band, rims, wheel covers, nuts, brake discs);
+a gearbox casing, crash structure and diffuser fences added; a far LOD. In LanRace: meshopt-compressed.
+
+## Team liveries
+
+`public/models/liveries/<team>_<px>.webp` are painted onto the shared body's UVs by `scripts/cars/paint_liveries.py`
+(ported from the downforce-web project) from the official car renders on formula1.com
+(`scripts/cars/liveries2023/hires2024/`, side views from both sides and a front view, 3840 px; every URL is listed in
+`scripts/cars/liveries2023/sources.json`). formula1.com keeps its 2023 renders only at 465 px, so the 2024 cars are used:
+the AlphaTauri slot drives the 2024 VCARB 01, the Alfa Romeo slot the 2024 Kick Sauber C44, and the Red Bull Suzuka slot
+the 2025 Red Bull RB21 (the white Suzuka special is not on formula1.com's image server; its front view is the 2024 car's).
+The top-view designs (`scripts/cars/livery_specs.py`) are drawn from the same renders. Sponsor and team logos on the top
+surfaces are rendered from SVG files on Wikimedia Commons (`scripts/cars/logos/`, by `scripts/cars/render_logos.mjs`).
+
+The liveries, team names and logos are the marks of the teams and their sponsors; the car images are from formula1.com
+and the logo files from Wikimedia Commons. LanRace is a LAN-only game that is never published or distributed.
+Earlier liveries baked from the LanRace team models (`scripts/cars/bake_liveries.py`) are no longer used.

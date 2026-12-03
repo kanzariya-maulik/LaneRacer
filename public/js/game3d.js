@@ -4,7 +4,7 @@ import { Stage } from './render/stage.js';
 import { buildWorld as buildTrackWorld } from './render/world.js';
 import { boxRing as makeBoxRing, gridRing as makeGridRing, createCrews } from './render/pit.js';
 import { loadTrackTextures } from './render/trackMaterials.js';
-import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, buildSteeringWheel, fetchModel } from './render/cars.js';
+import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, buildSteeringWheel, fetchModel, carFiles } from './render/cars.js';
 import { loadTeamCar, loadParts, teamAsset } from './render/carModels.js';
 import { VIEW_NAMES, VIEW_FOV, EYE_TILT, CHASE, nextView, viewOf, onboard, wheelAngle, toThree, eyeFor, wheelPosFor } from './views.js';
 import Physics from './sim/physics.js';
@@ -26,13 +26,13 @@ import { Predictor, STEP_S } from './predict.js';
 import { stewardText } from './steward.js';
 import { clockText, lapBanner, fmtLap, boxBanner, clockLeftMs } from './qualiText.js';
 import { nextHarder } from './sim/tyres.js';
-import { Gearbox, shiftLights } from './audio/gearbox.js';
+import { Gearbox, shiftLights, REV_LIMIT } from './audio/gearbox.js';
 import { estimateLoad } from './audio/mix.js';
 import { loading } from './loading.js';
 import * as Sound from './audio/audio.js';
 import { gapText, lapDelta, stepFollow, watchTarget, inDrsZone, drsHint, liveSectors, resultCells, sectorClass, lastLapClass, lapLabel as lapLabelOf } from './timing.js';
 import { cornersOf, createCoach, pastLine, SHOW_S } from './coach.js';
-import { MODES, segmentColor, cornerMask, aheadM, trackIndex, nextMode } from './racingline.js';
+import { MODES, segmentColor, cornerMask, aheadM, trackIndex, nextMode, attackLine } from './racingline.js';
 import { pickerOpen, cardText, stopWarning } from './pitLayout.js';
 
 // World units per metre come from the track JSON (track.scale = 6).
@@ -256,13 +256,17 @@ function pollInput(dt) {
     const view = !!pad?.buttons[8]?.pressed; // gamepad View / Back / Select
     if (view && !padView && clientState.status !== 'LOBBY') toggleAssist();
     padView = view;
-    simAcc = Math.min(simAcc + dt * (predictor?.rate ?? 1), 0.25); // paced to the server's input cushion; a long stall doesn't fire a burst
+    // paced to the server's input cushion, eased over half a second: a pace stepping 1 to 1.04 at once moved the drawn car
+    // 4% faster from one frame to the next; a long stall doesn't fire a burst
+    pace += ((predictor?.rate ?? 1) - pace) * Math.min(1, dt / PACE_EASE_S);
+    simAcc = Math.min(simAcc + dt * pace, 0.25);
     while (simAcc >= STEP_S) { simStep(); simAcc -= STEP_S; }
 }
 // Inputs run on their own clock: real elapsed time, pumped each frame and by a 4 ms timer between frames. The frame's dt is
 // clamped at 0.1 s for drawing; as the input clock every longer frame lost time for good, our seq fell behind the server's
 // slots and each late input was thrown away (input starvation). The timer also spreads sends out of per-frame bursts.
-let inputAt = null;
+let inputAt = null, pace = 1;
+const PACE_EASE_S = 0.5;
 function pumpInput() {
     const now = performance.now();
     if (document.hidden || clientState.paused || clientState.status === 'LOBBY' || !lobbyEl.classList.contains('hidden')) { inputAt = null; return; }
@@ -426,12 +430,13 @@ const STOP_PHASES = ['', 'guide', 'service', 'hold', 'lane', 'out', 'wait'];
 
 // ---------- racing line ----------
 // Chevrons along the line (render/world.js RacingLine); green / yellow / red from the coach's view of your speed within
-// 250 m ahead of the car and out in the distance
-const LINE_RGB = Object.fromEntries(Object.entries({ green: '#2bd96b', yellow: '#ffb21f', red: '#ff3b3b' }).map(([k, hex]) => [k, Color3.FromHexString(hex).toLinearSpace()]));
+// 250 m ahead of the car and out in the distance. In a race, following a car, the line blends onto the attack line for the
+// next corner (racingline.js attackLine, downforce-web's dynamic line): its flat-out stretch cyan, its advice in the coach line
+const LINE_RGB = Object.fromEntries(Object.entries({ green: '#2bd96b', yellow: '#ffb21f', red: '#ff3b3b', cyan: '#1ad9ff' }).map(([k, hex]) => [k, Color3.FromHexString(hex).toLinearSpace()]));
 const LINE_ALPHA = 0.85;
 const FADE_IN_M = [3, 12], FADE_OUT_M = [220, 320]; // metres ahead: under the car → full; far → gone
 const ramp = (m, [a, b]) => Math.min(1, Math.max(0, (m - a) / (b - a)));
-let lineMask = null, lineBaseDone = false;
+let lineMask = null, lineBaseDone = false, lineDyn = null, lineDynAt = 0, calloutText = '';
 
 // A session's line and coach (the line's chevrons belong to the world)
 function buildRacingLine(t) {
@@ -444,6 +449,9 @@ function buildRacingLine(t) {
     if (coachOn) coachIntro = false;
     coachIdx = null;
     if (!line) return;
+    lineDyn = rl.corners ? attackLine(t, rl) : null;
+    lineDynAt = 0; calloutText = '';
+    line.setOffsets(rl.offset); // a quali → race rebuild keeps the world: back on the fastest line
     lineMask = cornerMask(rl.phase, t.cum, scale);
     lineBaseDone = false;
     applyLineMode();
@@ -471,8 +479,23 @@ function colourLine() {
         v = Math.abs(me.speed) / scale;
     }
     // the line is unlit: the scene's exposure would brighten it with the sky, so it is undone here
+    let shown = rl; // the line as shown: the fastest line, or an attack line blending in
+    if (lineDyn) {
+        const now = performance.now() / 1000, on = racing && clientState.status === 'RACE' && !me.inPit, others = [];
+        if (on) for (const id in gs) { const o = gs[id]; if (id !== clientState.me && o && !o.finished && !o.inPit && !o.ghost && o.x !== undefined) others.push(o); }
+        const d = lineDyn.update({ car: on ? me : null, i: from, others, nowS: now, dt: lineDynAt ? Math.min(0.5, now - lineDynAt) : 0, on });
+        lineDynAt = now;
+        if (d.moved) line.setOffsets(lineDyn.offset);
+        if (d.text !== calloutText && (calloutText = d.text)) {
+            const el = $('coach-line');
+            el.textContent = d.text; el.className = 'tip';
+            clearTimeout(coachTimer);
+            coachTimer = setTimeout(() => el.classList.add('hidden'), SHOW_S * 1000);
+        }
+        shown = lineDyn;
+    }
     const ahead = (i) => (from === null ? null : aheadM(t.cum, from, i, scale)), gain = 1 / (scene.imageProcessingConfiguration.exposure || 1);
-    for (let i = 0; i < n; i++) segCol[i] = LINE_RGB[segmentColor(rl.phase[i], rl.speed[i], v, ahead(i))];
+    for (let i = 0; i < n; i++) { const c = segmentColor(shown.phase[i], shown.speed[i], v, ahead(i)); segCol[i] = LINE_RGB[c === 'green' && lineDyn?.inV[i] ? 'cyan' : c]; }
     const a0 = [], segM = [];
     for (let i = 0; i < n; i++) { a0[i] = ahead(i); segM[i] = from === null ? 0 : aheadM(t.cum, i, (i + 1) % n, scale); }
     line.colour((i, f) => {
@@ -486,7 +509,7 @@ function colourLine() {
 // ---------- world ----------
 let night = false;
 // What render/cars.js needs of the session: the scene, shadows (stage), world units a metre, the level and the light
-const carCtx = { scene, stage, sc: scale, Q, level, night };
+const carCtx = { scene, stage, sc: scale, Q, level, night, ground: roadY }; // ground: other cars' sparks (their floor on the road)
 function buildWorld(t) {
     const theme = themeOf(t.id), land = LANDS[theme.land]; // the place: sky, light, land, trees, city (themes.js)
     night = clientState.settings.timeOfDay === 'night';
@@ -554,7 +577,7 @@ function updateCars(dt) {
         const car = cars[id] ||= makeCar(id);
         if (!car) { delete cars[id]; continue; }
         const P = carPoseIn;
-        P.x = s.x; P.y = s.y; P.angle = s.angle; P.speed = s.speed; P.steer = s.steer || 0; P.susp = s.susp || null;
+        P.x = s.x; P.y = s.y; P.angle = s.angle; P.speed = s.speed; P.steer = s.steer || 0; P.susp = s.susp || null; P.drs = !!s.drs;
         // the body from the physics (the fast packet, the predictor); without it, standing on the road
         P.h = Number.isFinite(s.h) ? s.h : s.inPit ? pitY(s.x, s.y) : roadY(s.x, s.y, s.angle);
         P.q = s.q?.length === 4 ? s.q : null;
@@ -572,10 +595,16 @@ function updateCars(dt) {
 const renderClock = new RenderClock(), carPose = new Map(), carState = new Map(), ownPose = {}; // reused every frame
 let othersMode = 'present';
 const presentClock = new RenderClock(); // 'present' mode time: server now, eased so packet jitter doesn't shake cars
-function applyNet(nowS, dt) {
+// The remote cars' clocks run on real elapsed time: the frame's dt is clamped at 0.1 s, and after a longer frame the
+// present clock fell that far behind and eased back at 5%, drawing everyone metres behind the server for seconds
+let netAt = null;
+function applyNet(nowS) {
+    const dt = netAt === null ? 0 : Math.max(0, nowS - netAt);
+    netAt = nowS;
     const myIdx = clientState.netIndex[clientState.me];
     for (const [raw, at] of clientState.netIn.splice(0)) {
         const pkt = raw instanceof ArrayBuffer ? decodeFast(raw) : raw;
+        if (pkt) window.lanraceDebug?.trace?.('pkt', pkt, at); // ?stats=1: a recorder may log every server packet
         if (!pkt || !netBuf.push(pkt, at) || !predictor || myIdx === undefined) continue; // duplicate / stale: dropped
         const mine = netBuf.latest().s === pkt.s && netBuf.latest().cars.get(myIdx);
         if (mine) predictor.onServer(mine, pkt.s);
@@ -586,13 +615,17 @@ function applyNet(nowS, dt) {
     const renderT = renderClock.advance(dt, serverT, netBuf.targetDelayS());
     const presentT = presentClock.advance(dt, serverT, 0);
     const gameT = netBuf.gameTime(serverT);
+    window.lanraceDebug?.trace?.('frame', { serverT, renderT, presentT, alpha: simAcc / STEP_S, nowS, err: predictor?.lastError, off: predictor ? [predictor.off.x, predictor.off.y] : null, at: inputAt, rate: predictor?.rate });
     for (const id in gs) {
         const i = clientState.netIndex[id];
         if (i === undefined) continue;
         const p = gs[id];
         let pose;
         if (id === clientState.me && predictor && predictor.car) {
-            pose = predictor.pose(simAcc / STEP_S, ownPose);
+            // drawn at the frame's time (the display's vsync), not when this code happens to run: the steps may have moved on
+            // since (the 4 ms input pump, a late callback), and a pose sampled at the callback's own time shook with its timing
+            const late = inputAt === null ? 0 : Math.max(0, inputAt / 1000 - nowS) * pace;
+            pose = predictor.pose(Math.max(-1, (simAcc - late) / STEP_S), ownPose);
             const e = latest.cars.get(i);
             if (e) decodeFlags(e[6], p);
             p.stopPhase = predictor.car.stop?.phase || null;
@@ -627,7 +660,7 @@ let teamIds = [], parsing = null;
 const asked = new Set();
 fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
-    for (const u of [...teamIds.map((id) => `models/cars/${id}.glb`), 'models/tyre.glb', 'models/helmet.glb']) fetchModel(u).catch(() => {}); // no file: the procedural car
+    for (const u of carFiles(teamIds)) fetchModel(u).catch(() => {}); // the shared body, liveries, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving
     if (!quiet() || parsing || !teamIds.length) return;
@@ -787,6 +820,7 @@ function updateCamera(dt) {
     activeView = layeredNow ? v : 'chase';
     onboardCar = layeredNow ? car : null;
     window.lanraceView = layeredNow || !onboard(v) ? v : 'chase'; // the camera in use (chase far too), for tests
+    document.body.classList.toggle('quali', clientState.status === 'QUALIFYING');
     document.body.classList.toggle('view-cockpit', activeView === 'cockpit'); // the wheel's display replaces the dash's gear and revs
     if (layeredNow) { // the wheel shows from both onboard views (T-cam looks down into the cockpit)
         steeringWheel ||= buildSteeringWheel(scene);
@@ -1051,6 +1085,8 @@ function updateHUD(withTower = true) {
     $('tt-session').textContent = formation ? 'FORMATION LAP' : clientState.status === 'QUALIFYING' || clientState.status === 'QUALI_RESULTS' ? 'QUALIFYING' : 'RACE';
     document.querySelector('.tt-lap').classList.toggle('hidden', formation);
     $('hud-laps').textContent = racing && clientState.status !== 'QUALIFYING' ? `/${clientState.settings.maxLaps}` : '';
+    // the race-progress hairline under the lap (LibreCorsa's tower): laps done of the race
+    $('tt-progress').style.width = racing && clientState.status !== 'QUALIFYING' && clientState.settings.maxLaps ? `${Math.min(100, (100 * Math.max(0, me.lap - 1)) / clientState.settings.maxLaps)}%` : '0';
     $('hud-speed').innerText = racing ? kmh(me.speed) : '--';
 
     // Own lap times: purple while it's the session fastest, green once beaten (still your personal best)
@@ -1107,11 +1143,19 @@ function updateHUD(withTower = true) {
         const t = cardText({ compound: comp, next, fitted });
         // The wear ring lives in the tyre widget; in a race this card holds the BOX button (B), and opens the tyre pick for a stop
         $('tyre-card').classList.toggle('hidden', spectator || !(open || me?.boxCall || clientState.status === 'RACE'));
-        $('tc-tyre').className = `tc-tyre tyre-${comp}${wearPct < 20 ? ' worn' : ''}`;
+        $('tc-tyre').className = `tc-tyre dl-orb tyre-${comp}${wearPct < 20 ? ' worn' : ''}`;
         $('tc-tyre').style.setProperty('--wear', wearPct);
         $('tc-tyre').firstElementChild.textContent = comp;
         $('tc-wear').textContent = `${wearPct}%`;
-        $('tw-name').textContent = { S: 'SOFT', M: 'MEDIUM', H: 'HARD' }[comp] || comp;
+        const compName = { S: 'SOFT', M: 'MEDIUM', H: 'HARD' }[comp] || comp, life = wearPct < 25 ? 'low' : wearPct < 55 ? 'mid' : '';
+        $('tw-name').textContent = compName;
+        $('dl-tyre').style.strokeDashoffset = 100 - wearPct;
+        $('dl-tyre').setAttribute('class', `dl-fill ${life}`);
+        // the car-status rings: one wear for the set (the sim wears the four alike)
+        $('car-status').className = life;
+        document.querySelectorAll('#car-status .cs-ring').forEach((r) => { r.style.strokeDashoffset = 100 - wearPct; });
+        document.querySelectorAll('#car-status .cs-pct').forEach((t) => { t.textContent = `${wearPct}%`; });
+        $('cs-compound').className = `tt-tyre tyre-${comp}`; $('cs-compound').textContent = comp; $('cs-name').textContent = compName;
         $('tc-next').textContent = me?.boxCall ? `${me.boxCall === 'next' ? 'BOX NEXT LAP' : 'BOX THIS LAP'} · ${t.next}` : ''; // the plan only matters once you call the stop
         $('tc-box').classList.toggle('hidden', clientState.status !== 'RACE' || spectator);
         $('tc-box').classList.toggle('on', !!me?.boxCall);
@@ -1330,11 +1374,11 @@ if (stats) window.lanraceDebug = { stage, engine, scene, camera, freeCam: false,
 
 // Sound + gear HUD: gearboxes for your car and every other car (cheap), audio frame in metres (track plane)
 const ownBox = new Gearbox(), remoteBoxes = new Map(), soundOthers = [];
-const ownFrame = { rpm: 0, load: 0, limiter: false, pit: false, speedMs: 0 };
+const ownFrame = { rpm: 0, load: 0, limiter: false, pit: false, speedMs: 0, kerbWheels: 0 };
 const listenerFrame = { x: 0, y: 0, fx: 1, fy: 0, vx: 0, vy: 0 }, sndFrame = { own: null, others: soundOthers, listener: listenerFrame };
 const silentFrame = { own: null, others: [], listener: listenerFrame };
 let hudStopWarnLap = null; // the lap the two-compound warning was last shown on
-let hudThr = -1, hudBrk = -1;
+let hudThr = -1, hudBrk = -1, hudRpm = -1, hudBand = null, hudAid = null;
 let hudQClock = '', hudBox = null, lastDrs = false, hudLit = -1, hudFlash = null, hudGear = '', hudPick = '', pickIdx = null, hudHadStop = false, hudGoUntil = 0, hudLastStop, hudPrevPhase = null, hudGhost = false, bannerText = '', bannerUntil = 0;
 function updateSound(dt) {
     const gs = clientState.gameState, me = gs[clientState.me], racing = !!me && !isSpectator();
@@ -1361,7 +1405,7 @@ function updateSound(dt) {
         const v = me.speed / scale, g = ownBox.update(v, thr, dt, !!me.limiter);
         for (const e of g.events) Sound.event(e === 'up' ? 'shift_up' : 'shift_down');
         if (!!me.drs !== lastDrs) { lastDrs = !!me.drs; Sound.event('drs'); }
-        ownFrame.rpm = g.rpm; ownFrame.load = thr; ownFrame.limiter = g.limiter; ownFrame.pit = g.pit; ownFrame.speedMs = v;
+        ownFrame.rpm = g.rpm; ownFrame.load = thr; ownFrame.limiter = g.limiter; ownFrame.pit = g.pit; ownFrame.speedMs = v; ownFrame.kerbWheels = predictor?.car?.kerbWheels || 0;
         sndFrame.own = ownFrame;
         hud = g; hudSpeed = v;
         listenerFrame.vx = Math.cos(me.angle) * v; listenerFrame.vy = Math.sin(me.angle) * v;
@@ -1376,12 +1420,18 @@ function updateSound(dt) {
     const L = hud ? shiftLights(hud.rpm, hud.limiter) : { lit: 0, flash: false };
     if (L.lit !== hudLit) { hudLit = L.lit; document.querySelectorAll('#rev-lights i').forEach((el, i) => el.classList.toggle('on', i < L.lit)); }
     if (L.flash !== hudFlash) { hudFlash = L.flash; $('rev-lights').classList.toggle('flash', L.flash); }
-    // The pedal arcs: what the car really got (the braking help's brake, its throttle lift), in whole percent
-    const car = racing ? predictor?.car : null;
+    // The F1-Like dial (LibreCorsa's UnifiedDial): the revs ring in its bands, the revs, the pedal bars (what the car
+    // really got: the braking help's brake, its throttle lift) and the braking help's lamp; DOM touched on change only
+    const car = racing ? predictor?.car : null, rpm = hud ? hud.rpm : 0, rf = Math.max(0, Math.min(1, rpm / REV_LIMIT));
+    const rpmPct = Math.round(rf * 100), band = L.flash ? 'shift' : rf >= 0.92 ? 'red' : rf >= 0.82 ? 'caution' : '';
+    if (rpmPct !== hudRpm) { hudRpm = rpmPct; $('dl-rpm').style.strokeDashoffset = 100 - rpmPct; $('hud-rpm').textContent = Math.round(rpm / 100) * 100; }
+    if (band !== hudBand) { hudBand = band; $('dl-rpm').setAttribute('class', `dl-fill rpm ${band}`); $('cluster').classList.toggle('shift', band === 'shift'); }
     const thr = racing ? Math.round(100 * Math.max(0, Math.min(1, car?.usedThrottle ?? input.throttle))) : 0;
     const brk = racing ? Math.round(100 * Math.max(0, Math.min(1, car?.usedBrake ?? input.brake))) : 0;
-    if (thr !== hudThr) { hudThr = thr; $('arc-thr').style.strokeDashoffset = 100 - thr; }
-    if (brk !== hudBrk) { hudBrk = brk; $('arc-brk').style.strokeDashoffset = 100 - brk; }
+    if (thr !== hudThr) { hudThr = thr; $('dl-thr').style.transform = `scaleX(${thr / 100})`; }
+    if (brk !== hudBrk) { hudBrk = brk; $('dl-brake').style.transform = `scaleX(${brk / 100})`; }
+    const aid = !!car?.assistBrake;
+    if (aid !== hudAid) { hudAid = aid; $('aid-brake').classList.toggle('on', aid); }
 }
 
 function frame(now) {
@@ -1401,7 +1451,7 @@ function frame(now) {
     const paused = !!clientState.paused; // host pause: nothing is driven, cars hold where they are
     pumpInput();
     if (!world || !clientState.gameState) { Sound.update(silentFrame); return; }
-    if (!paused) applyNet(now / 1000, dt);
+    if (!paused) applyNet(now / 1000); else netAt = null;
     updateCars(dt);
     crews?.update(dt, clientState.gameState, clientState.me, (id) => !!cars[id]);
     if (warmPose) { camera.position.copyFrom(warmPose.pos); camera.setTarget(warmPose.look); }
@@ -1525,7 +1575,9 @@ window.initGameVisuals = () => {
     simStep(false); // resend what's held when a new session starts
 };
 
-engine.runRenderLoop(() => frame(performance.now()));
+// the frame's own time (the requestAnimationFrame timestamp, which Babylon drops): cars and camera move by vsync time, not by
+// when the callback got to run on a busy machine
+engine.runRenderLoop(() => frame(document.timeline?.currentTime ?? performance.now()));
 
 // GPU reset (driver crash, laptop switching graphics): Babylon rebuilds its resources on the restored context or device;
 // the level steps down for the page's lifetime, the world is kept

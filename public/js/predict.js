@@ -81,7 +81,7 @@ export class Predictor {
         if (this.tyres) Object.assign(this.car, this.tyres);
         if (this.formState) Object.assign(this.car, this.formState);
         this.load(e);
-        this.prev = { x: this.car.x, y: this.car.y, angle: this.car.angle, h: this.car.h, q: this.car.q };
+        this.prev = { x: this.car.x, y: this.car.y, angle: this.car.angle, h: this.car.h, q: this.car.q, ox: 0, oy: 0, oa: 0 };
         this.pending = [];
         this.off = { x: 0, y: 0, angle: 0 };
         this.lastS = -1;
@@ -90,6 +90,7 @@ export class Predictor {
     step(input) {
         if (!this.car) return;
         this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle; this.prev.h = this.car.h; this.prev.q = this.car.q; // read() makes a new q each step
+        this.prev.ox = this.off.x; this.prev.oy = this.off.y; this.prev.oa = this.off.angle; // pose() eases the decay across the step
         const k = Math.exp(-STEP_S / BLEND_TAU_S);
         this.off.x *= k; this.off.y *= k; this.off.angle *= k;
         if (this.finished) return;                        // the server parks finished cars
@@ -121,11 +122,16 @@ export class Predictor {
         const dx = bx - this.car.x, dy = by - this.car.y, err = Math.hypot(dx, dy);
         this.lastError = err;
         if (err < SNAP_M * this.track.scale) {
-            this.off.x += dx; this.off.y += dy;
-            this.off.angle += Math.atan2(Math.sin(ba - this.car.angle), Math.cos(ba - this.car.angle));
+            // The whole step (prev too) moves with the correction and the offset makes up for it at every alpha, so the drawn
+            // pose does not move at the moment of a correction, whatever alpha the frame draws at (only prev.x was left behind
+            // before: each correction showed as a (1 - alpha) share of itself, a twitch on every packet)
+            const da = Math.atan2(Math.sin(ba - this.car.angle), Math.cos(ba - this.car.angle)), p = this.prev;
+            this.off.x += dx; this.off.y += dy; this.off.angle += da;
+            p.x -= dx; p.y -= dy; p.angle -= da; p.ox += dx; p.oy += dy; p.oa += da;
+            if (p.q?.length === 4) p.q = turn([...p.q], -da);
         } else {
             this.off.x = this.off.y = this.off.angle = 0;
-            this.prev.x = this.car.x; this.prev.y = this.car.y; this.prev.angle = this.car.angle; this.prev.h = this.car.h; this.prev.q = this.car.q;
+            Object.assign(this.prev, { x: this.car.x, y: this.car.y, angle: this.car.angle, h: this.car.h, q: this.car.q, ox: 0, oy: 0, oa: 0 });
         }
     }
 
@@ -136,20 +142,24 @@ export class Predictor {
         this.car = null;
     }
 
-    // Render pose between the last two steps (alpha 0..1) plus the decaying correction; written into out. The body: h
-    // and q interpolated the same way (q turned by the heading correction, so it faces out.angle), susp as last stepped
+    // Render pose between the last two steps (alpha 0..1; down to -1 reaches back along the last step, for a frame whose
+    // time is before the newest step) plus the decaying correction, itself eased between the two steps (its per-step decay
+    // drawn as a stair was a twitch every step); written into out. The body: h and q interpolated the same way (q turned
+    // by the heading correction, so it faces out.angle), susp as last stepped
     pose(alpha, out) {
-        const c = this.car, p = this.prev;
-        out.x = p.x + (c.x - p.x) * alpha + this.off.x;
-        out.y = p.y + (c.y - p.y) * alpha + this.off.y;
-        out.angle = lerpAngle(p.angle, c.angle, alpha) + this.off.angle;
+        const c = this.car, p = this.prev, o = this.off;
+        const ox = (p.ox ?? o.x) + (o.x - (p.ox ?? o.x)) * alpha, oy = (p.oy ?? o.y) + (o.y - (p.oy ?? o.y)) * alpha;
+        const oa = (p.oa ?? o.angle) + (o.angle - (p.oa ?? o.angle)) * alpha;
+        out.x = p.x + (c.x - p.x) * alpha + ox;
+        out.y = p.y + (c.y - p.y) * alpha + oy;
+        out.angle = lerpAngle(p.angle, c.angle, alpha) + oa;
         out.speed = c.speed;
         out.steer = c.steer;
         out.susp = c.susp;
         if (Number.isFinite(c.h) && c.q?.length === 4) {
             const from = Number.isFinite(p.h) && p.q?.length === 4 ? p : c;
             out.h = from.h + (c.h - from.h) * alpha;
-            out.q = turn(slerp(from.q, c.q, alpha, Array.isArray(out.q) ? out.q : [0, 0, 0, 1]), this.off.angle);
+            out.q = turn(slerp(from.q, c.q, alpha, Array.isArray(out.q) ? out.q : [0, 0, 0, 1]), oa);
         } else { out.h = undefined; out.q = null; }
         return out;
     }

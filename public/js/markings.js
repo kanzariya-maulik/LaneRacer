@@ -1,7 +1,7 @@
 // FIA trackside markings from the circuit's build data (features) and its pit lane, as plain shapes (no three.js:
 // game3d.js draws them, the node tests check them). Monza 2026 (docs/superpowers/specs/2026-10-26-monza-markings-and-rules-design.md):
 // the blue pit entry gore and its yellow bollard, SC1 / SC2 across the pit lane, the T1 escape road's polystyrene blocks,
-// the T4 yellow line and bollard, the black and yellow bumps before the T5 apex.
+// the T4 yellow line and bollard (the T5 bumps were taken out of the build data: a 'bumps' feature still draws them).
 // paint: { feature, poly: [{ x, y }] (world units, flat on the ground), paint: [colour] }
 // solids: { feature, x, y, angle, len, w, h (metres), color }: a box standing on the ground
 import Physics from './sim/physics.js';
@@ -10,6 +10,8 @@ const LINE_M = 0.3;          // SC lines across the pit lane
 const YELLOW_LINE_M = 0.15;  // the T4 run-off's yellow line
 const BLOCK_ROW_GAP_M = 12;  // polystyrene block rows along the escape road, each over 60 % of its width, alternating sides
 const BLOCK_ROAD_MIN_M = 4;  // the rows start where the escape road is this wide
+const BLOCK_CLEAR_M = 3;     // blocks stand at least this far past the kerb's outer edge: on the escape road, never the track
+const BUMP_GAP_M = 0.5;      // bumps sit just behind the kerb (in the run-off), never on it: a wheel on the kerb never meets one
 const SC2_MIN_W_M = 3;       // SC2: the last point of the exit road this wide (the exit line ends there)
 export const PIT_LINE_LANE_M = 4, PIT_LINE_W_M = 0.2; // a pit exit/entry line on the track: this far in from the edge, this wide
 
@@ -23,8 +25,9 @@ export function markings(t) {
         const s = (((t.startS + m * sc) % total) + total) % total;
         let i = 0; while (t.cum[i + 1] < s) i++;
         const a = P[i], b = P[(i + 1) % n], f = (s - t.cum[i]) / (t.cum[i + 1] - t.cum[i] || 1), h = Math.atan2(b.y - a.y, b.x - a.x);
-        const edge = (side) => { const e = side > 0 ? t.edgeR : t.edgeL; return e[i] + (e[(i + 1) % n] - e[i]) * f; };
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, h, edge };
+        const lerp = (A) => A[i] + (A[(i + 1) % n] - A[i]) * f;
+        const edge = (side) => lerp(side > 0 ? t.edgeR : t.edgeL), kerb = (side) => (t.kerbR ? lerp(side > 0 ? t.kerbR : t.kerbL) : 0);
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, h, edge, kerb };
     };
     const side = (q, sd, offM) => ({ x: q.x - Math.sin(q.h) * sd * offM * sc, y: q.y + Math.cos(q.h) * sd * offM * sc }); // off the centreline
     const sideOf = (f) => (f.side === 'L' ? -1 : 1);
@@ -67,7 +70,7 @@ export function markings(t) {
         } else if (f.type === 'bumps') {
             const sd = sideOf(f);
             for (let m = f.fromM, k = 0; m <= f.toM; m += 1, k++) {
-                const c = at(m), q = side(c, sd, c.edge(sd) / sc + 0.8);
+                const c = at(m), q = side(c, sd, (c.edge(sd) + c.kerb(sd)) / sc + BUMP_GAP_M + 0.6 / 2); // behind the kerb, 0.6 m across
                 out.solids.push({ feature: 'bumps', ...q, angle: c.h, len: 0.8, w: 0.6, h: 0.12, color: k % 2 ? '#111111' : '#facc15' });
             }
         } else if (f.type === 'line' && pit) {
@@ -91,7 +94,8 @@ export function markings(t) {
                 let span = null;
                 for (const sd of [1, -1]) {
                     let a = null, b = null;
-                    for (let o = c.edge(sd) / sc + 1; o <= c.edge(sd) / sc + 60; o += 0.5) {
+                    const o0 = (c.edge(sd) + c.kerb(sd)) / sc + BLOCK_CLEAR_M;
+                    for (let o = o0; o <= o0 + 60; o += 0.5) {
                         if (inside(side(c, sd, o))) { if (a === null) a = o; b = o; } else if (a !== null) break;
                     }
                     if (a !== null && (!span || b - a > span.b - span.a)) span = { sd, a, b };

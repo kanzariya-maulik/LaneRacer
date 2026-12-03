@@ -67,3 +67,45 @@ export function playBuffer(ctx, dest, buffer, gain = 0.8) {
     src.connect(g).connect(dest);
     src.start();
 }
+
+// Kerb rumble: the tyres drumming over the kerb's ridges. Built once and faded in and out (never a node per frame), as
+// downforce-web's audio.ts does its kerb loop (the user's own project, reused): silent off the kerb, up to full over the
+// first 20 m/s, louder with each tyre on it. Synthesised: noise chopped at the ridge rate (speed / KERB_PITCH_M, so the
+// buzz climbs with speed like an F1 onboard) plus that rate as a low tone. A recording in the slot (manifest "kerb")
+// replaces the synth and is pitched with speed the way downforce-web pitches its clip.
+const KERB_PITCH_M = 0.4;
+export function makeKerb(ctx, dest, noise, recording = null) {
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(dest);
+    let rate = null, bright = null, last = -1; // rate: the clip's playback rate, or the synth's ridge rate
+    if (recording) {
+        const src = ctx.createBufferSource();
+        src.buffer = recording; src.loop = true;
+        src.connect(out); src.start(0, Math.random() * recording.duration);
+        rate = src.playbackRate;
+    } else {
+        const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), vca = ctx.createGain(), depth = ctx.createGain();
+        const lfo = ctx.createOscillator(), tone = ctx.createGain();
+        src.buffer = noise; src.loop = true;
+        lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.7;
+        lfo.type = 'square'; lfo.frequency.value = 60;
+        vca.gain.value = 0.5; depth.gain.value = 0.5; tone.gain.value = 0.35; // noise gated 0..1 at the ridge rate
+        src.connect(lp).connect(vca).connect(out);
+        lfo.connect(depth).connect(vca.gain);
+        lfo.connect(tone).connect(out);
+        src.start(0, Math.random()); lfo.start();
+        rate = lfo.frequency; bright = lp.frequency;
+    }
+    return {
+        set(speedMs, wheels) {
+            const v = Math.abs(speedMs), on = Math.min(1, wheels / 2) * Math.min(1, v / 20);
+            const g = Math.round(on * 0.55 * 100) / 100, t = ctx.currentTime;
+            if (g !== last) { last = g; out.gain.setTargetAtTime(g, t, g > 0 ? 0.015 : 0.06); } // quick hit, short tail
+            if (g > 0) {
+                if (recording) rate.setTargetAtTime(0.8 + Math.min(v / 80, 0.6), t, 0.05);
+                else { rate.setTargetAtTime(Math.min(260, Math.max(15, v / KERB_PITCH_M)), t, 0.05); bright.setTargetAtTime(500 + v * 12, t, 0.05); }
+            }
+        },
+    };
+}

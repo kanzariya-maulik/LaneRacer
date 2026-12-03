@@ -19,7 +19,7 @@ test('monza: the pit entry gore is blue paint off the racing surface, a yellow b
     assert.ok(b.every((s) => s.color === '#facc15' && offRoad(s)));
 });
 
-test('monza: SC1 and SC2 across the pit lane, the T4 yellow line and the T5 bumps off the racing surface', () => {
+test('monza: SC1 and SC2 across the pit lane, the T4 yellow line off the racing surface, no T5 bumps', () => {
     const m = M.markings(t);
     for (const n of [1, 2]) {
         const l = m.paint.find((p) => p.feature === `sc${n}`);
@@ -29,9 +29,8 @@ test('monza: SC1 and SC2 across the pit lane, the T4 yellow line and the T5 bump
     }
     const y = m.paint.find((p) => p.feature === 'yellowLine');
     assert.ok(y && y.poly.every(offRoad));
-    const bumps = m.solids.filter((s) => s.feature === 'bumps');
-    assert.ok(bumps.length >= 8 && bumps.every(offRoad), `${bumps.length} bumps`);
-    assert.deepStrictEqual([...new Set(bumps.map((s) => s.color))].sort(), ['#111111', '#facc15']);
+    // the T5 bumps were removed (a car brushing the kerb was thrown by them)
+    assert.strictEqual(m.solids.filter((s) => s.feature === 'bumps').length, 0);
 });
 
 test('monza: four rows of polystyrene blocks on the T1 escape road asphalt, staggered, off the racing surface', () => {
@@ -41,6 +40,19 @@ test('monza: four rows of polystyrene blocks on the T1 escape road asphalt, stag
     for (const r of rows) {
         assert.ok(offRoad(r), 'block row on the track');
         assert.ok(road.some((s) => inPoly(s.poly, r)), 'block row off the escape road');
+    }
+});
+
+// The T5 bumps and the T1 blocks were drawn on the kerb (bumps 0.8 m past the white line on a 1.5 m kerb; the first block
+// row from 1 m past it): solids where cars drive. Every box's road-side face is now past the kerb's outer edge
+test('monza: no bump or block stands on the road or the kerb', () => {
+    const n = t.path.length;
+    for (const s of M.markings(t).solids.filter((q) => q.feature === 'bumps' || q.feature === 'blocks')) {
+        const nn = Physics.nearestOnTrack(s.x, s.y, t), a = t.path[nn.i], b = t.path[(nn.i + 1) % n];
+        const right = -(b.y - a.y) * (s.x - nn.px) + (b.x - a.x) * (s.y - nn.py) > 0, at = (A) => A[nn.i] + (A[(nn.i + 1) % n] - A[nn.i]) * nn.t;
+        const across = Math.abs(Math.sin(s.angle - Math.atan2(b.y - a.y, b.x - a.x))), half = (across * s.len + (1 - across) * s.w) / 2;
+        const clear = (nn.dist - at(right ? t.edgeR : t.edgeL) - at(right ? t.kerbR : t.kerbL)) / sc - half;
+        assert.ok(clear > 0.05, `${s.feature} ${clear.toFixed(2)} m past the kerb`);
     }
 });
 

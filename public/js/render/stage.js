@@ -18,7 +18,6 @@ import { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascaded
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe.js';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture.js';
-import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline.js';
 import { SSRRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssrRenderingPipeline.js';
@@ -30,45 +29,175 @@ import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import { LensFlareSystem } from '@babylonjs/core/LensFlares/lensFlareSystem.js';
 import { LensFlare } from '@babylonjs/core/LensFlares/lensFlare.js';
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import '@babylonjs/core/LensFlares/lensFlareSystemSceneComponent.js';
+import '@babylonjs/core/Culling/ray.js'; // the flares' occlusion test picks with a ray (Scene.pickWithRay): without it every Ultra day frame threw
 import { PointsCloudSystem } from '@babylonjs/core/Particles/pointsCloudSystem.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { SkyMaterial } from '@babylonjs/materials/sky/skyMaterial.js';
-import { GradientMaterial } from '@babylonjs/materials/gradient/gradientMaterial.js';
+import '@babylonjs/materials/sky/sky.fragment.js';
+import '@babylonjs/materials/sky/wgsl/sky.fragment.js';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js';
+import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage.js';
+import '@babylonjs/core/ShadersWGSL/postprocess.vertex.js';
 import { LEVELS } from '../quality.js';
-import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
-import { daylight, FLOODLIT, floodHex } from './lighting.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import { daylight, FLOODLIT, floodHex, GRADE_CONTRAST_NIGHT, GRADE_SATURATION } from './lighting.js';
+import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
+import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering.js';
 
+// Every pass before the output carries scene-linear HDR: 8-bit (Babylon's default for AO, SSR and TAA) banded the darks
+// into speckle once the output pass tone maps
+const HDR = Constants.TEXTURETYPE_HALF_FLOAT;
 const SHADOW_REACH_M = 300; // cascades over the first 300 m of view: crisp on the car and kerbs, still there on far stands
 const SKY_SIZE = 0.9;       // the sky box, as a share of the camera's far plane (inside it, outside everything else)
 const SKY_RADIANCE = 0.15;  // the Preetham sky's radiance at this scene's exposure: LibreCorsa's SKY_RADIANCE_SCALE (at 0.08 the sky read
                             // darker than the sunlit road, where photos and F1 25 have it twice as bright)
 
-// The environment bake's sky: zenith to horizon above, the ground's colour below (linear colours, unlit)
-Effect.ShadersStore.skyLightVertexShader = `precision highp float;
-attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vDir;
-void main(void) { vDir = position; gl_Position = worldViewProjection * vec4(position, 1.0); }`;
-Effect.ShadersStore.skyLightFragmentShader = `precision highp float;
-varying vec3 vDir; uniform vec3 zenith; uniform vec3 horizon; uniform vec3 ground;
-void main(void) {
-    float h = normalize(vDir).y;
-    vec3 c = h >= 0.0 ? mix(horizon, zenith, pow(h, 0.5)) : mix(horizon, ground, clamp(-h * 8.0, 0.0, 1.0));
-    gl_FragColor = vec4(c, 1.0);
-}`;
-function skyLightMaterial(scene, zenith, horizon, ground) {
-    const m = new ShaderMaterial('sky light', scene, { vertex: 'skyLight', fragment: 'skyLight' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'zenith', 'horizon', 'ground'] });
-    const lin = (c) => c.toLinearSpace();
-    m.setColor3('zenith', lin(zenith)); m.setColor3('horizon', lin(horizon)); m.setColor3('ground', lin(ground));
-    m.backFaceCulling = false;
-    return m;
-}
 
 // WebGPU compiles the shaders written in GLSL (the sky, some post passes) with twgsl and glslang, which Babylon fetches from
 // its CDN: LAN play has no internet, so from node_modules' own copies (server.js serves /vendor/@babylonjs)
 if (typeof window !== 'undefined') Tools.ScriptBaseUrl = '/vendor/@babylonjs/core/assets';
 
 const color3 = (c) => (typeof c === 'number' ? Color3.FromHexString(`#${c.toString(16).padStart(6, '0')}`) : Color3.FromHexString(c));
+
+// The frame's output, as LibreCorsa's (golden-hour-environment.ts, reused with the LibreCorsa team's permission): after
+// bloom, three.js's AgX tone mapping at the exposure (ToneMappingEffect AGX, three.js tonemapping_pars_fragment), then
+// its DisplayGradeEffect (contrast about mid-grey and saturation about luma, in gamma 2.2), then sRGB for the screen.
+// Babylon ships no AgX, so its own tone mapping is off and every material writes scene-linear HDR for this pass.
+// GLSL for WebGL, WGSL for WebGPU (stage.buildPost picks)
+Effect.ShadersStore.agxGradeFragmentShader = `precision highp float;
+varying vec2 vUV; uniform sampler2D textureSampler; uniform float exposure; uniform float uContrast; uniform float uSaturation;
+const mat3 LINEAR_REC2020_TO_LINEAR_SRGB = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
+const mat3 AgXInsetMatrix = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+const mat3 AgXOutsetMatrix = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+vec3 agxDefaultContrastApprox(vec3 x) {
+    vec3 x2 = x * x; vec3 x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+vec3 agx(vec3 color) {
+    const float AgxMinEv = -12.47393; const float AgxMaxEv = 4.026069;
+    color = LINEAR_SRGB_TO_LINEAR_REC2020 * (color * exposure);
+    color = AgXInsetMatrix * color;
+    color = log2(max(color, 1e-10));
+    color = clamp((color - AgxMinEv) / (AgxMaxEv - AgxMinEv), 0.0, 1.0);
+    color = AgXOutsetMatrix * agxDefaultContrastApprox(color);
+    color = pow(max(vec3(0.0), color), vec3(2.2));
+    return clamp(LINEAR_REC2020_TO_LINEAR_SRGB * color, 0.0, 1.0);
+}
+vec3 srgb(vec3 c) { return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }
+void main(void) {
+    vec3 hdr = texture2D(textureSampler, vUV).rgb;
+    bool bad = hdr.r != hdr.r || hdr.g != hdr.g || hdr.b != hdr.b || max(hdr.r, max(hdr.g, hdr.b)) > 65000.0;
+    vec3 safeIn = bad ? vec3(0.0) : agx(hdr);
+    vec3 c = pow(safeIn, vec3(1.0 / 2.2));
+    c = (c - 0.5) * (1.0 + uContrast) + 0.5;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = mix(vec3(l), c, 1.0 + uSaturation);
+    gl_FragColor = vec4(srgb(pow(clamp(c, 0.0, 1.0), vec3(2.2))), 1.0);
+}`;
+ShaderStore.ShadersStoreWGSL.agxGradeFragmentShader = `varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform exposure: f32;
+uniform uContrast: f32;
+uniform uSaturation: f32;
+const LINEAR_REC2020_TO_LINEAR_SRGB = mat3x3f(vec3f(1.6605, -0.1246, -0.0182), vec3f(-0.5876, 1.1329, -0.1006), vec3f(-0.0728, -0.0083, 1.1187));
+const LINEAR_SRGB_TO_LINEAR_REC2020 = mat3x3f(vec3f(0.6274, 0.0691, 0.0164), vec3f(0.3293, 0.9195, 0.0880), vec3f(0.0433, 0.0113, 0.8956));
+const AgXInsetMatrix = mat3x3f(vec3f(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3f(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3f(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+const AgXOutsetMatrix = mat3x3f(vec3f(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3f(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3f(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+fn agxDefaultContrastApprox(x: vec3f) -> vec3f {
+    let x2 = x * x; let x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+fn agx(c0: vec3f, exposure: f32) -> vec3f {
+    let AgxMinEv = -12.47393; let AgxMaxEv = 4.026069;
+    var c = LINEAR_SRGB_TO_LINEAR_REC2020 * (c0 * exposure);
+    c = AgXInsetMatrix * c;
+    c = log2(max(c, vec3f(1e-10)));
+    c = clamp((c - AgxMinEv) / (AgxMaxEv - AgxMinEv), vec3f(0.0), vec3f(1.0));
+    c = AgXOutsetMatrix * agxDefaultContrastApprox(c);
+    c = pow(max(vec3f(0.0), c), vec3f(2.2));
+    return clamp(LINEAR_REC2020_TO_LINEAR_SRGB * c, vec3f(0.0), vec3f(1.0));
+}
+fn srgb(c: vec3f) -> vec3f {
+    return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+}
+#define CUSTOM_FRAGMENT_DEFINITIONS
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+    let hdr = textureSample(textureSampler, textureSamplerSampler, input.vUV).rgb;
+    let bad = any(hdr != hdr) || max(hdr.r, max(hdr.g, hdr.b)) > 65000.0;
+    var safeIn = agx(hdr, uniforms.exposure);
+    if (bad) { safeIn = vec3f(0.0); }
+    var c = pow(safeIn, vec3f(1.0 / 2.2));
+    c = (c - 0.5) * (1.0 + uniforms.uContrast) + 0.5;
+    let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    c = mix(vec3f(l), c, 1.0 + uniforms.uSaturation);
+    fragmentOutputs.color = vec4f(srgb(pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(2.2))), 1.0);
+}`;
+
+// The sun disc as LibreCorsa caps it (configureSkyUniforms: three.js Sky's 760 * min(sunE * Fex, 80), at most
+// SUN_DISC_MAX 30): Babylon's sky draws it at sunE * 19000, which bloom smeared into a white haze over the whole frame
+for (const [store, from, to] of [
+    [ShaderStore.ShadersStore, 'L0+=(sunE*19000.0*Fex)*sundiskTerm;', 'L0+=min((760.0*sundiskTerm)*min(sunE*Fex,vec3(80.0)),vec3(30.0));'],
+    [ShaderStore.ShadersStoreWGSL, 'L0=L0+(sunE*19000.0*Fex)*sundiskTerm;', 'L0=L0+min((760.0*sundiskTerm)*min(sunE*Fex,vec3f(80.0)),vec3f(30.0));'],
+]) {
+    if (!store.skyPixelShader?.includes(from)) throw new Error('stage.js: Babylon sky shader changed, the sun disc cap no longer applies');
+    store.skyPixelShader = store.skyPixelShader.replace(from, to);
+}
+
+// The night sky as LibreCorsa's (night-sky.ts, reused with the LibreCorsa team's permission): scene-linear radiance, the
+// horizon's town glow fading to the zenith's navy (smoothstep(-0.04, 0.55) of the ray's height). Drawn, and baked as the
+// night's environment (Babylon's GradientMaterial took sRGB hexes as light, drew the sky black and left NaN texels in
+// the cube)
+const NIGHT_SKY_HORIZON = [0.028, 0.038, 0.064], NIGHT_SKY_ZENITH = [0.007, 0.01, 0.024];
+Effect.ShadersStore.nightSkyLightVertexShader = `precision highp float;
+attribute vec3 position; uniform mat4 worldViewProjection; varying vec3 vDir;
+void main(void) { vDir = position; gl_Position = worldViewProjection * vec4(position, 1.0); }`;
+Effect.ShadersStore.nightSkyLightFragmentShader = `precision highp float;
+varying vec3 vDir; uniform vec3 zenith; uniform vec3 horizon;
+void main(void) {
+    gl_FragColor = vec4(mix(horizon, zenith, smoothstep(-0.04, 0.55, normalize(vDir).y)), 1.0);
+}`;
+// A scene whose materials write scene-linear HDR for outputPass: Babylon's own image processing off as a pass (it
+// gamma-encodes and clamps) but on and "applied by a post process" for the materials. The DefaultRenderingPipeline mirrors
+// that config's switch into its own pass, so it stops following the config first
+// With the prepass on (SSR, Ultra) the pipeline keeps its image processing pass as a plain copy (its own config off, its
+// input not linear): each frame the prepass sets applyByPostProcess to "the camera has an image processing pass", and the
+// output pass isn't one to it, so without it the materials gamma-encoded in their shaders (Ultra came out washed out)
+export function linearPipeline(scene, pipeline) {
+    if (pipeline && scene.prePassRenderer && pipeline.imageProcessing) {
+        pipeline.imageProcessing.imageProcessingConfiguration = Object.assign(new ImageProcessingConfiguration(), { isEnabled: false });
+        pipeline.imageProcessing.fromLinearSpace = false;
+        scene.imageProcessingConfiguration.onUpdateParameters.remove(pipeline._imageProcessingConfigurationObserver);
+    } else if (pipeline) {
+        pipeline.imageProcessingEnabled = false;
+        scene.imageProcessingConfiguration.onUpdateParameters.remove(pipeline._imageProcessingConfigurationObserver);
+    }
+    Object.assign(scene.imageProcessingConfiguration, { isEnabled: true, applyByPostProcess: true, toneMappingEnabled: false, contrastEnabled: false, colorCurvesEnabled: false, vignetteEnabled: false });
+}
+
+// The camera's last pass: exposure, AgX and LibreCorsa's display grade (agxGrade above), grade() -> { exposure, contrast,
+// saturation } each frame. Made once per camera and kept (a disposed pass released its compiled effect, and the next one,
+// handed the same cached effect, never became ready: the loading screen waited on it forever); a pipeline that rebuilds
+// attaches its passes at the end, so before each frame it moves back to last
+export function outputPass(scene, camera, grade) {
+    const engine = scene.getEngine();
+    linearPipeline(scene, null);
+    const out = new PostProcess('agx grade', 'agxGrade', { uniforms: ['exposure', 'uContrast', 'uSaturation'], size: 1, camera, samplingMode: Texture.BILINEAR_SAMPLINGMODE, engine, shaderLanguage: engine.isWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL });
+    out.onApply = (e) => { const g = grade(); e.setFloat('exposure', g.exposure); e.setFloat('uContrast', g.contrast); e.setFloat('uSaturation', g.saturation); };
+    scene.onBeforeRenderObservable.add(() => {
+        const pps = camera._postProcesses.filter(Boolean);
+        if (pps[pps.length - 1] !== out) { camera.detachPostProcess(out); camera.attachPostProcess(out); }
+    });
+    return out;
+}
 
 const meshesOf = (node) => [...(node.getBoundingInfo ? [node] : []), ...node.getChildMeshes(false)];
 
@@ -111,14 +240,11 @@ export class Stage {
         this.sun = new DirectionalLight('sun', new Vector3(-0.3, -1, -0.2), scene);
         this.fill = new DirectionalLight('far floodlights', new Vector3(0.3, -1, 0.2), scene); // night: the other bank
         this.fill.intensity = 0;
-        // Image processing (tone mapping, exposure, saturation, vignette) on the scene: the pipeline below shares it
+        // No Babylon image processing: materials write scene-linear HDR and the output pass (agxGrade) maps it. ip.exposure
+        // still holds the frame's exposure (the racing line's glow reads it)
         const ip = scene.imageProcessingConfiguration;
-        ip.toneMappingEnabled = true;
-        // Khronos PBR Neutral: hues kept, highlights rolled off toward white (LibreCorsa runs AgX for the same; Babylon's
-        // own neutral mapper is the nearest it ships)
-        ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-        ip.contrastEnabled = true;
-        ip.colorCurvesEnabled = true;
+        Object.assign(ip, { toneMappingEnabled: false, contrastEnabled: false, colorCurvesEnabled: false, vignetteEnabled: false, applyByPostProcess: true });
+        this.grade = { exposure: 1, contrast: 0, saturation: 0 };
         this.skyBox = null;
         this.stars = null;
         this.probe = null;
@@ -188,20 +314,26 @@ export class Stage {
         this.flares = null;
         const { scene, camera } = this, has = (e) => effects.includes(e);
         // TAA and SSR read the geometry; AO first, then reflections, then the frame's own chain
-        if (has('ao')) {
-            const ao = new SSAO2RenderingPipeline('ao', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera], true);
+        // With SSR (Ultra) AO waits for the world too and shares SSR's prepass: AO's own geometry buffer, built first and torn
+        // down by the rebuild that adds SSR, stayed bound ("Destroyed texture gBuffer_Depth used in a submit"), and beside the
+        // prepass SSR's inputs were never made: Ultra drew a blank screen. Without SSR, AO keeps its geometry buffer (on the
+        // prepass a material exceeded WebGPU's 16 fragment inputs)
+        if (has('ao') && (this.worldUp || !has('ssr'))) {
+            const ao = new SSAO2RenderingPipeline('ao', scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera], !has('ssr'), HDR);
             Object.assign(ao, { radius: 0.6 * this.scale, totalStrength: 0.9, samples: 16, maxZ: 250 * this.scale, expensiveBlur: true });
             this.pipelines.push(ao);
         }
         // SSR made before the world's materials (configure runs ahead of the world) left them without its depth binding on
         // WebGPU ("Texture depthSampler not found": Ultra never drew a frame): only once a world is in (worldBuilt)
         if (has('ssr') && this.worldUp) {
-            const ssr = new SSRRenderingPipeline('ssr', scene, [camera], false);
-            Object.assign(ssr, { thickness: 0.5 * this.scale, strength: 0.6, reflectionSpecularFalloffExponent: 2, maxDistance: 400 * this.scale, step: 1 * this.scale, enableAutomaticThicknessComputation: true, blurDispersionStrength: 0.02 });
+            const ssr = new SSRRenderingPipeline('ssr', scene, [camera], false, HDR);
+            Object.assign(ssr, { thickness: 0.5 * this.scale, strength: 0.6, reflectionSpecularFalloffExponent: 2, maxDistance: 400 * this.scale, step: 1 * this.scale, enableAutomaticThicknessComputation: true, blurDispersionStrength: 0.02,
+                // the frame is scene-linear up to the output pass (its defaults gamma-decode the input and encode the output)
+                inputTextureColorIsInGammaSpace: false, generateOutputInGammaSpace: false });
             this.pipelines.push(ssr);
         }
         if (has('taa')) {
-            const taa = new TAARenderingPipeline('taa', scene, [camera]);
+            const taa = new TAARenderingPipeline('taa', scene, [camera], HDR);
             taa.samples = 8;
             this.pipelines.push(taa);
         }
@@ -211,12 +343,15 @@ export class Stage {
         main.sharpenEnabled = has('sharpen');
         if (main.sharpenEnabled) main.sharpen.edgeAmount = 0.25;
         main.bloomEnabled = has('bloom');
-        if (main.bloomEnabled) Object.assign(main, { bloomThreshold: 0.85, bloomWeight: 0.25, bloomKernel: 64, bloomScale: 0.5 });
-        main.imageProcessingEnabled = true;
-        main.imageProcessing.vignetteEnabled = has('vignette');
-        main.imageProcessing.vignetteWeight = 1.2;
+        // LibreCorsa's bloom: luminance over 1.1 (scene-linear, before exposure), at 0.4
+        if (main.bloomEnabled) Object.assign(main, { bloomThreshold: 1.1, bloomWeight: 0.4, bloomKernel: 64, bloomScale: 0.5 });
+        // No Babylon image processing pass (it gamma-encodes and clamps): the agx grade pass is the output. Materials write
+        // scene-linear light only while the scene's config is on and "applied by a post process", but the pipeline mirrors
+        // that switch into its own pass: it stops following the config first
+        linearPipeline(scene, main);
         this.pipelines.push(main);
         if (has('fsr1')) this.pipelines.push(new FSR1RenderingPipeline('fsr', scene, [camera]));
+        this.output ||= outputPass(scene, camera, () => this.grade);
         this.setRenderScale(this.renderScale);
         if (has('lensflare') && this.day) this.flares = this.lensFlares();
     }
@@ -224,7 +359,12 @@ export class Stage {
     // The sun's glare: a few rings along the line from the sun through the middle of the frame (day only)
     lensFlares() {
         const sys = new LensFlareSystem('sun glare', this.sunEmitter, this.scene);
-        for (const [size, pos, c] of [[0.25, 0, '#fff6e0'], [0.08, 0.4, '#ffd08a'], [0.05, 0.7, '#b0d8ff'], [0.12, 1.1, '#ffe0b0']]) new LensFlare(size, pos, color3(c), null, sys);
+        // a soft disc each (WebGPU can't bind a flare without a texture: a null one failed every frame's bind group)
+        const disc = new DynamicTexture('flare disc', 64, this.scene, false), g = disc.getContext(), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.35)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+        disc.update();
+        for (const [size, pos, c] of [[0.25, 0, '#fff6e0'], [0.08, 0.4, '#ffd08a'], [0.05, 0.7, '#b0d8ff'], [0.12, 1.1, '#ffe0b0']]) new LensFlare(size, pos, color3(c), null, sys).texture = disc;
         return sys;
     }
 
@@ -246,7 +386,7 @@ export class Stage {
         const toSun = new Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
         this.toSun = toSun;
         this.sun.direction = toSun.negate();
-        let envIntensity, envTop = top, envHorizon = hor, envGround;
+        let envIntensity;
         if (day) {
             // themes.js clouds: the deck drawn (a clear day has 0.25); the light's cloud cover is what's over that
             const L = daylight(sky.elevation, Math.max(0, ((sky.clouds ?? 0) - 0.25) / 0.75), this.scale);
@@ -258,16 +398,13 @@ export class Stage {
             this.hemi.intensity = L.fillIntensity;
             scene.fogColor = L.fogColor;
             this.fogDensity = L.fogDensity;
-            ip.exposure = L.exposure;
-            ip.contrast = L.contrast;
-            if (ip.colorCurves) ip.colorCurves.globalSaturation = L.saturation;
+            this.grade = { exposure: L.exposure, contrast: L.contrast, saturation: L.saturation };
             envIntensity = L.environmentIntensity;
-            envHorizon = Color3.Lerp(hor, L.fogColor, 0.5); // the haze on the horizon lights the scene too
-            envGround = Color3.FromHexString('#3a3833').scale(0.6); // LibreCorsa's stand-in tarmac and grass, in the sky's light
             this.skyLook = L;
         } else { // floodlit night: LibreCorsa's venue look (lighting.js FLOODLIT); the theme gives the sky and the bearing
             const F = FLOODLIT, ke = (F.keyElevationDeg * Math.PI) / 180, key = new Vector3(Math.cos(ke) * Math.sin(az), Math.sin(ke), Math.cos(ke) * Math.cos(az));
             this.sun.direction = key.negate();
+            this.toSun = key; // the shadow camera stands toward the key (follow), not the set sun below the horizon
             this.sun.diffuse = this.sun.specular = floodHex(F.keyColor);
             this.sun.intensity = F.keyIntensity / Math.PI;
             this.fill.intensity = 0;
@@ -276,12 +413,10 @@ export class Stage {
             this.hemi.intensity = (1 + F.fillIntensity) / Math.PI;
             scene.fogColor = floodHex(F.fogColor);
             this.fogDensity = 0;
-            ip.exposure = F.exposure;
-            ip.contrast = 1 + 0.08;
-            if (ip.colorCurves) ip.colorCurves.globalSaturation = 0;
+            this.grade = { exposure: F.exposure, contrast: GRADE_CONTRAST_NIGHT, saturation: GRADE_SATURATION };
             envIntensity = F.environmentIntensity;
-            envTop = top; envHorizon = hor; envGround = Color3.FromHexString('#3a3833').scale(0.6); // the night sky lights the paint
         }
+        ip.exposure = this.grade.exposure;
         this.applyFog();
         scene.clearColor = new Color4(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
         this.skyBox?.dispose(false, true);
@@ -297,25 +432,39 @@ export class Stage {
             Object.assign(m, { backFaceCulling: false, turbidity: L.turbidity, rayleigh: L.rayleigh, mieCoefficient: sky.mie, mieDirectionalG: sky.mieG, luminance: SKY_RADIANCE, useSunPosition: true, fogEnabled: false, rawHdrOutput: true, cloudiness: (sky.clouds ?? 0) * 0.5 });
             m.sunPosition = toSun.scale(100);
             box.material = m;
-        } else { // night: the city's glow on the horizon fading to the zenith, and as many stars as that light leaves
-            const m = new GradientMaterial('night sky', scene);
-            Object.assign(m, { topColor: top, bottomColor: hor, offset: 0, scale: 0.002, smoothness: 1, backFaceCulling: false, fogEnabled: false });
-            m.disableLighting = true;
+        } else { // night: LibreCorsa's night sky, and as many stars as the theme's town glow leaves
+            const m = new ShaderMaterial('night sky', scene, { vertex: 'nightSkyLight', fragment: 'nightSkyLight' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'zenith', 'horizon'] });
+            m.setColor3('zenith', new Color3(...NIGHT_SKY_ZENITH)); m.setColor3('horizon', new Color3(...NIGHT_SKY_HORIZON));
+            m.backFaceCulling = false;
             box.material = m;
             this.stars = this.starField(sky.stars || 0, far * 0.45);
         }
-        // The sky lights everything (PBR image-based lighting): baked once into a cube that is the environment. The bake
-        // has no sun disc (the sun light adds it; Babylon's sky can't cap the disc's radiance, and uncapped it flooded every
-        // surface) and the ground below the horizon, as LibreCorsa's environment bake
+        // The sky lights everything (PBR image-based lighting), baked once into a cube as LibreCorsa's SkyBaker does: the sky
+        // itself (its disc capped, so a speck) and below the horizon a dark ground (GROUND_ALBEDO #3a3833, Lambert) in the
+        // scene's own key and fill, the fill at least GROUND_SKY_LIGHT 0.6 by day (the sky carried its horizon colour all the
+        // way down, which lit undersides from below as brightly as the horizon)
         this.probe?.dispose();
-        this.envSky?.dispose();
-        const env = (this.envSky = skyLightMaterial(scene, envTop, envHorizon, envGround));
+        this.envGround?.dispose(false, true);
+        const dayFloor = Math.min(1, Math.max(0.05, (toSun.y + 0.08) / 0.22)), keyUp = Math.max(0, -this.sun.direction.normalizeToNew().y);
+        const radiance = this.sun.diffuse.scale(this.sun.intensity * keyUp).add(this.hemi.diffuse.scale(Math.max(this.hemi.intensity, (0.6 * dayFloor) / Math.PI)));
+        const ground = (this.envGround = MeshBuilder.CreateDisc('sky light ground', { radius: far * 0.4, tessellation: 48, sideOrientation: 2 }, scene));
+        ground.rotation.x = Math.PI / 2;
+        ground.position.y = -1.5 * this.scale;
+        ground.isVisible = false;
+        ground.isPickable = false;
+        ground.material = Object.assign(new StandardMaterial('sky light ground', scene), { disableLighting: true, fogEnabled: false, backFaceCulling: false, emissiveColor: Color3.FromHexString('#3a3833').toLinearSpace().multiply(radiance) });
         this.probe = new ReflectionProbe('sky light', 256, scene, true, true);
-        this.probe.renderList.push(box);
+        this.probe.renderList.push(box, ground);
         this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
-        const shown = box.material;
-        this.probe.cubeTexture.onBeforeRenderObservable.add(() => { box.material = env; });
-        this.probe.cubeTexture.onAfterRenderObservable.add(() => { box.material = shown; });
+        this.probe.cubeTexture.onBeforeRenderObservable.add(() => { ground.isVisible = true; });
+        this.probe.cubeTexture.onAfterRenderObservable.add(() => { ground.isVisible = false; });
+        // prefiltered by roughness once baked, as three.js's PMREM does for LibreCorsa: unfiltered, rough asphalt mirrored the
+        // sky sharp (a blue sheen by day, sparkle off the grain at night)
+        const probe = this.probe;
+        probe.cubeTexture.onAfterUnbindObservable.addOnce(() => scene.onAfterRenderObservable.addOnce(() => { // (between frames, not inside one)
+            if (!this.engine._features?.allowTexturePrefiltering || this.probe !== probe) return;
+            new HDRFiltering(this.engine, { hdrScale: 1, quality: Constants.TEXTURE_FILTERING_QUALITY_HIGH }).prefilter(probe.cubeTexture).catch((e) => console.warn('sky light prefilter', e));
+        }));
         scene.environmentTexture = this.probe.cubeTexture;
         scene.environmentIntensity = envIntensity;
         this.sunEmitter ||= MeshBuilder.CreateSphere('sun', { diameter: 1 }, scene);

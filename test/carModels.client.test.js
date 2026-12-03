@@ -1,26 +1,31 @@
-// The real cars (render/carModels.js, render/cars.js), headless under Babylon's NullEngine: a team's GLB is parsed once,
-// its markers read in the car frame, a missing one falls back to the procedural car for good, readiness waits for every
-// grid team and the parts, and a team's cars share their materials (ghosting is per mesh)
+// The real car (render/carModels.js, render/cars.js), headless under Babylon's NullEngine: the shared body is parsed once
+// per scene for every team (downloaded once a page), readiness waits for every grid
+// team and the parts, a team's cars share their materials (ghosting is per mesh), the DRS flap follows the car's DRS
+// state, and the tyre band its compound
 const { test, before } = require('node:test');
 const assert = require('node:assert');
-let C, R, scene, ctx;
+let C, R, F, scene, ctx;
 const files = new Map(), fetched = [];
 
-// A minimal GLB as scripts/cars/build.py writes them (y up, x forward, z the driver's right): one triangle for both LODs,
-// the wheel markers with their extras, the eye, head and wheel_pos markers
-function fakeGlb() {
-    const pos = new Float32Array([0, 0, 0, 5, 0, 0, 0, 1, 2]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
+// A minimal shared body as downforce-web's build writes it (glTF y up, z forward, x the driver's left): the body, four
+// corners with a spinning tyre band each, the DRS flap. One triangle per mesh; the same file serves as the far LOD
+function fakeBody() {
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
     const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
-    const marker = (name, translation, extras) => ({ name, translation, ...(extras && { extras }) });
-    const nodes = [{ name: 'lod_near', mesh: 0 }, { name: 'lod_far', mesh: 0 },
-        marker('wheel_FL', [1.8, 0.37, -0.83], { radius: 0.37, width: 0.39 }), marker('wheel_FR', [1.8, 0.37, 0.83], { radius: 0.37, width: 0.39 }),
-        marker('wheel_RL', [-1.8, 0.38, -0.8], { radius: 0.38, width: 0.41 }), marker('wheel_RR', [-1.8, 0.38, 0.8], { radius: 0.38, width: 0.41 }),
-        marker('eye', [0.45, 0.74, 0]), marker('head', [0.37, 0.76, 0]), marker('wheel_pos', [0.74, 0.62, 0])];
+    const nodes = [{ name: 'F1Car', children: [] }, { name: 'Body_Static', mesh: 0 }, { name: 'DRS_Flap', translation: [0, 0.88, -1.98], children: [] }, { name: 'DRS_FlapMesh', mesh: 0 }];
+    nodes[0].children.push(1, 2);
+    nodes[2].children.push(3);
+    for (const [c, x, z] of [['FL', 0.806, 2.161], ['FR', -0.806, 2.161], ['RL', 0.806, -1.435], ['RR', -0.806, -1.435]]) {
+        const i = nodes.length;
+        nodes.push({ name: `Corner_${c}`, translation: [x, 0.312, z], children: [i + 1] }, { name: `Spin_${c}`, children: [i + 2] }, { name: `TyreBand_${c}`, mesh: 1 });
+        nodes[0].children.push(i);
+    }
     const json = Buffer.from(JSON.stringify({
-        asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: nodes.map((n, i) => i) }], nodes,
-        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ name: 'livery' }],
+        asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes,
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }, { primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 1 }] }],
+        materials: [{ name: 'Livery_Primary' }, { name: 'Tyre_Band' }],
         buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 6 }],
-        accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [5, 1, 2] }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
+        accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
     }));
     const pad = (b, c) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, c)]);
     const J = pad(json, 0x20), B = pad(bin, 0);
@@ -32,72 +37,119 @@ function fakeGlb() {
 }
 
 before(async () => {
-    files.set('models/cars/testteam.glb', fakeGlb());
+    files.set('models/f1car.glb', fakeBody());
+    files.set('models/f1car_lod1.glb', fakeBody());
     globalThis.fetch = async (url) => {
         fetched.push(String(url));
         const b = files.get(String(url));
         return b ? { ok: true, status: 200, arrayBuffer: async () => b.slice(0), json: async () => [] } : { ok: false, status: 404 };
     };
-    const ctx2d = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ width: 10 })), set: (o, k, v) => ((o[k] = v), true) });
+    const ctx2d = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => ({ width: 10, addColorStop() {} })), set: (o, k, v) => ((o[k] = v), true) });
     globalThis.OffscreenCanvas ||= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return ctx2d; } };
     const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine.js');
     const { Scene } = await import('@babylonjs/core/scene.js');
     const { LEVELS } = await import('../public/js/quality.js');
     C = await import('../public/js/render/carModels.js');
     R = await import('../public/js/render/cars.js');
+    F = await import('../public/js/render/carFx.js');
     scene = new Scene(new NullEngine());
     scene.useRightHandedSystem = true;
     ctx = { scene, stage: null, sc: 6, Q: LEVELS.high, level: 'high', night: false };
 });
 
-test('carModels: a failed load falls back once (the procedural car for good)', async () => {
-    assert.strictEqual(await C.loadTeamCar(scene, 'nosuchteam'), null);
-    assert.strictEqual(await C.loadTeamCar(scene, 'nosuchteam'), null);
-    assert.strictEqual(fetched.filter((u) => u.endsWith('nosuchteam.glb')).length, 1);
-    assert.strictEqual(C.teamAsset(scene, 'nosuchteam'), null);
+test('carModels: one shared body for every team, markers in the car frame, the files a race downloads', async () => {
+    const n = fetched.length;
+    const a = await C.loadTeamCar(scene, 'testteam'), b = await C.loadTeamCar(scene, 'other');
+    assert.ok(a && b, 'a missing livery keeps the body in plain paint');
+    assert.strictEqual(a.container, b.container, 'one body for both teams');
+    assert.notStrictEqual(a.paint.near, b.paint.near, 'each team its own paint');
+    assert.strictEqual(fetched.filter((u) => u === C.BODY_URL).length, 1, 'the body downloaded once');
+    assert.ok(fetched.slice(n).includes(C.liveryUrl('testteam', 2048)) && fetched.slice(n).includes(C.liveryUrl('testteam', 1024)));
+    assert.ok(a.eye[2] > 0.6 && a.head && a.wheelPos, 'eye over the cockpit rim (x forward, y left, z up)');
+    assert.deepStrictEqual(C.carFiles(['x']), [C.BODY_URL, C.LOD_URL, C.HELMET_URL, C.liveryUrl('x', 1024), C.liveryUrl('x', 2048)]);
 });
 
-test('carModels: markers in the car frame (x forward, y left, z up), one request per team', async () => {
-    const a = await C.loadTeamCar(scene, 'testteam');
-    await C.loadTeamCar(scene, 'testteam');
-    assert.strictEqual(fetched.filter((u) => u.endsWith('testteam.glb')).length, 1);
-    assert.deepStrictEqual(a.eye.map((v) => +v.toFixed(3) + 0), [0.45, 0, 0.74]);
-    assert.deepStrictEqual(a.wheels.wheel_FL.pos.map((v) => +v.toFixed(3)), [1.8, 0.83, 0.37]);
-    assert.strictEqual(a.wheels.wheel_RR.radius, 0.38);
-    assert.strictEqual(a.wheels.wheel_RR.width, 0.41);
-    assert.ok(a.head && a.wheelPos);
-});
-
-test('carsReady: every grid team in (or known missing) and the tyres and helmet settled', async () => {
+test('carsReady: every grid team in (or known missing) and the helmet settled', async () => {
     const s2 = new scene.constructor(scene.getEngine());
     const c2 = { ...ctx, scene: s2 };
     assert.strictEqual(R.carsReady(c2, ['testteam']), false, 'nothing asked for yet');
     await C.loadTeamCar(s2, 'testteam');
     assert.strictEqual(R.carsReady(c2, ['testteam']), false, 'the parts still to come');
-    assert.strictEqual(await C.loadParts(s2), null, 'no tyre.glb / helmet.glb here');
+    assert.strictEqual(await C.loadParts(s2), null, 'no helmet.glb here');
     assert.strictEqual(R.carsReady(c2, ['testteam']), true);
-    assert.strictEqual(R.carsReady(c2, ['testteam', 'other']), false, 'a team still loading');
-    await C.loadTeamCar(s2, 'other');
-    assert.strictEqual(R.carsReady(c2, ['testteam', 'other']), true, 'a team with no model file never arrives');
     s2.dispose();
 });
 
-test('cars: a team\'s cars share materials (shaders built once); a ghost is see-through per mesh, the other car stays solid', async () => {
-    await C.loadTeamCar(scene, 'testteam');
-    const a = R.makeCar(ctx, 'a', 'testteam'), b = R.makeCar(ctx, 'b', 'testteam');
-    assert.ok(a.asset && a.meshes.length >= 1);
+test('cars: a team\'s cars share materials; a ghost is see-through per mesh, the other car stays solid', async () => {
+    const a = R.makeCar(ctx, 'a', 'testteam', { name: 'A' }), b = R.makeCar(ctx, 'b', 'testteam', { name: 'B' });
+    assert.ok(a.asset && a.meshes.length >= 1 && a.near && a.far, 'near model and far LOD');
     assert.deepStrictEqual(a.meshes.map((m) => m.material), b.meshes.map((m) => m.material), 'shared, not cloned per car');
+    assert.ok(a.meshes.some((m) => m.material === a.asset.paint.near) && a.meshes.some((m) => m.material === a.asset.paint.far));
     R.setGhost(a, true);
     assert.ok(a.meshes.every((m) => m.visibility === 0.5));
     assert.ok(b.meshes.every((m) => m.visibility === 1), 'the other car stays solid');
     R.setGhost(a, false);
-    assert.ok(a.meshes.every((m) => m.visibility === 1));
     assert.strictEqual(R.isStale(ctx, a), false);
     R.dropCar(a); R.dropCar(b);
 });
 
-test('carModels: Low draws the far model only', () => {
-    assert.strictEqual(C.detailFor('low'), 'far');
-    assert.strictEqual(C.detailFor('medium'), 'near');
-    assert.strictEqual(C.detailFor('high'), 'near');
+test('cars: Low draws only the far LOD for other cars, the full one for your own', () => {
+    const low = { ...ctx, level: 'low', Q: { ...ctx.Q, shadows: 0 } };
+    const other = R.makeCar(low, 'o', 'testteam', { name: 'O' }), own = R.makeCar(low, 'me', 'testteam');
+    assert.ok(!other.near && other.far, 'other: far only');
+    assert.ok(own.near && own.far, 'own: both');
+    assert.ok(own.meshes.every((m) => m.material !== own.asset.paint.near || m.name === 'never'), 'Low: the far livery everywhere');
+    R.dropCar(other); R.dropCar(own);
+});
+
+test('cars: the DRS flap opens in a quarter second with the car\'s DRS and closes again; the band shows the compound', () => {
+    const car = R.makeCar(ctx, 'd', 'testteam', { name: 'D' });
+    const pose = { x: 0, y: 0, h: 0, angle: 0, speed: 0, drs: true };
+    R.updateCar(ctx, car, pose, 0.1);
+    assert.ok(car.flaps.every((f) => f.rotation.x < -0.15 && f.rotation.x > -0.5), 'opening');
+    R.updateCar(ctx, car, pose, 0.2);
+    assert.ok(car.flaps.every((f) => Math.abs(f.rotation.x + 0.5) < 1e-9), 'open');
+    R.updateCar(ctx, car, { ...pose, drs: false }, 0.3);
+    assert.ok(car.flaps.every((f) => f.rotation.x === 0), 'closed');
+    R.setCompound(ctx, car, 'S');
+    const soft = car.bands[0].material;
+    assert.ok(car.bands.every((m) => m.material === soft) && soft.albedoColor.r > soft.albedoColor.g, 'soft: red');
+    R.setCompound(ctx, car, 'H');
+    assert.notStrictEqual(car.bands[0].material, soft);
+    R.dropCar(car);
+});
+
+test('cars: wheels roll forward and steer right with + steer', () => {
+    const car = R.makeCar(ctx, 'w', 'testteam', { name: 'W' });
+    R.updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 6, steer: 0.2 }, 0.1);
+    assert.ok(car.spins.every((s) => s.rotation.x > 0), 'the body-frame spin: + rolls forward');
+    assert.ok(car.wheels.filter((w, i) => (i & 3) < 2).every((w) => w.rotation.y < 0), 'fronts turn right (a -y rotation)');
+    R.dropCar(car);
+});
+
+test('carFx: sparks when the plank touches at speed, from the springs or the body height', () => {
+    assert.ok(F.sparksWanted(F.bottoming({ comps: [0.02, 0.02, 0.09, 0.09], restComp: 0.02 }), 70), 'rear at the bump stop, 250 km/h');
+    assert.ok(!F.sparksWanted(F.bottoming({ comps: [0.03, 0.03, 0.057, 0.057], restComp: 0.02 }), 93), 'flat out on a smooth straight: no');
+    assert.ok(!F.sparksWanted(0.1, 20), 'slow: a scrape, no sparks');
+    assert.ok(F.sparksWanted(F.bottoming({ clearance: -0.06 }), 80), 'another car, 6 cm under its rest height');
+    assert.strictEqual(F.bottoming({ clearance: null }), 0, 'nothing known: no sparks');
+    assert.strictEqual(F.sparkIntensity(0.03, 90), 0, 'no touch: none');
+    const light = F.sparkIntensity(F.PLANK_M + 0.002, 50), hard = F.sparkIntensity(F.PLANK_M + 0.03, 85);
+    assert.ok(light > 0 && light < 0.2 && hard === 1, `a light touch a few, hard and fast a shower: ${light} ${hard}`);
+});
+
+test('carFx: sparks skitter along the road, never through it; one glow material', async () => {
+    const { TransformNode } = await import('@babylonjs/core/Meshes/transformNode.js');
+    const at = new TransformNode('plank', scene), ps = F.makeSparks(at, 6, false);
+    F.sparkSpeed(ps, 80);
+    ps.emitRate = 600;
+    let low = 0, seen = 0;
+    for (let i = 0; i < 40; i++) { ps.animate(true); // a 1/60 s step (no GPU here)
+        for (const p of ps.particles) { seen++; low = Math.min(low, p.position.y); } }
+    assert.ok(seen > 100 && low > -1e-6, `${seen} sparks, lowest ${low}`);
+    assert.ok(ps.particles.some((p) => p.scale.y > 5), 'streaks, not dots');
+    const a = F.sparkGlow(at, 6), b = F.sparkGlow(at, 6);
+    assert.ok(a.material === b.material && a.visibility === 0, 'shared, dark until it sparks');
+    ps.dispose(false);
+    at.dispose();
 });

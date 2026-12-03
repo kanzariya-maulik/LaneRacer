@@ -21,12 +21,16 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData.js';
 import { MeshBuilder } from '@babylonjs/core/Meshes/meshBuilder.js';
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'; // Babylon 9 is tree-shaken: without it thinInstanceSetBuffer is a silent stub
+import '@babylonjs/core/Meshes/instancedMesh.js'; // (createInstance: the lamp halos)
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
+import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { untangle } from '../scenery.js';
 import { nightOf } from '../themes.js';
 import { LAYER_Y } from '../trackMesh.js';
@@ -93,6 +97,24 @@ function thin(mesh, items) {
     if (c) mesh.thinInstanceSetBuffer('color', c, 4, true);
     return mesh;
 }
+
+// LibreCorsa's lamp glow (venue-night-lighting.ts glowSprite: white at the centre, 0.8 at 18 %, 0.22 at 45 %, none at the
+// edge, in sRGB) for the masts' halos; instanced billboards, so the world matrix comes per instance
+Effect.ShadersStore.lampGlowVertexShader = `precision highp float;
+attribute vec3 position; attribute vec2 uv;
+#include<instancesDeclaration>
+uniform mat4 viewProjection; varying vec2 vUV;
+void main(void) {
+#include<instancesVertex>
+    vUV = uv; gl_Position = viewProjection * finalWorld * vec4(position, 1.0);
+}`;
+Effect.ShadersStore.lampGlowFragmentShader = `precision highp float;
+varying vec2 vUV; uniform vec3 color;
+void main(void) {
+    float r = length(vUV - 0.5) * 2.0;
+    float a = r < 0.18 ? mix(1.0, 0.8, r / 0.18) : r < 0.45 ? mix(0.8, 0.22, (r - 0.18) / 0.27) : mix(0.22, 0.0, clamp((r - 0.45) / 0.55, 0.0, 1.0));
+    gl_FragColor = vec4(color * pow(a, 2.2), 1.0);
+}`;
 
 // Many text planes, one canvas atlas, one mesh. items: { text, x, y (height), z, rotY, bg }
 function atlasPlanes(scene, name, items, w, h, bg, fg = '#fff') {
@@ -252,15 +274,44 @@ export function buildScenery(ctx, scen) {
     // Marshal posts: small orange huts behind the barrier
     kind('marshal posts', box(2.2 * sc, 2.6 * sc, 2.2 * sc), () => pbr(scene, 'marshal post', '#f08a24'), scen.posts.map((p) => at(p, 1.3 * sc)));
 
-    // Night: floodlight towers behind the barrier, their lamp banks glowing (unlit, HDR bright so they bloom, not fogged)
+    // Night: floodlight masts behind the barrier, as LibreCorsa's (venue-night-lighting.ts, reused with the LibreCorsa
+    // team's permission): a slim six-sided pole, a bar of lamps across its head tilted 32° down at the road (a dark body
+    // whose lamps glow LAMP_COLOR at 9, so they bloom), and a 5.5 m additive glow round each head. The masts light
+    // nothing themselves: the floodlit key light (stage.js) is all of them, shadowed
     if (night && scen.floodlights.length) {
-        const fl = (f, up, toward) => ({ x: f.x + Math.sin(f.angle) * f.side * toward, y: up + groundY(f.x, f.y), z: f.y - Math.cos(f.angle) * f.side * toward, angle: -f.angle });
-        kind('floodlight poles', cyl(0.6, 0.9, 24, seg(5, 8)), () => pbr(scene, 'floodlight pole', '#7d838a', { metallic: 0.6, roughness: 0.5 }), scen.floodlights.map((f) => fl(f, 12 * sc, 0)));
-        kind('floodlights', box(5 * sc, 1.6 * sc, 0.7 * sc), () => {
-            const m = new StandardMaterial('floodlight', scene);
-            Object.assign(m, { disableLighting: true, emissiveColor: lin('#f2f5ff').scale(12), fogEnabled: false });
+        const MAST_M = 24, LAMP = '#fff4e2', toward = (f) => ({ x: f.side * Math.sin(f.angle), z: -f.side * Math.cos(f.angle) });
+        const base = (f) => ({ x: f.x, y: groundY(f.x, f.y), z: f.y });
+        kind('floodlight masts', (name) => {
+            const m = MeshBuilder.CreateCylinder(name, { diameterTop: 0.22 * sc, diameterBottom: 0.34 * sc, height: MAST_M * sc, tessellation: 6 }, scene);
+            m.bakeTransformIntoVertices(Matrix.Translation(0, (MAST_M / 2) * sc, 0));
             return m;
-        }, scen.floodlights.map((f) => fl(f, 24 * sc, 1.2 * sc)), false);
+        }, () => pbr(scene, 'floodlight mast', '#3a3d44', { roughness: 0.6, metallic: 0.4 }), scen.floodlights.map(base), false);
+        const heads = scen.floodlights.map((f) => {
+            const o = base(f), d = toward(f);
+            return { x: o.x + d.x * 0.25 * sc, y: o.y + MAST_M * sc, z: o.z + d.z * 0.25 * sc, angle: Math.atan2(d.x, d.z), d };
+        });
+        kind('floodlight lamps', (name) => {
+            const m = MeshBuilder.CreateBox(name, { width: 1.9 * sc, height: 0.5 * sc, depth: 0.16 * sc }, scene);
+            m.bakeTransformIntoVertices(Matrix.RotationX(0.56)); // its face (+z) 32° down
+            return m;
+        }, () => pbr(scene, 'floodlight lamps', '#1b1c20', { roughness: 0.5, emissiveColor: lin(LAMP), emissiveIntensity: 9 }), heads, false);
+        // the halo: one billboard square per head, LibreCorsa's PointsMaterial (lamp colour x its glow sprite x 0.55, added
+        // to what is behind it), the sprite's radial stops worked out in the shader
+        const halo = MeshBuilder.CreatePlane('floodlight glow', { size: 5.5 * sc }, scene);
+        halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
+        halo.isPickable = false;
+        halo.parent = root;
+        const hm = new ShaderMaterial('floodlight glow', scene, { vertex: 'lampGlow', fragment: 'lampGlow' }, { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'world', 'viewProjection', 'color'], needAlphaBlending: true });
+        const lc = lin(LAMP);
+        hm.setColor3('color', lc.scale(0.55));
+        Object.assign(hm, { alphaMode: Constants.ALPHA_ONEONE, disableDepthWrite: true, backFaceCulling: false });
+        halo.material = hm;
+        heads.forEach((h, i) => {
+            const at = new Vector3(h.x + h.d.x * 0.2 * sc, h.y - 0.1 * sc, h.z + h.d.z * 0.2 * sc);
+            const h2 = i === 0 ? halo : halo.createInstance(`glow ${i}`);
+            h2.position = at;
+            h2.billboardMode = Mesh.BILLBOARDMODE_ALL;
+        });
     }
 
     if (scen.landmark) buildLandmark(ctx, scen.landmark).parent = root;

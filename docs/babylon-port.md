@@ -12,9 +12,13 @@ The terrain grid was 256 cells over the circuit plus 1.3 km (about 12 m a cell) 
 - Heightfield layout (probed): square N x N, centred on its body, data row 0 at +z, cells split along (x1,z0)-(x0,z1), the same diagonal as `gridSampler` / `groundTriangles`: physics, sampling and drawing agree exactly.
 - Babylon inertia is per kg. `PhysicsMaterialCombineMode` lives in `Physics/v2/physicsMaterial.js`. `scene.enablePhysics` needs `Physics/joinedPhysicsEngineComponent.js`.
 - Stewards judge car contact from Havok collision events (`Game.judgeContacts`), with the pre-step velocities (`p.vx0`, `p.vy0`).
-- Fast packet format 2: 50 bytes a car, entries 15-22 = height, quaternion xyz, vz, angular velocity.
+- Fast packet format 3: 52 bytes a car, height a float32 (entries 15-22 = height, quaternion xyz, vz, angular velocity).
 - Browser code is bundled with esbuild (Babylon recommends a bundler for `@babylonjs/core`); `npm start` builds first.
 - Rendering moves to `public/js/render/*` (engine/scene, sky + lights, track, scenery, cars, post); `game3d.js` keeps HUD, input, netcode, audio.
+- Output stage as LibreCorsa's (`stage.js` agxGrade, GLSL and WGSL): bloom (threshold 1.1, 0.4), then three.js AgX at the exposure, then its DisplayGrade (contrast 0.12 day / 0.03 night, saturation 0.18), then sRGB. Babylon's tone mapping is off: the scene's image-processing config stays on and "applied by a post process" so every material writes scene-linear HDR, and the DefaultRenderingPipeline stops following that config (its own pass would gamma-encode and clamp). AO, SSR and TAA run half-float.
+- Sky light (environment) baked as LibreCorsa's SkyBaker: the sky itself (disc capped at 30) over a dark sunlit ground (#3a3833), prefiltered by roughness (`HDRFiltering`, between frames). Night bakes from a plain zenith-horizon shader: Babylon's GradientMaterial left NaN texels the prefilter spread everywhere.
+- Photo surfaces (asphalt, grass, gravel, kerbs) sample their sRGB photos linearised (`linear: true`): read raw they lit at about twice their albedo. Roughness as LibreCorsa's: dry asphalt 0.86 x mix(1, map, 0.35), rubber 0.6, named ground at least 0.8.
+- Night masts as LibreCorsa's venue lighting: slim pole, a lamp bar tilted 32° at the road (emissive 9), a 5.5 m additive halo (a shader billboard: Babylon sprites and StandardMaterial clamped or tinted it); the floodlit key is the only light, its shadow camera toward the key.
 
 ## Phases
 

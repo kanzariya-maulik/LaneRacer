@@ -15,7 +15,8 @@ const TICK_RATE = 60;
 // (m/s) and spin (rad/s): entries 15-22 of a fast packet's car, so the predictor rewinds to exactly the server's car
 function bodyState(p) {
     const q = p.q || [0, 0, 0, 1], s = q[3] < 0 ? -1 : 1, w = p.w || [0, 0, 0];
-    return [+(p.h || 0).toFixed(1), +(q[0] * s).toFixed(4), +(q[1] * s).toFixed(4), +(q[2] * s).toFixed(4), +(p.vz || 0).toFixed(2),
+    // height to 0.001 world units: float32 on the wire (netcodec.js format 3)
+    return [r3(p.h || 0), +(q[0] * s).toFixed(4), +(q[1] * s).toFixed(4), +(q[2] * s).toFixed(4), +(p.vz || 0).toFixed(2),
         +w[0].toFixed(3), +w[1].toFixed(3), +w[2].toFixed(3)];
 }
 const CP_GATE_M = 30;        // a checkpoint also counts this far past it along the lap: wide of its circle (open grass), not a cut
@@ -67,7 +68,7 @@ let lastSeq = 0;
 // Attacking: a car up to ATTACK_M ahead (or alongside), the driver pulled out from behind it: from ATTACK_SIDE_M to its side
 // (a car is 1.6 m wide), held down to ATTACK_HOLD_M so it doesn't flicker on and off in the braking zone
 const ATTACK_M = 30, ATTACK_BACK_M = 3, ATTACK_SIDE_M = 2, ATTACK_HOLD_M = 1.5;
-const r1 = (v) => Math.round(v * 10) / 10;
+const r1 = (v) => Math.round(v * 10) / 10, r3 = (v) => Math.round(v * 1000) / 1000;
 
 // Signed heading change per metre of the path over ±BEND_SPAN_M around index i: > 0 turns clockwise on screen (y down),
 // i.e. toward the path's right; the inside of the bend is the side it turns toward
@@ -347,12 +348,14 @@ class Game {
                 | (p.drsAvailable && FLAGS.drsAvailable) | (p.finished && FLAGS.finished)
                 | (p.lapValid && FLAGS.lapValid) | ((this.mode === 'quali' || this.settings.collisions === false || p.ghost) && FLAGS.ghost)
                 | (p.attack && FLAGS.attack);
-            c.push([this.index[id], r1(p.x), r1(p.y), +p.angle.toFixed(4), r1(p.speed), +p.steer.toFixed(3), flags,
+            // x, y to 0.001 world units (float32 on the wire, netcodec.js): rounded to 0.1 (1.7 cm), every packet put the
+            // predictor's rewind up to 1.2 cm off, a correction on every packet that showed as the own car's shake
+            c.push([this.index[id], r3(p.x), r3(p.y), +p.angle.toFixed(4), r1(p.speed), +p.steer.toFixed(3), flags,
                     r1(p.vx), r1(p.vy), +(p.tow || 0).toFixed(2), p.lastSeq, +(p.wear || 0).toFixed(4),
                     p.stop ? STOP_CODE[p.stop.phase] : p.held ? HELD_CODE : 0, p.stop ? +p.stop.t.toFixed(1) : 0, p.slack ?? 1,
                     ...bodyState(p)]);
         }
-        return { s: this.seq, t: +this.clock.toFixed(3), g: +this.time.toFixed(3), c };
+        return { s: this.seq, t: this.clock, g: this.time, c }; // float64 on the wire: whole-ms stamps put a 60 Hz tick 16 or 17 ms long
     }
 
     // Slow fields, only those that changed since the last info update

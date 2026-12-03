@@ -175,3 +175,19 @@ test('the drawn wall stops the car', () => {
     const side = (q) => Math.sign((q.x - mx) * nx + (q.y - my) * ny);
     for (let k = 0; k < 120; k++) { D.driveCar(p, { steer: 0, throttle: 1, brake: 0, drs: false }, t, 1 / 60); assert.strictEqual(side(p), toward, `through the wall at tick ${k}`); }
 });
+
+// The kerb rumble (audio/sfx.js makeKerb) is loud by how many tyres are on a kerb: drive.js counts them each tick
+test('kerbWheels: the right-hand tyres on a kerb count 2, mid-road 0', () => {
+    const t = Track.load('monza'), P = t.path, n = P.length, sc = t.scale;
+    const g = new Game(io, [{ id: 'a', username: 'A', teamId: 'redbull', assist: 'full' }], t, { maxLaps: 9, qualifying: false }, () => {});
+    g.release?.();
+    const p = g.players.a, i = t.kerbR.findIndex((w, k) => w >= 1.4 * sc && t.kerbR[(k + 3) % n] >= 1.4 * sc && t.kerbR[(k - 3 + n) % n] >= 1.4 * sc);
+    const b = P[(i + 1) % n], ang = Math.atan2(b.y - P[i].y, b.x - P[i].x), nx = -Math.sin(ang), ny = Math.cos(ang);
+    const put = (off) => { // mid-segment (7.5 m long here), so all four tyres measure against the same edge
+        Object.assign(p, { x: (P[i].x + b.x) / 2 + nx * off, y: (P[i].y + b.y) / 2 + ny * off, angle: ang, vx: 0, vy: 0, speed: 0, roadI: i });
+        g.update();
+        return p.kerbWheels;
+    };
+    assert.strictEqual(put(0), 0, 'mid-road');
+    assert.strictEqual(put(t.edgeR[i] + 0.2 * sc), 2, 'right tyres on the kerb'); // wheels ~0.8 m either side: right ones 1 m onto the 1.5 m kerb
+});

@@ -295,26 +295,50 @@
             </div>
             <div id="hud-bottom">
                 <div id="form-gauge" class="hidden"><span id="fg-pos">P1</span><div class="fg-bar"><i></i></div><span id="fg-dist">0.0 m</span></div>
-                <!-- The F1 game dash: throttle (left) and brake (right) arcs round the gear, revs across the top -->
-                <div id="cluster">
-                    <svg class="cl-arcs" viewBox="0 0 240 140" aria-hidden="true">
-                        <path class="arc-bg" d="M82.14 128.06A66 66 0 0 1 82.14 19.94"/><path id="arc-thr" class="arc-fill thr" pathLength="100" d="M82.14 128.06A66 66 0 0 1 82.14 19.94"/>
-                        <path class="arc-bg" d="M157.86 128.06A66 66 0 0 0 157.86 19.94"/><path id="arc-brk" class="arc-fill brk" pathLength="100" d="M157.86 128.06A66 66 0 0 0 157.86 19.94"/>
+                <!-- The F1-Like dial (LibreCorsa's F1LikeHud UnifiedDial, 386 x 128): left pod the tyre's life, centre bridge the rev
+                     pips, gear and DRS, right pod the revs, speed and the pedals -->
+                <div id="cluster" role="group" aria-label="Dash">
+                    <svg class="dl-svg" viewBox="0 0 386 128" aria-hidden="true">
+                        <path class="dl-body" d="M 91.94 18 Q 108 5 124 5 L 262 5 Q 278 5 294.06 18 A 56 56 0 1 1 294.06 110 Q 278 123 262 123 L 124 123 Q 108 123 91.94 110 A 56 56 0 1 1 91.94 18 Z"/>
+                        <circle class="dl-bezel" cx="60" cy="64" r="53"/><circle class="dl-bezel" cx="326" cy="64" r="53"/>
+                        <path class="dl-track" d="M30.43 99.24A46 46 0 1 1 89.57 99.24"/>
+                        <path id="dl-tyre" class="dl-fill" pathLength="100" d="M30.43 99.24A46 46 0 1 1 89.57 99.24"/>
+                        <line class="dl-notch" x1="20.34" y1="49.57" x2="13.20" y2="46.97"/><line class="dl-notch" x1="60.00" y1="21.80" x2="60.00" y2="14.20"/><line class="dl-notch" x1="99.66" y1="49.57" x2="106.80" y2="46.97"/>
+                        <path class="dl-track rpm" d="M296.43 99.24A46 46 0 1 1 355.57 99.24"/>
+                        <path id="dl-rpm" class="dl-fill rpm" pathLength="100" d="M296.43 99.24A46 46 0 1 1 355.57 99.24"/>
+                        <line class="dl-tick" x1="301.25" y1="93.49" x2="299.52" y2="95.56"/><line class="dl-tick" x1="288.81" y1="73.96" x2="286.20" y2="74.66"/><line class="dl-tick" x1="289.82" y1="50.83" x2="287.28" y2="49.91"/><line class="dl-tick" x1="303.92" y1="32.46" x2="302.37" y2="30.25"/><line class="dl-tick" x1="326.00" y1="25.50" x2="326.00" y2="22.80"/><line class="dl-tick" x1="348.08" y1="32.46" x2="349.63" y2="30.25"/><line class="dl-tick" x1="362.18" y1="50.83" x2="364.72" y2="49.91"/><line class="dl-tick hi" x1="363.19" y1="73.96" x2="365.80" y2="74.66"/><line class="dl-tick hi" x1="350.75" y1="93.49" x2="352.48" y2="95.56"/>
+                        <rect class="dl-ped" x="302" y="106" width="22" height="4" rx="2"/><rect id="dl-brake" class="dl-ped brk" x="302" y="106" width="22" height="4" rx="2"/>
+                        <rect class="dl-ped" x="328" y="106" width="22" height="4" rx="2"/><rect id="dl-thr" class="dl-ped thr" x="328" y="106" width="22" height="4" rx="2"/>
                     </svg>
-                    <div class="cl-core">
+                    <div class="dl-pod left"><span class="lc-lbl">TYRE</span><b id="tc-wear">100%</b><span class="lc-lbl" id="tw-name">MEDIUM</span></div>
+                    <div id="tc-tyre" class="tc-tyre dl-orb tyre-M"><span>M</span></div>
+                    <div class="dl-bridge">
                         <div id="rev-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                        <div id="hud-gear">1</div>
-                        <div class="cl-speed"><span id="hud-speed">0</span><small>KM/H</small></div>
-                        <div id="drs-badge" class="drs-off" title="DRS: press E (gamepad Y) when green">DRS</div>
+                        <div class="dl-gear"><div id="hud-gear">1</div></div>
+                        <div class="dl-aids"><span id="aid-brake" class="dl-lamp" title="Braking help">BRAKE HELP</span></div>
+                        <div class="dl-dock"><div id="drs-badge" class="drs-off" title="DRS: press E (gamepad Y) when green">DRS</div></div>
                     </div>
+                    <div class="dl-pod right"><span class="lc-lbl">KM/H</span><b id="hud-speed">0</b><span class="dl-rpm"><span id="hud-rpm">0</span> <span class="lc-lbl">RPM</span></span></div>
                     <div id="drs-hint"></div>
                 </div>
             </div>
-            <!-- Tyres, bottom right: the compound ring with its wear, as the F1 game's tyre widget -->
-            <div id="tyre-widget">
-                <div id="tc-tyre" class="tc-tyre tyre-M"><span>M</span></div>
-                <div class="tw-text"><span id="tw-name">MEDIUM</span><b id="tc-wear">100%</b></div>
-            </div>
+            <!-- Bottom right: car status (LibreCorsa's F1LikeHud CarStatus): the car from above, a life ring per tyre -->
+            <section id="car-status" aria-label="Car status">
+                <svg viewBox="0 0 216 146" aria-hidden="true"><g transform="translate(108 73) scale(0.95) translate(-50 -72)" class="cs-car">
+<path class="w" d="M44 30 L28 33 M43 41 L28 38 M56 30 L72 33 M57 41 L72 38 M40 105 L28 106 M42 114 L28 113 M60 105 L72 106 M58 114 L72 113"/>
+<path class="z" d="M21 15 Q50 6 79 15 L81 21 Q50 15 19 21 Z"/><path class="g" d="M24 18.5 Q50 12.5 76 18.5"/>
+<rect class="z" x="18" y="13" width="3" height="10" rx="1"/><rect class="z" x="79" y="13" width="3" height="10" rx="1"/>
+<path class="c" d="M42 46 L58 46 L68 56 L70 92 L62 113 L56 121 L44 121 L38 113 L30 92 L32 56 Z"/>
+<path class="z" d="M32 56 Q37 51 43 56 L42 97 Q36 99 31 89 Z"/><path class="z" d="M68 56 Q63 51 57 56 L58 97 Q64 99 69 89 Z"/>
+<path class="z" d="M46.5 11 Q50 8.5 53.5 11 L57 50 L43 50 Z"/>
+<path class="k" d="M44 53 Q50 50 56 53 L55 75 Q50 78 45 75 Z"/><path class="h" d="M45.5 69 Q45.5 55.5 50 53.5 Q54.5 55.5 54.5 69 M50 53.5 L50 47.5"/>
+<path class="t" d="M46 77 L54 77 L52 116 L48 116 Z"/><line class="s" x1="50" y1="79" x2="50" y2="116"/>
+<path class="z" d="M26 124 L74 124 L74 134 L26 134 Z"/><line class="g" x1="28" y1="129" x2="72" y2="129"/>
+<rect class="z" x="23" y="121" width="3" height="15" rx="1"/><rect class="z" x="74" y="121" width="3" height="15" rx="1"/>
+<rect class="wh" x="17" y="25" width="11" height="21" rx="3"/><rect class="wh" x="72" y="25" width="11" height="21" rx="3"/><rect class="wh" x="15" y="97" width="13" height="24" rx="3"/><rect class="wh" x="72" y="97" width="13" height="24" rx="3"/>
+</g><g><line class="cs-lead" x1="55" y1="38" x2="66" y2="38"/><circle class="cs-ring-bg" cx="30" cy="38" r="22"/><path class="cs-ring" pathLength="100" d="M30.00 16.00A22 22 0 1 1 29.96 16.00"/><text class="cs-pct" x="30" y="42" text-anchor="middle">100%</text></g><g><line class="cs-lead" x1="161" y1="38" x2="150" y2="38"/><circle class="cs-ring-bg" cx="186" cy="38" r="22"/><path class="cs-ring" pathLength="100" d="M186.00 16.00A22 22 0 1 1 185.96 16.00"/><text class="cs-pct" x="186" y="42" text-anchor="middle">100%</text></g><g><line class="cs-lead" x1="55" y1="108" x2="64" y2="108"/><circle class="cs-ring-bg" cx="30" cy="108" r="22"/><path class="cs-ring" pathLength="100" d="M30.00 86.00A22 22 0 1 1 29.96 86.00"/><text class="cs-pct" x="30" y="112" text-anchor="middle">100%</text></g><g><line class="cs-lead" x1="161" y1="108" x2="152" y2="108"/><circle class="cs-ring-bg" cx="186" cy="108" r="22"/><path class="cs-ring" pathLength="100" d="M186.00 86.00A22 22 0 1 1 185.96 86.00"/><text class="cs-pct" x="186" y="112" text-anchor="middle">100%</text></g></svg>
+                <div class="cs-foot"><span id="cs-compound" class="tt-tyre tyre-M">M</span><span class="lc-lbl" id="cs-name">MEDIUM</span></div>
+            </section>
             <canvas id="minimap" width="220" height="220"></canvas>
             <div id="session-bar"></div>
             <pre id="netstats" class="hidden"></pre>
@@ -357,7 +381,7 @@
             <!-- Timing tower: the session, the lap, the five cars around you -->
             <div id="leaderboard">
                 <div id="tt-head" title="Press T or tap to switch gaps"><span id="tt-session">RACE</span><span id="tt-mode" hidden>INTERVAL</span></div>
-                <div class="tt-lap">LAP <b id="hud-lap">1</b><span id="hud-laps"></span></div>
+                <div class="tt-lap">LAP <b id="hud-lap">1</b><span id="hud-laps"></span><span class="tt-progress" aria-hidden="true"><i id="tt-progress"></i></span></div>
                 <ol id="leaderboard-list"></ol>
             </div>
         </div>
@@ -398,17 +422,28 @@
     </div>
 
     <!-- Race loading: what is loading and how far, a tip, the circuit filling round (js/loading.js) -->
-    <div id="loading" class="hidden" role="status" aria-live="polite">
-        <div class="ld-left">
-            <div class="lb-brand ld-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
-            <div id="ld-pct" aria-hidden="true">0%</div>
-            <div id="ld-lights" aria-hidden="true"><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span></div>
-            <div class="ld-progress"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
-            <p id="ld-tip"></p>
-        </div>
-        <div class="ld-right">
-            <svg id="ld-map" aria-hidden="true"></svg>
-            <div class="ld-caption"><h2 id="ld-name"></h2><p id="ld-sub"></p></div>
+    <div id="loading" class="hidden">
+        <span class="ld-sr" aria-live="polite" id="ld-announce"></span>
+        <svg id="ld-rings" viewBox="-60 -60 220 220" aria-hidden="true"></svg>
+        <div class="ld-wrap">
+            <div class="ld-left">
+                <div class="lb-brand ld-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
+                <div class="ld-hero">
+                    <span id="ld-pct">0%</span>
+                    <div id="ld-lights" role="img" aria-label="Start lights"><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span></div>
+                </div>
+                <div class="ld-meter"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
+                <div class="ld-tipbox"><p id="ld-tip"></p><span id="ld-go" class="hidden">Press any key to continue</span></div>
+                <ul class="ld-makers">
+                    <li>Circuit data by <b>OpenStreetMap contributors</b></li>
+                    <li>F1 car model by <b>Redgrund</b> (CC BY 4.0)</li>
+                    <li>Game by <b>LAN Race</b></li>
+                </ul>
+            </div>
+            <div class="ld-right">
+                <svg id="ld-map" viewBox="-8 -8 116 116" role="img" aria-label="Circuit"></svg>
+                <div class="ld-caption"><span id="ld-name"></span><span id="ld-sub"></span></div>
+            </div>
         </div>
     </div>
 

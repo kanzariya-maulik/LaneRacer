@@ -3,8 +3,8 @@ const assert = require('node:assert');
 const Track = require('../src/game/Track');
 const Physics = require('../src/game/Physics');
 
-let S, E, TM;
-before(async () => { S = await import('../public/js/scenery.js'); E = await import('../public/js/sim/elevation.js'); TM = await import('../public/js/trackMesh.js'); });
+let S, E, TM, GR;
+before(async () => { GR = await import('../public/js/sim/ground.js'); S = await import('../public/js/scenery.js'); E = await import('../public/js/sim/elevation.js'); TM = await import('../public/js/trackMesh.js'); });
 const tracks = Track.loadAll();
 
 for (const id of Track.TRACK_IDS) {
@@ -153,7 +153,8 @@ for (const id of Track.TRACK_IDS) {
     });
 
     test(`${id}: no road floats: just past every verge edge the ground is within the grass skirt or its retaining wall (bridges excepted)`, () => {
-        const t = tracks[id], P = t.path, n = P.length, { at, vr } = ground(), bad = [], crossings = [];
+        // the ground as built (sim/ground.js), not the coarse stand-in above: its 13 m cells sag at a bank
+        const t = tracks[id], P = t.path, n = P.length, G = GR.groundGrid(t), at = G.at, vr = G.reach, bad = [], crossings = [];
         for (let i = 0; i < n; i++) for (let j = i + 3; j < n - (i === 0 ? 1 : 0); j++) { // where the track crosses itself
             const a = P[i], b = P[(i + 1) % n], c = P[j], d = P[(j + 1) % n], r = (b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x);
             if (!r) continue;

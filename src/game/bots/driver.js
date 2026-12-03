@@ -6,6 +6,7 @@ const { pursue, pedals } = require('../limitControl');
 const RacingLine = require('../RacingLine');
 const Drive = require('../../../public/js/sim/drive.js');
 const { trackIndex } = require('../../../public/js/racingline.js');
+const { chooseAttack, racerAt } = require('../../../public/js/sim/raceline.js');
 const Physics = require('../Physics');
 
 const IDLE = Object.freeze({ throttle: 0, brake: 0, steer: 0, drs: false });
@@ -52,6 +53,15 @@ function insideSide(t, i) {
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// The side the racing line's attack plan passes on (raceline.js chooseAttack, downforce-web's: both cars simulated on
+// the fastest line and the next corner's attack lines, with the tow): the corner's inside for an inside or tow pass, the
+// outside for a switchback; 0 without a plan that gets alongside. +1 = the path normal's side, as insideSide
+function attackSide(p, t, here, o) {
+    const plan = chooseAttack(t, t.racingLine, racerAt(t, here, p), racerAt(t, trackIndex(t.path, o.x, o.y, here), o));
+    if (!plan?.variant) return 0;
+    return plan.variant.kind === 'switchback' ? -plan.corner.inside : plan.corner.inside;
+}
 
 // The racing line's curvature per path point (1/m, unsigned), once per track: the turn the car makes on the line
 const lineK = new WeakMap();
@@ -160,8 +170,8 @@ function racecraft(p, b, ctx, v, here, r, vt) {
         // 7.6 m behind the car there and capped to its ~0 m/s, stopped the whole field)
         const launching = b.start && ctx.time < (ai.reaction || 0) + LAUNCH_S;
         if (!b.passSide && !launching && ph === 0 && faster && !r.alongside && a.f < Math.max((0.5 + 0.5 * agg) * v, FOLLOW_GAP_M + 6) + CAR_M) { // held up, even from a standstill
-            const inside = insideSide(t, here);
-            b.passSide = Math.sign(a.l) === inside ? -inside : inside; // the inside, unless they're already on it
+            const inside = attackSide(p, t, here, a.o) || insideSide(t, here);
+            b.passSide = Math.sign(a.l) === inside ? -inside : inside; // the planned side, unless they're already on it
             b.passCar = a.o;
         }
         // Into the braking zone: a committed dive (nose within a car length or two, by aggression) stays on; further back it's

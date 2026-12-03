@@ -9864,13 +9864,6 @@
    "src": "FIA: four rows of polystyrene blocks on the Rettifilo escape road"
   },
   {
-   "type": "bumps",
-   "fromM": 2150,
-   "toM": 2168,
-   "side": "R",
-   "src": "FIA notes: black and yellow bumps before the T5 apex kerb (position estimated: 20 m before the 2171 m apex)"
-  },
-  {
    "type": "yellowLine",
    "fromM": 2100,
    "toM": 2190,

@@ -6,7 +6,8 @@
 // lights are divided by pi here. Its fog is exponential-squared per metre; the scene is in world units (scale per metre).
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 
-const hex = (c) => Color3.FromHexString(`#${c.toString(16).padStart(6, '0')}`);
+// three.js's Color.setHex: an sRGB hex to the linear colour the shaders light with
+const hex = (c) => Color3.FromHexString(`#${c.toString(16).padStart(6, '0')}`).toLinearSpace();
 // [sun elevation in degrees, value]
 const SUN_COLOR = [[-18, 0x7692c8], [-6, 0x8088b2], [-2, 0xff6a2a], [4, 0xffa262], [14, 0xffebd6], [35, 0xfff4e8], [70, 0xfff8f2]];
 const SUN_INTENSITY = [[-18, 0.72], [-6, 0.35], [-3, 0.18], [1, 0.8], [6, 3.0], [14, 5.0], [35, 5.8], [70, 6.2]];
@@ -16,20 +17,18 @@ const ENV_INTENSITY = [[-18, 0.36], [-8, 0.36], [-3, 0.42], [4, 0.7], [14, 1], [
 const EXPOSURE = [[-18, 1.85], [-8, 1.72], [-3, 1.55], [4, 1.32], [14, 1.15], [35, 1.08], [70, 1.05]];
 const FILL_SKY = 0xc4d8ee, FILL_GROUND = 0x6b6a3a, OVERCAST_SUN = 0xe6e8ea, OVERCAST_FOG = 0xb2b6ba, OVERCAST_FILL_SKY = 0xc6cad0;
 const FOG_DENSITY_M = 0.00035;
-// no saturation boost: AgX (LibreCorsa's tone mapper) desaturates bright colours and their +18 % makes up for it; the
-// Khronos neutral mapper here keeps hues, so the same boost made the grass neon
-const GRADE_CONTRAST = 0.08, GRADE_SATURATION = 0;
-// LibreCorsa's turbidity; Rayleigh 3 not 1.8: Babylon's Preetham sky emitted as raw HDR (tone mapped with the frame) read
-// grey at 1.8, where three.js's tone maps itself bluer
-const SKY_TURBIDITY = 2.8, SKY_RAYLEIGH = 3;
+// The display grade after AgX (stage.js output pass, LibreCorsa's DisplayGradeEffect); less contrast at night
+export const GRADE_CONTRAST = 0.12, GRADE_CONTRAST_NIGHT = 0.03, GRADE_SATURATION = 0.18;
+const SKY_TURBIDITY = 2.8, SKY_RAYLEIGH = 1.8;
 
-// Smoothstep between the keys either side of x, held flat past the ends
+// Straight lines between the keys either side of x, held flat past the ends (LibreCorsa's curve / colorCurve; colours
+// blend in linear light)
 export function curve(keys, x) {
     if (x <= keys[0][0]) return keys[0][1];
     for (let i = 1; i < keys.length; i++) {
         if (x <= keys[i][0]) {
-            const [x0, a] = keys[i - 1], [x1, b] = keys[i], t = (x - x0) / (x1 - x0), s = t * t * (3 - 2 * t);
-            return a + (b - a) * s;
+            const [x0, a] = keys[i - 1], [x1, b] = keys[i];
+            return a + ((b - a) * (x - x0)) / (x1 - x0);
         }
     }
     return keys[keys.length - 1][1];
@@ -38,8 +37,8 @@ function colorCurve(keys, x) {
     if (x <= keys[0][0]) return hex(keys[0][1]);
     for (let i = 1; i < keys.length; i++) {
         if (x <= keys[i][0]) {
-            const [x0, a] = keys[i - 1], [x1, b] = keys[i], t = (x - x0) / (x1 - x0);
-            return Color3.Lerp(hex(a), hex(b), t * t * (3 - 2 * t));
+            const [x0, a] = keys[i - 1], [x1, b] = keys[i];
+            return Color3.Lerp(hex(a), hex(b), (x - x0) / (x1 - x0));
         }
     }
     return hex(keys[keys.length - 1][1]);
@@ -56,18 +55,18 @@ export const floodHex = hex;
 export function daylight(elevation, cloud = 0, sc = 1) {
     const cl = Math.min(1, Math.max(0, cloud)), overcast = Math.pow(cl, 1.5);
     return {
-        sunColor: Color3.Lerp(colorCurve(SUN_COLOR, elevation), hex(OVERCAST_SUN), cl),
+        sunColor: Color3.Lerp(colorCurve(SUN_COLOR, elevation), hex(OVERCAST_SUN), 0.6 * cl),
         sunIntensity: (curve(SUN_INTENSITY, elevation) * (1 - 0.88 * overcast)) / Math.PI,
         fillSky: Color3.Lerp(hex(FILL_SKY), hex(OVERCAST_FILL_SKY), cl),
         fillGround: hex(FILL_GROUND),
         fillIntensity: (curve(FILL_INTENSITY, elevation) * (1 + 1.1 * cl)) / Math.PI,
         environmentIntensity: curve(ENV_INTENSITY, elevation),
         exposure: curve(EXPOSURE, elevation) * (1 + 0.3 * cl),
-        fogColor: Color3.Lerp(colorCurve(FOG_COLOR, elevation), hex(OVERCAST_FOG), cl),
+        fogColor: Color3.Lerp(colorCurve(FOG_COLOR, elevation), hex(OVERCAST_FOG), 0.8 * cl),
         fogDensity: FOG_DENSITY_M / sc,
-        contrast: 1 + GRADE_CONTRAST,
-        saturation: GRADE_SATURATION * 100, // colour curves' global saturation (-100..100)
-        turbidity: SKY_TURBIDITY + 2.5 * cl, // (+6 under heavy cloud tinted Babylon's Preetham sky pink: Spa read as a sunset)
+        contrast: GRADE_CONTRAST,
+        saturation: GRADE_SATURATION,
+        turbidity: SKY_TURBIDITY + 6 * cl,
         rayleigh: SKY_RAYLEIGH * (1 - 0.5 * cl),
     };
 }

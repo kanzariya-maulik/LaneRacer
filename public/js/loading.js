@@ -1,7 +1,9 @@
-// The race loading screen (as LibreCorsa's: what is loading, how far, a tip, the circuit): shown from game_init until
-// everything is drawn once (game3d.js getReady), so no one sees a black road or a frame stall at the lights.
-// set(stage, share) moves it on (0..1, never back); done() puts the gantry's lights out and lifts the screen.
-// The figure eases toward the target every frame, so a step reads as progress rather than a jump.
+// The race loading screen, as LibreCorsa's (src/components/menu/LoadingScreen.tsx, reused with the team's permission):
+// the circuit draws itself in volt as everything loads and its outline echoes in faint contour rings behind; the
+// percentage with the five start lights under it (red as they fill, all green once ready); a meter with what is loading
+// now; a tip every 5.2 s; who made what. Once ready: "Press any key to continue". In a LAN race the server runs the
+// start, so the screen also leaves by itself after READY_HOLD_MS: no one misses the lights.
+// show(track, info) at game_init; set(stage, share) on the way (0..1, never back); done() when every pipeline is drawn.
 
 const TIPS = [
     'W or Up to accelerate, S or Down to brake. Hold S at a standstill to reverse.',
@@ -12,112 +14,135 @@ const TIPS = [
     'Run all four wheels over the grass at a corner and that lap does not count.',
     'With tyre wear on, longer races need two different compounds, or 22 s go on your time.',
 ];
+const TIP_MS = 5200, READY_HOLD_MS = 3000, FADE_MS = 520, LIGHTS = 5;
 
 const $ = (id) => document.getElementById(id);
-const SVG = 'http://www.w3.org/2000/svg';
-let lightsOut = false, el = null, shown = 0, target = 0, raf = 0, lit = -1, trace = null, head = null, traceLen = 0, closing = null, tipAt = 0, tipIdx = 0;
+const NS = 'http://www.w3.org/2000/svg';
+let E = null, shown = 0, target = 0, raf = 0, ready = false, leaving = null, tipTimer = 0, holdTimer = 0, fadeTimer = 0, tipIdx = 0, pts = [], comet = null, trace = null;
 
 function nodes() {
-    if (el) return el;
-    el = { root: $('loading'), pct: $('ld-pct'), stage: $('ld-stage'), bar: $('ld-bar'), barPct: $('ld-bar-pct'), tip: $('ld-tip'),
-        pods: [...document.querySelectorAll('#ld-lights .ld-pod')], map: $('ld-map'), name: $('ld-name'), sub: $('ld-sub') };
-    return el;
+    E ||= { root: $('loading'), pct: $('ld-pct'), stage: $('ld-stage'), bar: $('ld-bar'), barPct: $('ld-bar-pct'), tip: $('ld-tip'), go: $('ld-go'),
+        pods: [...document.querySelectorAll('#ld-lights .ld-pod')], map: $('ld-map'), rings: $('ld-rings'), name: $('ld-name'), sub: $('ld-sub'), announce: $('ld-announce') };
+    return E;
 }
+const svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 
-// The circuit as an SVG path in a 1000-wide box (the minimap's orientation: x right, y down), its start line at the start
-function drawTrack(t) {
-    const E = nodes(), P = t?.path;
-    E.map.replaceChildren();
-    trace = head = null;
-    if (!P?.length) return;
+// The lap in a 0..100 box (its longer side), from the start line round, every third point (as LibreCorsa's)
+function outline(t) {
+    const P = t?.path;
+    if (!P?.length) return null;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of P) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
-    const k = 1000 / Math.max(maxX - minX, maxY - minY), w = (maxX - minX) * k, h = (maxY - minY) * k, pad = 60;
-    E.map.setAttribute('viewBox', `${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`);
-    // from the start line round the lap (t.startS: lap metres' origin, world units along the path)
-    const n = P.length, cum = t.cum, s0 = t.startS || 0;
+    const size = Math.max(maxX - minX, maxY - minY), ox = (size - (maxX - minX)) / 2, oy = (size - (maxY - minY)) / 2, n = P.length;
     let i0 = 0;
-    if (cum) while (i0 + 1 < n && cum[i0 + 1] <= s0) i0++;
-    const pts = [];
-    for (let j = 0; j <= n; j++) { const p = P[(i0 + j) % n]; pts.push(`${((p.x - minX) * k).toFixed(1)},${((p.y - minY) * k).toFixed(1)}`); }
-    const d = `M${pts.join('L')}`;
-    const mk = (cls) => { const e = document.createElementNS(SVG, 'path'); e.setAttribute('d', d); e.setAttribute('class', cls); E.map.appendChild(e); return e; };
-    mk('ld-casing');
-    mk('ld-base');
-    trace = mk('ld-trace');
-    traceLen = trace.getTotalLength();
-    trace.style.strokeDasharray = `${traceLen} ${traceLen}`;
-    trace.style.strokeDashoffset = traceLen;
-    // the start line: a short white bar across the track at the first point
-    const a = P[i0], b = P[(i0 + 2) % n], ang = Math.atan2(b.y - a.y, b.x - a.x), x = (a.x - minX) * k, y = (a.y - minY) * k, r = 26;
-    const line = document.createElementNS(SVG, 'line');
-    Object.entries({ x1: x - Math.sin(ang) * r, y1: y + Math.cos(ang) * r, x2: x + Math.sin(ang) * r, y2: y - Math.cos(ang) * r, class: 'ld-start' }).forEach(([key, v]) => line.setAttribute(key, v));
-    E.map.appendChild(line);
-    head = document.createElementNS(SVG, 'circle');
-    head.setAttribute('r', 13);
-    head.setAttribute('class', 'ld-head');
-    E.map.appendChild(head);
+    if (t.cum) while (i0 + 1 < n && t.cum[i0 + 1] <= (t.startS || 0)) i0++;
+    const out = [];
+    for (let j = 0; j < n; j += 3) { const p = P[(i0 + j) % n]; out.push([((p.x - minX + ox) / size) * 100, ((p.y - minY + oy) / size) * 100]); }
+    return out;
 }
 
-function paint(now) {
-    const E = nodes();
-    shown += (target - shown) * 0.12;
+function drawTrack(t) {
+    const N = nodes();
+    N.map.replaceChildren(); N.rings.replaceChildren();
+    pts = outline(t) || [];
+    trace = comet = null;
+    if (!pts.length) return;
+    const d = `${pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ')} Z`;
+    // the contour rings behind everything
+    const g = svg('g', { fill: 'none', class: 'ld-contour' });
+    for (const [k, r] of [[1.05, 8], [1.3, 4], [1.6, 0]]) g.appendChild(svg('path', { d, 'vector-effect': 'non-scaling-stroke', transform: `translate(50 50) scale(${k}) rotate(${r}) translate(-50 -50)` }));
+    N.rings.appendChild(g);
+    N.map.appendChild(svg('path', { d, class: 'ld-casing' }));
+    N.map.appendChild(svg('path', { d, class: 'ld-base' }));
+    trace = svg('path', { d, class: 'ld-trace', pathLength: 1 });
+    N.map.appendChild(trace);
+    comet = svg('circle', { r: 1.6, class: 'ld-comet' });
+    N.map.appendChild(comet);
+    // the start / finish line across the first segment
+    const [a, b] = [pts[0], pts[1] || pts[0]], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
+    N.map.appendChild(svg('line', { x1: a[0] - nx * 3.4, y1: a[1] - ny * 3.4, x2: a[0] + nx * 3.4, y2: a[1] + ny * 3.4, class: 'ld-sf' }));
+}
+
+function paint() {
+    const N = nodes();
+    shown += (target - shown) * 0.15;
     if (Math.abs(target - shown) < 0.002) shown = target;
-    const pct = Math.round(shown * 100);
-    E.pct.textContent = `${pct}%`;
-    E.barPct.textContent = `${pct}%`;
-    E.bar.style.transform = `scaleX(${shown})`;
-    const on = lightsOut ? 0 : Math.min(5, Math.floor(shown * 5 + 1e-6)); // a pod per 20 %
-    if (on !== lit) { lit = on; E.pods.forEach((p, i) => p.classList.toggle('on', i < on)); }
+    const v = ready ? 1 : shown, pct = `${Math.round(v * 100)}%`;
+    if (N.pct.textContent !== pct) { N.pct.textContent = pct; N.barPct.textContent = pct; }
+    N.bar.style.transform = `scaleX(${v})`;
+    const lit = ready ? 0 : Math.min(LIGHTS, Math.floor(v * LIGHTS + 0.001));
+    N.pods.forEach((p, i) => p.classList.toggle('on', i < lit));
     if (trace) {
-        trace.style.strokeDashoffset = traceLen * (1 - shown);
-        const q = trace.getPointAtLength(traceLen * shown);
-        head.setAttribute('cx', q.x); head.setAttribute('cy', q.y);
+        trace.style.strokeDashoffset = 1 - v;
+        const c = pts[Math.min(pts.length - 1, Math.floor(v * pts.length))];
+        comet.setAttribute('cx', c[0]); comet.setAttribute('cy', c[1]);
+        comet.style.display = ready ? 'none' : '';
     }
-    if (now - tipAt > 6000) { tipAt = now; tipIdx = (tipIdx + 1) % TIPS.length; E.tip.textContent = TIPS[tipIdx]; }
     raf = requestAnimationFrame(paint);
 }
 
+function leave() {
+    const N = nodes();
+    if (leaving || N.root.classList.contains('hidden')) return leaving || Promise.resolve();
+    removeEventListener('keydown', onKey, true);
+    removeEventListener('pointerdown', onPointer, true);
+    clearTimeout(holdTimer);
+    N.root.classList.add('out');
+    leaving = new Promise((resolve) => (fadeTimer = setTimeout(() => {
+        N.root.classList.add('hidden');
+        cancelAnimationFrame(raf); clearInterval(tipTimer);
+        resolve();
+    }, FADE_MS)));
+    return leaving;
+}
+// The press that leaves is used up (the race underneath doesn't get it); modifiers and browser shortcuts aren't presses
+function onKey(e) {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    leave();
+}
+function onPointer() { leave(); }
+
 export const loading = {
-    // A new session: the circuit, its name and what kind of race, from 0
-    show(t, { laps, night, quali, team } = {}) {
-        const E = nodes();
-        cancelAnimationFrame(raf);
-        closing = null; lightsOut = false;
-        shown = target = 0; lit = -1;
-        E.root.classList.remove('hidden', 'out');
-        if (team) E.root.style.setProperty('--team', team);
-        E.name.textContent = t?.name || 'Circuit';
+    // A new session: the circuit, its name and the kind of race, from 0
+    show(t, { laps, night, quali, turns } = {}) {
+        const N = nodes();
+        cancelAnimationFrame(raf); clearInterval(tipTimer); clearTimeout(holdTimer); clearTimeout(fadeTimer); // a fade still running would hide this session
+        removeEventListener('keydown', onKey, true); removeEventListener('pointerdown', onPointer, true);
+        leaving = null; ready = false; shown = target = 0;
+        N.root.classList.remove('hidden', 'out', 'ready');
+        N.go.classList.add('hidden'); N.tip.classList.remove('hidden');
+        N.announce.textContent = '';
+        N.name.textContent = t?.name || 'Circuit';
         const km = t?.cum && t.scale ? `${(t.cum[t.path.length] / t.scale / 1000).toFixed(2)} km` : null;
-        E.sub.textContent = [km, quali ? 'Qualifying' : laps ? `${laps} ${laps === 1 ? 'lap' : 'laps'}` : null, night ? 'Night race' : 'Day race'].filter(Boolean).join(' · ');
+        N.sub.textContent = [km, turns ? `${turns} turns` : null, quali ? 'Qualifying' : laps ? `${laps} ${laps === 1 ? 'lap' : 'laps'}` : null, night ? 'Night' : 'Day'].filter(Boolean).join(' · ');
         drawTrack(t);
-        tipIdx = Math.floor(Math.random() * TIPS.length); tipAt = performance.now();
-        E.tip.textContent = TIPS[tipIdx];
+        tipIdx = Math.floor(Math.random() * TIPS.length);
+        N.tip.textContent = TIPS[tipIdx];
+        tipTimer = setInterval(() => { tipIdx = (tipIdx + 1) % TIPS.length; N.tip.textContent = TIPS[tipIdx]; }, TIP_MS);
         this.set('Loading the circuit', 0.03);
         raf = requestAnimationFrame(paint);
     },
     set(stage, share) {
-        const E = nodes();
-        if (E.root.classList.contains('hidden')) return;
-        if (stage && E.stage.textContent !== stage) E.stage.textContent = stage;
+        const N = nodes();
+        if (N.root.classList.contains('hidden') || ready) return;
+        if (stage && N.stage.textContent !== stage) N.stage.textContent = stage;
         target = Math.max(target, Math.min(1, share));
     },
-    // Everything drawn: 100 % with all five pods lit for a beat, then the lights go out and the screen lifts
+    // Everything drawn: the lights go green, the prompt shows; a key, a click or READY_HOLD_MS later it fades away
     done() {
-        const E = nodes();
-        if (E.root.classList.contains('hidden')) return Promise.resolve();
-        if (closing) return closing;
-        this.set('Ready', 1);
-        closing = new Promise((resolve) => {
-            setTimeout(() => {
-                shown = 1; lightsOut = true;
-                setTimeout(() => {
-                    E.root.classList.add('out');
-                    setTimeout(() => { E.root.classList.add('hidden'); cancelAnimationFrame(raf); resolve(); }, 450);
-                }, 380);
-            }, 520);
-        });
-        return closing;
+        const N = nodes();
+        if (N.root.classList.contains('hidden') || ready) return leaving || Promise.resolve();
+        ready = true; target = shown = 1;
+        N.root.classList.add('ready');
+        N.stage.textContent = 'Ready';
+        N.announce.textContent = 'The circuit is ready';
+        N.tip.classList.add('hidden'); N.go.classList.remove('hidden');
+        clearInterval(tipTimer);
+        addEventListener('keydown', onKey, true);
+        addEventListener('pointerdown', onPointer, true);
+        holdTimer = setTimeout(leave, READY_HOLD_MS);
+        return leaving || Promise.resolve();
     },
     get open() { return !nodes().root.classList.contains('hidden'); },
 };

@@ -153,7 +153,7 @@ export class Graph {
         this.vec3(p.x, p.y, 0).point.connectTo(k.seed);
         return new Val(this, k.output, 'f');
     }
-    // a texture at uv: { rgb, r, a } (a photo in sRGB is read as linear colour). Every lookup of one image shares one
+    // a texture at uv: { rgb, r, a }; linear: an sRGB colour image converted to linear light (data maps stay raw). Every lookup of one image shares one
     // ImageSourceBlock, so the shader binds it once however often it is sampled (WebGPU allows 16 per stage by default)
     texture(tex, uv, { linear = false } = {}) {
         const k = this.block(TextureBlock);

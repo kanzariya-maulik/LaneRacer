@@ -598,8 +598,9 @@ function build(raw, circuit = {}, limits = readLimits(raw.id)) { // limits: null
     });
     // Corner limits as the car really holds them (data/tracks/<id>.limits.json, scripts/calibrate-lines.mjs): the racing line
     // (bots, the drawn line) drives them. Stale (track reshaped): unused
+    // The line's solve (raceline.js) is stored there too: used whenever it fits this shape, also for the grip model alone
     const fit = limits && limits.points === track.path.length ? limits : null;
-    const { limit: lineLimit, modelLimit, ...line } = RacingLine.compute(track, fit?.help);
+    const { limit: lineLimit, modelLimit, ...line } = RacingLine.compute(track, fit?.help, (limits === null ? readLimits(raw.id) : limits)?.line);
     if (fit?.lapS) line.lapS = fit.lapS; // the lap the car really makes on it (calibrate-lines.mjs), not the profile's promise
     track.racingLine = line;  // visual guide, sent to clients in game_init
     track.lineLimit = lineLimit;  // the line's corner speeds

@@ -74,6 +74,25 @@ test('an unforeseen server-side shove blends out instead of snapping, < 1 cm lef
     assert.ok(Math.abs(p1.x - pr.car.x) < 0.01 * sc, `offset left ${(p1.x - pr.car.x) / sc} m`);
 });
 
+test('a correction never moves the drawn car at any alpha, and its decay is drawn smoothly between steps', () => {
+    const t = Track.load('monza'), pr = new P.Predictor(t), sc = t.scale, x0 = t.path[10].x, y0 = t.path[10].y;
+    const e = (x, seq) => [0, x, y0, 0, 30 * sc, 0, 0, 30 * sc, 0, 0, seq];
+    pr.reset(e(x0, 0));
+    const drive = (seq) => pr.step({ seq, steer: 0, throttle: 1, brake: 0, drs: false });
+    for (let k = 1; k <= 4; k++) drive(k);
+    for (const alpha of [0, 0.3, 0.7, 1]) {
+        const before = pr.pose(alpha, {});
+        pr.onServer(e(pr.car.x + 0.02 * sc, 2), 10 + alpha); // the server has us 2 cm further on
+        const after = pr.pose(alpha, {});
+        assert.ok(Math.hypot(after.x - before.x, after.y - before.y) < 1e-6 * sc, `alpha ${alpha}: moved ${(after.x - before.x) / sc} m`);
+    }
+    // across a step boundary the drawn offset is continuous: alpha 1 before the step = alpha 0 after it
+    const end = pr.pose(1, {});
+    drive(5);
+    const start = pr.pose(0, {});
+    assert.ok(Math.abs(start.x - end.x) < 1e-6 * sc, `step boundary jump ${(start.x - end.x) / sc} m`);
+});
+
 test('corrections of 5 m or more snap (teleport, reset)', () => {
     const t = Track.load('monza'), pr = new P.Predictor(t), sc = t.scale;
     pr.reset([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);

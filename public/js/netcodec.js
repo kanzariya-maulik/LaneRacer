@@ -1,8 +1,9 @@
-// Binary fast update: the 60 Hz packet as 22 + 50 bytes per car instead of ~150 bytes of JSON per car, so a full grid
+// Binary fast update: the 60 Hz packet as 22 + 52 bytes per car instead of ~150 bytes of JSON per car, so a full grid
 // stays inside one UDP datagram (an SCTP message split into fragments is lost whole when any fragment is).
 // Shared by the server (encode) and the browser (decode); decode gives back the same { s, t, g, c } arrays as JSON did.
-// Format 2 adds the rigid body (hk.js): height, tilt (quaternion x y z; w >= 0 rebuilt), vertical and angular velocity
-const HEAD = 22, CAR = 50, VERSION = 2;
+// Format 2 adds the rigid body (hk.js): height, tilt (quaternion x y z; w >= 0 rebuilt), vertical and angular velocity.
+// Format 3: the height as float32 (int16 tenths of a world unit stepped 1.7 cm: remote cars shimmered up and down by it)
+const HEAD = 22, CAR = 52, VERSION = 3;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 
@@ -30,10 +31,10 @@ export function encodeFast(pkt) {
         d.setUint16(o + 26, clamp(e[11] * 65535, 0, 65535), true);
         d.setUint16(o + 28, clamp(e[13] * 10, 0, 65535), true);
         d.setInt32(o + 30, e[10], true);
-        d.setInt16(o + 34, clamp((e[15] ?? 0) * 10, -32768, 32767), true);
-        for (let k = 0; k < 3; k++) d.setInt16(o + 36 + 2 * k, clamp((e[16 + k] ?? 0) * 32767, -32767, 32767), true);
-        d.setInt16(o + 42, clamp((e[19] ?? 0) * 100, -32768, 32767), true);
-        for (let k = 0; k < 3; k++) d.setInt16(o + 44 + 2 * k, clamp((e[20 + k] ?? 0) * 500, -32768, 32767), true); // ±65 rad/s
+        d.setFloat32(o + 34, e[15] ?? 0, true);
+        for (let k = 0; k < 3; k++) d.setInt16(o + 38 + 2 * k, clamp((e[16 + k] ?? 0) * 32767, -32767, 32767), true);
+        d.setInt16(o + 44, clamp((e[19] ?? 0) * 100, -32768, 32767), true);
+        for (let k = 0; k < 3; k++) d.setInt16(o + 46 + 2 * k, clamp((e[20 + k] ?? 0) * 500, -32768, 32767), true); // ±65 rad/s
         o += CAR;
     }
     return buf;
@@ -51,8 +52,8 @@ export function decodeFast(buf) {
             d.getInt16(o + 20, true) / 10, d.getInt16(o + 22, true) / 10, d.getUint16(o + 24, true) / 1000,
             d.getInt32(o + 30, true), d.getUint16(o + 26, true) / 65535, d.getUint8(o + 2),
             d.getUint16(o + 28, true) / 10, d.getInt8(o + 3),
-            d.getInt16(o + 34, true) / 10, ...[0, 1, 2].map((k) => d.getInt16(o + 36 + 2 * k, true) / 32767),
-            d.getInt16(o + 42, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 44 + 2 * k, true) / 500)];
+            d.getFloat32(o + 34, true), ...[0, 1, 2].map((k) => d.getInt16(o + 38 + 2 * k, true) / 32767),
+            d.getInt16(o + 44, true) / 100, ...[0, 1, 2].map((k) => d.getInt16(o + 46 + 2 * k, true) / 500)];
     }
     return { s: d.getUint32(1, true), t: d.getFloat64(5, true), g: d.getFloat64(13, true), c };
 }

@@ -93,6 +93,7 @@ const BODYWORK = { friction: 0.25, restitution: 0.15, frictionCombine: PhysicsMa
 
 const yawQ = (a) => Quaternion.RotationAxis(Vector3.Up(), -a);
 const WALL_M = 0.6, SLAB_M = 3, WALL_TOP_M = 3; // barrier thickness, depth behind a one-sided barrier, height (catch fence)
+const PIECE_M = 10; // a barrier's physics boxes are at most this long, each standing on the ground under it
 // Scratch vectors for forces() (thousands of substep calls a second: no garbage), and its body-frame constants
 const SCRATCH = Object.fromEntries(['v', 'w', 'fwd', 'up', 'right', 'com', 'imp', 'at', 'anchor', 'down', 'n', 'hd', 'tmp', 'wl', 'pv'].map((k) => [k, new Vector3()]));
 const AXIS_X = new Vector3(1, 0, 0), AXIS_Y = new Vector3(0, 1, 0), AXIS_Z = new Vector3(0, 0, 1);
@@ -100,7 +101,7 @@ const pedals = (ctl) => !!ctl && ((ctl.input.throttle || 0) > 0 || (ctl.input.br
 
 // What a world needs from the circuit, worked out once per track (plain arrays: every world makes its own shapes)
 const trackData = new WeakMap();
-function circuit(t) {
+export function circuit(t) {
     let d = trackData.get(t);
     if (d) return d;
     if (t.pad) { trackData.set(t, (d = { pad: true })); return d; } // a test pad: flat open ground, nothing else
@@ -132,12 +133,24 @@ function circuit(t) {
         const off = oneSided ? (deep - WALL_M) / 2 + WALL_M / 2 : 0; // the face stays on the barrier line
         boxes.push({ at: [m.x / sc + nx * off, (lo + hi) / 2, m.y / sc + ny * off], yaw: Math.atan2(dy, dx), size: [len + WALL_M, hi - lo, deep] });
     };
+    // A barrier on the ground: a box per piece of at most PIECE_M, from the lowest ground under it to the highest. One box
+    // per segment took only its ends' heights, and a long straight barrier (Monza's Serraglio: 460 m in one segment)
+    // floated 2 m over the dip in its middle, where cars drove under it
+    const at = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
     for (const w of t.walls || []) {
         const lvl = w.level ? t.z?.[w.level.i] ?? 0 : null;
         for (let i = 0; i + 1 < w.pts.length; i++) {
             const a = w.pts[i], b = w.pts[i + 1];
-            const lo = a.lo ?? lvl ?? Math.min(groundM(a), groundM(b)), hi = a.hi ?? lvl ?? Math.max(groundM(a), groundM(b));
-            box(a, b, lo - 1, hi + WALL_TOP_M, !w.level);
+            if (a.lo !== undefined || a.hi !== undefined || lvl !== null) {
+                box(a, b, (a.lo ?? lvl ?? Math.min(groundM(a), groundM(b))) - 1, (a.hi ?? lvl ?? Math.max(groundM(a), groundM(b))) + WALL_TOP_M, !w.level);
+                continue;
+            }
+            const pieces = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / sc / PIECE_M));
+            for (let k = 0; k < pieces; k++) {
+                const p = at(a, b, k / pieces), q = at(a, b, (k + 1) / pieces), m = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / sc);
+                const hs = Array.from({ length: m + 1 }, (_, f) => groundM(at(p, q, f / m))); // every metre: banks behind barriers step
+                box(p, q, Math.min(...hs) - 3, Math.max(...hs) + WALL_TOP_M, true); // deep: the ground can step between samples
+            }
         }
     }
     const W = t.pit?.wall || [];
@@ -449,7 +462,10 @@ export class SimWorld {
             c.Fz = Math.max(0, CAR.K * comp + CAR.DAMP * rate + (comp > CAR.REST ? CAR.BUMP_K * (comp - CAR.REST) : 0));
             loadSum += c.Fz;
         }
-        let latUsed = 0, latMax = 0;
+        let latUsed = 0, latMax = 0, surfDrag = 0;
+        // The differential gives both driven wheels the same drive: one rear wheel on the grass limits both (wheelspin,
+        // drive lost), rather than the one on the asphalt pushing its side on and turning the car into the grass
+        const capOf = (g) => (g ? (g.driveG * C.G * C.MASS) / 2 : Infinity), rearCap = Math.min(capOf(grounds?.[2]), capOf(grounds?.[3]));
         for (let k = 0; k < 4; k++) {
             const wh = WHEELS[k], c = W4[k];
             if (!c.on) continue;
@@ -464,17 +480,26 @@ export class SimWorld {
             const surf = grounds?.[k] || null, cap = (surf ? surf.mu : grip) * Fz, capLat = cap * TUNE.TYRE_PEAK;
             // lateral: the slip angle through the tyre's curve, against the slide
             const slip = Math.atan2(vs, Math.max(Math.abs(vl), CAR.SLIP_V));
-            const Fy = -Math.sign(slip) * capLat * Math.sin(CAR.TYRE_C * Math.atan(CAR.TYRE_B * Math.abs(slip)));
+            // ...never more than stops this wheel's part of the slide within the substep, the car's turning about its centre
+            // counted (a wheel 1.8 m out moves only ~60 kg sideways against the yaw inertia). Near a standstill the slip
+            // angle asks full grip for a millimetre a second: uncapped it overshot, reversed the car's yaw every substep
+            // (±0.07 rad/s) and never let it park, the whole view slowly turning with a stopped car
+            const rx = WHEELS[k].local.x - CAR.COM[0], mLat = (Fz / Math.max(loadSum, 1)) / (1 / C.MASS + (rx * rx) / (C.MASS * CAR.INERTIA[1]));
+            const Fy = -Math.sign(slip) * Math.min(capLat * Math.sin(CAR.TYRE_C * Math.atan(CAR.TYRE_B * Math.abs(slip))), (Math.abs(vs) * mLat) / h);
             // longitudinal: this wheel's share of drive and brakes, within what cornering leaves of the friction circle
             // (cornering first, as the old model's assists and today's traction control: a keyboard's full throttle
             // out of a bend doesn't spin the car), then rolling resistance and grass or gravel drag.
             // stopF: what stops this wheel's share of the car (its share of the load) within this substep
             const free = Math.sqrt(Math.max(0, cap * cap - Fy * Fy)), share = (C.MASS * Fz) / Math.max(loadSum, 1), stopF = (Math.abs(vl) * share) / h;
             let Fx = wh.front ? 0 : drive / 2;
-            if (surf && Fx > 0) Fx = Math.min(Fx, (surf.driveG * C.G * C.MASS) / 2);
+            if (Fx > 0) Fx = Math.min(Fx, rearCap);
             Fx = Math.max(-free, Math.min(free, Fx));
             if (brake > 0) Fx -= Math.sign(vl) * Math.min(brake * free, stopF);
-            Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz + (surf?.drag ? surf.drag * Math.abs(vl) * share : 0), stopF);
+            Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz, stopF);
+            // grass or gravel drag: summed and put on the car's centre below, not on this wheel. Two wheels off the road
+            // on one side took ~0.8 g at 216 km/h on that side alone, and the car turned 9 degrees into the grass in a
+            // second with the wheel straight: drivers felt it pulled off the track
+            if (surf?.drag && !hold) surfDrag += Math.min(surf.drag * Math.abs(vl) * share, stopF);
             let Fyt = Fy;
             if (surf?.plough && !hold) { // a loose surface ploughs against the patch's whole velocity (surface.js)
                 const sp = Math.hypot(vl, vs), x = Math.min(1, sp / PLOUGH_FULL_MS), F = Math.min(surf.plough * Fz * x * x * (3 - 2 * x), (sp * share) / h);
@@ -483,6 +508,7 @@ export class SimWorld {
             push(wf.scaleInPlace(Fx).addInPlace(wl.scaleInPlace(Fyt)), 1, at);
             latUsed += Math.abs(Fy); latMax += capLat;
         }
+        if (surfDrag > 0 && speed > 0.1) push(v, -Math.min(surfDrag, (speed * C.MASS) / h) / speed, com);
         // Stability help (always on, as the old model's YAW_ASSIST / MAX_SLIP): the yaw rate is pulled toward what the
         // steering asks for within grip, the harder the further the car slides, so a keyboard driver never spins
         const vr = Vector3.Dot(v, right), vh = Math.hypot(vf, vr), beta = vh > 3 ? Math.atan2(vr, Math.abs(vf)) : 0;

@@ -1,9 +1,10 @@
-// The cars drawn: each a TransformNode hierarchy posed from the physics' rigid body, its body the team's real glTF model
-// (render/carModels.js) or, without one, the procedural car (render/carModel.js); wheels on their suspension, steered
-// and spinning; a name tag; real shadows or, on Low, a blob under the car. Plus the lobby's showroom and readiness.
+// The cars drawn: each a TransformNode hierarchy posed from the physics' rigid body, its body the shared real car in the
+// team's livery (render/carModels.js) or, without it, the procedural car (render/carModel.js); wheels on their
+// suspension, steered and spinning; the DRS flap opening; sparks when the plank touches (render/carFx.js); a name tag;
+// real shadows or, on Low, a blob under the car. Plus the lobby's showroom and readiness.
 //
 // ctx = { scene, stage, sc, Q, night }: stage (render/stage.js) for shadows; sc world units per metre; Q a quality level
-// (quality.js LEVELS[level], or ctx.level names it); night: the paint as modelled (day: satin, see lightPaint)
+// (quality.js LEVELS[level], or ctx.level names it); ground(x, y, angle): the road height (world units), for sparks
 //
 //   makeCar(ctx, id, teamId, { name, color, compound = 'M', blob = !Q.shadows }) → car
 //       name: the tag's text (none: no tag, e.g. your own car); color: the tag's team tick
@@ -12,16 +13,17 @@
 //       driver: the helmet's node (hide it for the cockpit view); asset: the glTF markers (eye, wheelPos, head, wheels:
 //       car frame, as views.js eyeFor / wheelPosFor read them) or null for the procedural car
 //   updateCar(ctx, car, pose, dt)
-//       pose = { x, y, h, q, angle, speed, steer, susp, lift }: x, y, h world units (h: the body origin's height, on
-//       the ground at rest); q the body's quaternion [x, y, z, w] (sim/hk.js read(); without it: level, heading angle);
-//       speed world units/s; steer front wheel angle (rad, + right); susp four compressions (m, -1 = in the air) FL FR
-//       RL RR; lift: extra height (world units, the pit jacks)
+//       pose = { x, y, h, q, angle, speed, steer, susp, lift, drs }: x, y, h world units (h: the body origin's height,
+//       on the ground at rest); q the body's quaternion [x, y, z, w] (sim/hk.js read(); without it: level, heading
+//       angle); speed world units/s; steer front wheel angle (rad, + right); susp four compressions (m, -1 = in the air)
+//       FL FR RL RR; lift: extra height (world units, the pit jacks); drs: the flap open. With ctx.ground(x, y, angle)
+//       (the road's height, world units) cars without springs in their pose still spark when they bottom
 //   setGhost(car, on)          see-through (start ghosting, quali): mesh.visibility, the team's materials untouched
-//   setCompound(ctx, car, c)   'S' | 'M' | 'H': the tyres' sidewall band (procedural) or the compound's own tyre model
+//   setCompound(ctx, car, c)   'S' | 'M' | 'H': the tyres' sidewall band colour
 //   dropCar(car)               dispose it (the shared geometry and team materials stay)
-//   isStale(ctx, car)          its team's model or the tyres and helmet arrived after it was built: drop and remake it
-//   preloadCars(ctx, teamIds)  parse the teams' models and the parts into ctx.scene (fetchModel downloads the bytes
-//                              alone, without parsing: call it early)
+//   isStale(ctx, car)          its team's model or the helmet arrived after it was built: drop and remake it
+//   preloadCars(ctx, teamIds)  parse the body, the teams' liveries and the parts into ctx.scene (fetchModel downloads
+//                              the bytes alone, without parsing: call it early, carFiles(teamIds) lists them)
 //   carsReady(ctx, teamIds)    every team's model in (or known missing) and the parts settled
 //   compileCars(ctx, cars)     every car's shaders compiled, solid and ghost, then the scene ready (whenReadyAsync)
 //   buildShowroom(ctx) / showroomCar(ctx, teamId) / renderShowroom(ctx, dt, view = window.lobbyView): the lobby's
@@ -37,7 +39,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture.js';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
-import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js';
+import { outputPass, linearPipeline } from './stage.js';
 import { Vector3, Quaternion } from '@babylonjs/core/Maths/math.vector.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js';
@@ -48,17 +50,24 @@ import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import { bodyGeometry, wheelSources, liveryMaterial, WHEELS, WHEEL_RADIUS } from './carModel.js';
-import { loadTeamCar, loadParts, teamAsset, partsOf, detailFor } from './carModels.js';
+import { loadTeamCar, loadParts, teamAsset, partsOf, upgradeLivery, bandMaterial, BODY } from './carModels.js';
+import { makeSparks, sparkGlow, sparkSpeed, bottoming, sparkIntensity, SPARK_RATE, SPARK_MS } from './carFx.js';
 import { frontSteer, toThree } from '../views.js';
 import { LEVELS } from '../quality.js';
 import { COMPOUND_COLORS } from '../pitLayout.js';
 import { CAR } from '../sim/hk.js';
 import Physics from '../sim/physics.js';
-export { fetchModel } from './carModels.js';
+export { fetchModel, carFiles } from './carModels.js';
 export { buildSteeringWheel } from './carModel.js';
 
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers)
 const CAR_DETAIL = { low: 'low', medium: 'mid', high: 'high', ultra: 'high' }, CAR_LOD_M = 45; // lighter body past 45 m
+const CORNERS = ['FL', 'FR', 'RL', 'RR'];  // sim/hk.js wheel order
+// The DRS flap pitches up about its leading edge, fully open in a quarter second (downforce-web src/carVisual.ts)
+const DRS_FLAP_RAD = 0.5, DRS_RATE = 4;
+const UPGRADE_M = 15; // your own car this close to the camera (chase, onboard, the showroom): its team's sharpest livery
+// Where the skid blocks spark (downforce-web's SkidSpark_Front / _Rear, in the body's frame: y up, z forward)
+const SPARK_AT = [[0, -0.032, 0.726], [0, -0.032, -0.968]];
 const WHEEL_SEGS = { low: 24, mid: 36, high: 48 };
 const WHEELS_GONE_M = 300;                 // wheels unreadable this far: not drawn
 const TAG_FULL_M = 40, TAG_GONE_M = 120;   // name tags fade out between these camera distances
@@ -69,7 +78,6 @@ const REST_COMP = CAR.REST + CAR.WHEEL_R - CAR.ANCHOR_Y;
 // The models' near-mirror paint (roughness 0.1-0.2) showed the sky as navy blobs on dark cars by day, and by night
 // mirrored the black sky: a black shape under the floodlights. Satin, lit by the sun or the floodlight key (as LibreCorsa's
 // cars under its venue key)
-const DAY_PAINT = { metallicTexture: null, roughness: 0.4, metallic: 0 };
 
 const linear = (hex) => Color3.FromHexString(hex).toLinearSpace();
 const levelOf = (ctx) => ctx.level || Object.keys(LEVELS).find((k) => LEVELS[k] === ctx.Q) || 'medium';
@@ -90,8 +98,10 @@ export function makeCar(ctx, id, teamId, { name = null, color = '#888888', compo
     const root = new TransformNode(`car ${id}`, scene);
     root.rotationQuaternion = Quaternion.Identity();
     const asset = teamAsset(scene, teamId) || null;
-    const car = { id, teamId, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], tyreNodes: [], tyres: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]] };
-    car.model = asset ? realBody(ctx, car, level) : proceduralBody(ctx, car, level);
+    const car = { id, teamId, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], spins: [], tyreNodes: [], tyres: [], bands: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]],
+        near: null, far: null, flaps: [], drs: 0, sparkAt: [], sparks: null, glow: null };
+    // your own car (no tag) and the showroom's: the full model even on Low, the sharpest livery on High / Ultra
+    car.model = asset ? realBody(ctx, car, level, !name) : proceduralBody(ctx, car, level);
     car.model.parent = root;
     car.model.scaling.setAll(sc * CAR_SCALE);
     for (const m of car.meshes) Object.assign(m, { receiveShadows: true, isPickable: false });
@@ -112,21 +122,52 @@ function proceduralBody(ctx, car, level) {
     return model;
 }
 
-// A team's real car: its body from the team's container (geometry and materials shared with the team's other cars), the
-// LOD pair, wheels at the model's own marker nodes and sizes, the driver in team colours (near only)
-function realBody(ctx, car, level) {
-    const { scene, sc } = ctx, asset = car.asset;
-    lightPaint(asset);
-    const made = asset.container.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
-    const model = made.rootNodes[0], find = (n) => model.getDescendants(false, (d) => d.name === n)[0];
-    model.name = 'model';
-    model.position.setAll(0);
-    model.rotationQuaternion = Quaternion.Identity();
-    const near = find('lod_near'), far = find('lod_far');
-    // The LOD level is drawn with the near mesh's world matrix: the two files' dequantizing transforms differ by ~1 mm
-    if (detailFor(level) === 'far') { near.dispose(); car.meshes.push(far); } else { near.addLODLevel(CAR_LOD_M * sc, far); car.meshes.push(near, far); }
-    for (const [name, wh] of Object.entries(asset.wheels)) addWheel(scene, car, model, name, toThree(wh.pos), wh.radius, wh.width, find(name));
-    if (car.parts && asset.head && detailFor(level) !== 'far') car.driver = driver(ctx, car, model);
+// The shared real car in the team's livery: the full model (near) and the far LOD, each instantiated from its container
+// (geometry shared by every car), turned from the body's frame (z forward, x left) into the car frame (x forward, z
+// right) with its ground at 0 and the wheelbase's middle at the origin. The near model is drawn within CAR_LOD_M of the
+// camera, the far one beyond (Low: the far one only, except your own car). The wheels are the body's own (rim, cover and
+// nut on the outside of both sides), the driver LanRace's helmet in team colours (near only)
+function realBody(ctx, car, level, own) {
+    const { scene, sc } = ctx, a = car.asset, low = level === 'low';
+    const model = new TransformNode('model', scene);
+    car.upgrade = own && !low; // the 4096 px livery once it is close to the camera (updateCar)
+    const aniso = low ? 4 : 16; // the livery's lettering stays sharp along the car's flanks at grazing angles
+    for (const p of [a.paint.near, a.paint.far]) if (p.albedoTexture && p.albedoTexture.anisotropicFilteringLevel < aniso) p.albedoTexture.anisotropicFilteringLevel = aniso;
+    const sets = own || !low ? [['near', a.container], ['far', a.lod]] : [['far', a.lod]];
+    for (const [k, container] of sets) {
+        const made = container.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
+        const top = new TransformNode(k, scene), root = made.rootNodes[0];
+        top.parent = model;
+        root.parent = top;
+        root.rotationQuaternion = null;
+        root.rotation.set(0, Math.PI / 2, 0); // (x, y, z) → (z, y, -x)
+        root.position.set(-BODY.MID_Z, BODY.GROUND, 0);
+        const find = (n) => root.getDescendants(false, (d) => d.name === n)[0];
+        for (const n of ['F1DriverRigged', 'Steer']) find(n)?.dispose(); // downforce-web's driver rig: LanRace draws its own
+        const livery = low ? a.paint.far : a.paint[k];
+        for (const m of root.getChildMeshes(false)) {
+            if (m.material?.name === 'Livery_Primary') m.material = livery;
+            if (m.material?.name === 'Tyre_Band') car.bands.push(m);
+            if (m.getTotalVertices() > 0) car.meshes.push(m);
+        }
+        CORNERS.forEach((c, i) => {
+            const w = find(`Corner_${c}`), spin = find(`Spin_${c}`);
+            for (const n of [w, spin]) { n.rotationQuaternion = null; n.rotation.setAll(0); } // Euler: simpler to steer and spin
+            car.wheels.push(w); car.spins.push(spin); car.rest.push(w.position.y); car.radius.push(BODY.WHEEL_R);
+        });
+        const flap = find('DRS_Flap');
+        flap.rotationQuaternion = null;
+        car.flaps.push(flap);
+        car[k] = top;
+    }
+    car.far.setEnabled(!car.near);
+    for (const [i, [x, y, z]] of SPARK_AT.entries()) { // on the model (always enabled: an emitter's world matrix must update)
+        const n = new TransformNode(`spark ${i}`, scene);
+        n.parent = model;
+        n.position.set(z - BODY.MID_Z, y + BODY.GROUND, -x);
+        car.sparkAt.push(n);
+    }
+    if (car.parts && car.near) car.driver = driver(ctx, car, car.near);
     return model;
 }
 
@@ -151,15 +192,8 @@ function driver(ctx, car, model) {
     return node;
 }
 
-// The team's shared paint, satin (DAY_PAINT), once per asset (it rebuilds their shaders)
-function lightPaint(asset) {
-    if (asset.satin) return;
-    asset.satin = true;
-    for (const m of asset.container.materials) Object.assign(m, DAY_PAINT, { environmentIntensity: 0.6 });
-}
-
-// A wheel: its node (steer about y, then spin about z) at the hub, and inside it the tyre's frame: 0.36 m radius and unit
-// width scaled to this wheel's, turned on the left so the tyre's outer face (rim, lettering) looks out on both sides
+// The procedural car's wheel: its node (steer about y, then spin about z) at the hub, and inside it the tyre's frame:
+// 0.36 m radius and unit width scaled to this wheel's
 function addWheel(scene, car, model, name, pos, radius, width, node = null) {
     const w = node || new TransformNode(name, scene);
     w.parent = model;
@@ -169,25 +203,28 @@ function addWheel(scene, car, model, name, pos, radius, width, node = null) {
     const t = new TransformNode('tyre', scene);
     t.parent = w;
     t.scaling.set(radius / WHEEL_RADIUS, radius / WHEEL_RADIUS, width);
-    if (name.endsWith('L')) t.rotation.y = Math.PI;
     car.wheels.push(w); car.tyreNodes.push(t); car.rest.push(pos[1]); car.radius.push(radius);
 }
 
-// The tyres: instances of the shared sources (one draw per source for every car's wheels)
+// The tyres' compound band: the real car's Tyre_Band material per compound (shared by every car on it); the procedural
+// car's tyres are instances of its shared sources (one draw per source for every car's wheels), the band per instance
 export function setCompound(ctx, car, compound = 'M') {
     if (compound === car.compound) return;
     car.compound = compound;
+    const scene = car.root.getScene(), band = linear(COMPOUND_COLORS[compound] || COMPOUND_COLORS.M);
+    if (car.asset) {
+        for (const m of car.bands) m.material = bandMaterial(scene, car.bands[0].material, compound, band);
+        return;
+    }
     for (const i of car.tyres) i.dispose();
     car.tyres = [];
-    const scene = car.root.getScene(), p = car.parts;
-    const proc = p ? null : wheelSources(scene, car.segs), band = linear(COMPOUND_COLORS[compound] || COMPOUND_COLORS.M);
-    const sources = p ? [p.tyres[compound] || p.tyres.M, p.tyres.rim] : [proc.tyre, proc.cover];
+    const proc = wheelSources(scene, car.segs), sources = [proc.tyre, proc.cover];
     for (const s of sources) if (!s.getLODLevels().length) s.addLODLevel(WHEELS_GONE_M * ctx.sc, null);
     for (const t of car.tyreNodes) for (const s of sources) {
         const i = s.createInstance(s.name);
         i.parent = t;
         i.isPickable = false;
-        if (s === proc?.tyre) i.instancedBuffers.color = new Color4(band.r, band.g, band.b, 1);
+        if (s === proc.tyre) i.instancedBuffers.color = new Color4(band.r, band.g, band.b, 1);
         car.tyres.push(i);
         if (car.root.isEnabled() && ctx.Q?.shadows) ctx.stage?.castShadows(i);
     }
@@ -200,20 +237,47 @@ export function updateCar(ctx, car, pose, dt) {
     if (pose.q?.length === 4) r.rotationQuaternion.set(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
     else r.rotationQuaternion.copyFrom(Quaternion.RotationAxisToRef(UP, -(pose.angle || 0), yaw));
     const [steerL, steerR] = frontSteer(pose.steer || 0); // anti-Ackermann: the inner wheel turns less
-    car.wheels.forEach((w, k) => {
-        const c = pose.susp?.[k];
+    car.wheels.forEach((w, i) => {
+        const k = i & 3, c = pose.susp?.[k], roll = ((pose.speed || 0) / (car.radius[k] * CAR_SCALE * sc)) * dt;
         // on its spring: compressed above rest, hanging at full droop in the air (-1)
         w.position.y = car.rest[k] + (c === undefined ? 0 : (Math.max(0, c) - REST_COMP) / CAR_SCALE);
-        w.rotation.z = (w.rotation.z - ((pose.speed || 0) / (car.radius[k] * CAR_SCALE * sc)) * dt) % (2 * Math.PI);
+        // the real car's spin node turns about the body's x (the driver's left): forward is +x there, -z in the car frame
+        if (car.spins[i]) car.spins[i].rotation.x = (car.spins[i].rotation.x + roll) % (2 * Math.PI);
+        else w.rotation.z = (w.rotation.z - roll) % (2 * Math.PI);
         if (k < 2) w.rotation.y = -(k ? steerR : steerL); // + steer turns toward +z (right): a -y rotation
     });
-    const cam = car.tag && r.getScene().activeCamera;
-    if (cam) {
-        const m = Vector3.Distance(cam.globalPosition, r.position) / sc;
+    const cam = r.getScene().activeCamera, m = cam ? Vector3.Distance(cam.globalPosition, r.position) / sc : 0;
+    if (car.upgrade && cam && m < UPGRADE_M) { car.upgrade = false; upgradeLivery(r.getScene(), car.asset); }
+    if (car.near && car.far) { // the full model near the camera, the far LOD beyond
+        const near = m < CAR_LOD_M;
+        if (car.near.isEnabled() !== near) { car.near.setEnabled(near); car.far.setEnabled(!near); }
+    }
+    if (car.flaps.length) { // DRS: the flap's trailing edge lifts (the body's frame: a pitch about x)
+        const want = pose.drs ? 1 : 0;
+        car.drs += Math.sign(want - car.drs) * Math.min(Math.abs(want - car.drs), dt * DRS_RATE);
+        for (const f of car.flaps) f.rotation.x = -DRS_FLAP_RAD * car.drs;
+    }
+    if (car.sparkAt.length) {
+        const speedMs = (pose.speed || 0) / sc; // world units/s → m/s
+        const squat = Math.abs(speedMs) <= SPARK_MS ? 0 : bottoming(pose.susp?.length === 4 ? { comps: pose.susp, restComp: REST_COMP }
+            : { clearance: ctx.ground && Number.isFinite(pose.h) ? (pose.h - ctx.ground(pose.x, pose.y, pose.angle)) / sc : null });
+        const k = sparkIntensity(squat, speedMs);
+        if (k && !car.sparks) fitSparks(ctx, car);
+        if (car.sparks) for (const p of car.sparks) { p.emitRate = k * SPARK_RATE[levelOf(ctx) === 'low' ? 'low' : 'full']; if (k) sparkSpeed(p, (pose.speed || 0) / (sc * CAR_SCALE)); }
+        if (car.glow) car.glow.visibility = ctx.night ? k * (0.55 + 0.45 * Math.random()) : 0; // a flicker
+    }
+    if (car.tag) {
         const fade = Math.min(1, Math.max(0, (TAG_GONE_M - m) / (TAG_GONE_M - TAG_FULL_M)));
-        car.tag.setEnabled(fade > 0);
+        car.tag.setEnabled(!!cam && fade > 0);
         car.tag.visibility = fade;
     }
+}
+
+// The skid blocks' sprays and (not on Low) the road's glow at night (render/carFx.js)
+function fitSparks(ctx, car) {
+    const low = levelOf(ctx) === 'low';
+    car.sparks = car.sparkAt.map((n) => makeSparks(n, ctx.sc, low));
+    if (!low) car.glow = sparkGlow(car.sparkAt[car.sparkAt.length - 1], ctx.sc);
 }
 
 // Per mesh, not per material: Babylon compiles the see-through variant for these meshes only, and the team's other cars
@@ -227,6 +291,7 @@ export function setGhost(car, on) {
 export function dropCar(car) {
     if (!car) return;
     car.tag?.material.dispose(true, true); // its own texture; everything else is shared
+    for (const p of car.sparks || []) p.dispose(false); // the spark texture is shared
     car.root.dispose(false, false);
 }
 
@@ -297,6 +362,10 @@ export async function compileCars(ctx, cars) {
         for (const c of list) for (const m of c.meshes) m.visibility = c.ghost ? GHOST : 1;
     }
     await compile();
+    // the sparks' shaders too (one car's: every car's systems share them), so the first bottoming doesn't build it mid-race
+    const first = list.find((c) => c.sparkAt.length && !c.sparks);
+    if (first) fitSparks(ctx, first);
+    await first?.glow?.material.forceCompilationAsync(first.glow); // and the night glow's (dark until then: never drawn)
     await ctx.scene.whenReadyAsync();
 }
 
@@ -305,14 +374,17 @@ export async function compileCars(ctx, cars) {
 // on the paint, team-colour rim lights and a light ring under it, turning slowly. Its own scene in car metres (it loads
 // its own copy of the team's model: the bytes are fetched once). Low: a still frame, redrawn on changes
 const SHOW_BG = '#06080b', SHOW_FRAME = { garage: { x: 0.15, y: 0.1, dist: 9.6, h: 1.45 }, paddock: { x: 0, y: 0.02, dist: 15.5, h: 2.6 } };
+// The garage's grade: the race's output (stage.js outputPass), at the exposure the studio rig was lit for
+const SHOW_GRADE = { exposure: 1.3, contrast: 0.12, saturation: 0.18 };
+
 export function buildShowroom(ctx) {
     const scene = new Scene(ctx.stage.engine), bg = Color3.FromHexString(SHOW_BG);
     scene.useRightHandedSystem = true;
     scene.skipPointerMovePicking = true;
     scene.clearColor = new Color4(bg.r, bg.g, bg.b, 1);
     Object.assign(scene, { fogMode: Scene.FOGMODE_LINEAR, fogStart: 12, fogEnd: 30, fogColor: bg, ambientColor: Color3.Black() });
-    const ip = scene.imageProcessingConfiguration;
-    Object.assign(ip, { toneMappingEnabled: true, toneMappingType: ImageProcessingConfiguration.TONEMAPPING_ACES, exposure: 0.9 });
+    // Tone mapped as the race is (stage.js outputPass: AgX and LibreCorsa's grade), so a livery looks the same in the garage
+    // as on the track; the exposure the studio rig was lit for
     const pbr = (name, hex, roughness, metallic) => Object.assign(new PBRMaterial(name, scene), { albedoColor: linear(hex), roughness, metallic });
     const glow = (name, color, alpha = 1) => Object.assign(new StandardMaterial(name, scene), { emissiveColor: color, disableLighting: true, backFaceCulling: false, alpha, fogEnabled: false });
     // Matte: glossy, the floor mirrored the glowing turntable edge as a beam
@@ -358,13 +430,14 @@ export function buildShowroom(ctx) {
     };
     // a brighter key clipped white liveries (the Suzuka car) to flat white
     spot('key', new Vector3(2, 9, 5), new Vector3(0, 0.4, 0), 1.1, 0.65, 300);
-    spot('front fill', new Vector3(1, 3.5, 11), new Vector3(0, 0.6, 0), 0.9, 0.9, 120); // from the camera's side: the flank the key misses
+    spot('front fill', new Vector3(1, 3.5, 11), new Vector3(0, 0.6, 0), 0.9, 0.9, 260); // from the camera's side: the flank the key misses
     const hemi = new HemisphericLight('studio fill', Vector3.Up(), scene);
-    Object.assign(hemi, { diffuse: linear('#9fb3c8'), groundColor: linear('#0a0b0e'), intensity: 0.35 });
+    Object.assign(hemi, { diffuse: linear('#9fb3c8'), groundColor: linear('#1a1c20'), intensity: 0.7 });
     const rims = [-1, 1].map((z) => spot('rim', new Vector3(-4.5, 1.6, 4 * z), new Vector3(0.8, 0.7, 0), 1.0, 0.8, 240)); // team colour, from behind
     const cam = new FreeCamera('showroom', new Vector3(0, 1, 10), scene);
     Object.assign(cam, { fov: (26 * Math.PI) / 180, minZ: 0.1, maxZ: 100 });
     cam.inputs.clear();
+    outputPass(scene, cam, () => SHOW_GRADE);
     // Shift the car across (and up) the screen without turning the camera: an off-centre projection (three's
     // setViewOffset). Clip x gains offset × w, w being ±z: row 2 of Babylon's row-major projection. Applied on every
     // recompute (the post chain's passes recompute it mid-frame)
@@ -425,9 +498,8 @@ export function renderShowroom(ctx, dt, view = (typeof window !== 'undefined' &&
         show.postKey = fx;
         if (fx) {
             const p = (show.post = new DefaultRenderingPipeline('showroom', true, sctx.scene, [cam]));
-            Object.assign(p, { bloomEnabled: true, bloomThreshold: 0.85, bloomWeight: 0.3, bloomKernel: 64, bloomScale: 0.5, fxaaEnabled: true, imageProcessingEnabled: true });
-            p.imageProcessing.vignetteEnabled = true;
-            p.imageProcessing.vignetteWeight = 1.2;
+            Object.assign(p, { bloomEnabled: true, bloomThreshold: 1.1, bloomWeight: 0.4, bloomKernel: 64, bloomScale: 0.5, fxaaEnabled: true });
+            linearPipeline(sctx.scene, p);
         }
     }
     sctx.scene.render();

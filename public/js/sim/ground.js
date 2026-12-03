@@ -6,12 +6,32 @@
 // World units in x / y (t.scale per metre), heights in metres.
 import { vergeReach, terrainGround, terrainHeights, gridSampler, carveReach, nearestSeg } from '../scenery.js';
 import Physics from './physics.js';
+import { buildTrackGeometry } from '../trackMesh.js';
 
 export const CELL_M = 4;      // grid spacing: fine enough that the grass follows the road edge (roads are 10-15 m wide)
 export const MARGIN_M = 300;  // ground beyond the circuit's outermost point (the renderer hangs a skirt off its edge)
-export const SINK_M = 0.05;   // under a road the ground sits this far below the asphalt (never poking through it)
+export const SINK_M = 0.01;   // under a road the ground sits this far below the asphalt (never poking through it; the road draws over it, zOffset)
 
 const cache = new WeakMap();
+
+// Points on the road, kerbs and pit lane as drawn (trackMesh.js): every vertex, edge midpoint and triangle centre, so the
+// ground stays under the ribbons themselves and not only under the raw centreline's offsets
+function drawnPoints(t) {
+    const G = buildTrackGeometry(t), sc = t.scale, out = [];
+    for (const m of [G.road, ...G.kerbs, ...(G.pit ? [G.pit.lane, G.pit.apron] : [])]) {
+        const P = m.position, I = m.index, pt = (ws) => {
+            let x = 0, h = 0, z = 0;
+            for (const [v, f] of ws) { x += P[v * 3] * f; h += P[v * 3 + 1] * f; z += P[v * 3 + 2] * f; }
+            out.push({ x, y: z, h: h / sc });
+        };
+        for (let v = 0; v < P.length / 3; v++) pt([[v, 1]]);
+        for (let k = 0; k < I.length; k += 3) {
+            const [a, b, c] = [I[k], I[k + 1], I[k + 2]];
+            pt([[a, 1 / 3], [b, 1 / 3], [c, 1 / 3]]); pt([[a, 0.5], [b, 0.5]]); pt([[b, 0.5], [c, 0.5]]); pt([[a, 0.5], [c, 0.5]]);
+        }
+    }
+    return out;
+}
 
 export function groundGrid(t) {
     let g = cache.get(t);
@@ -24,7 +44,7 @@ export function groundGrid(t) {
     const sx = Math.ceil((Math.max(maxX - minX, maxY - minY) + 2 * pad) / cell), sy = sx;
     const w = sx * cell, h = sy * cell, x0 = (minX + maxX - w) / 2, y0 = (minY + maxY - h) / 2;
     const reach = { 1: vergeReach(t, 1), [-1]: vergeReach(t, -1) };
-    const H = terrainHeights(t, x0, y0, w, h, [sx, sy], terrainGround(t, reach), SINK_M, carveReach(t, reach));
+    const H = terrainHeights(t, x0, y0, w, h, [sx, sy], terrainGround(t, reach), SINK_M, carveReach(t, reach), t.z ? drawnPoints(t) : []);
     if (!t.z) H.fill(-SINK_M);
     g = { x0, y0, w, h, sx, sy, cell, H, reach, at: gridSampler(H, x0, y0, w, h, [sx, sy]) };
     // ...in Havok's order (Babylon PhysicsShapeHeightField, centred on its body): row 0 at the far +z edge, x along a row.

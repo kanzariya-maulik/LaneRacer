@@ -321,9 +321,10 @@ export function beginDrive(p, input, t, dt, world) {
     // What each tyre stands on (the pit lane's corridor is asphalt at its full width, mouths included)
     const surfAt = (x, y) => {
         const np = nearPit(x, y);
-        return np && np.dist <= pit.width / 2 ? null : GRIP[surfaceUnder(t, Physics.nearestOnTrack(x, y, t, before.i), x, y)] || null;
+        return np && np.dist <= pit.width / 2 ? 'lane' : surfaceUnder(t, Physics.nearestOnTrack(x, y, t, before.i), x, y);
     };
-    const grounds = wheelSpots(p, scale).map((q) => surfAt(q.x, q.y));
+    const under = wheelSpots(p, scale).map((q) => surfAt(q.x, q.y)), grounds = under.map((s) => GRIP[s] || null);
+    p.kerbWheels = under.reduce((k, s) => k + (s === 'kerb'), 0); // the kerb rumble (audio.js): how many tyres are on a kerb
     const ground = beforePit && beforePit.dist <= pit.width / 2 ? null : GRIP[surfaceUnder(t, before, p.x, p.y)] || null;
     // The road this car is on (followed from last tick, so it keeps its level at a bridge)
     const road = slopeAt(t, p.x, p.y, p.angle, p.roadI);

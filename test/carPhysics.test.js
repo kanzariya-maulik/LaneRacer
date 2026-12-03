@@ -273,3 +273,17 @@ test('real F1 pace: a Monza lap at the limit on the racing line in 1:16-1:25 (20
     const lap = require('../src/game/Track').load('monza').racingLine.lapS;
     assert.ok(lap >= 76 && lap <= 85, `${lap} s`);
 });
+
+// Two wheels off the road on one side (a common moment for a keyboard driver): the grass slows the car and takes grip
+// from those tyres, but doesn't yank it off. With the grass's drag on those two wheels alone, the car turned 9 degrees
+// toward the grass in a second at 216 km/h with the wheel straight and ran 3.8 m wide
+test('two wheels on the grass: slowed, not pulled off (under 2 degrees, under 1 m in a second at 216 km/h)', () => {
+    const { GRIP } = require('../public/js/sim/surface.js');
+    for (const side of [[null, GRIP.grass, null, GRIP.grass], [GRIP.grass, null, GRIP.grass, null]]) {
+        const c = mk(60), input = { throttle: 0.6, brake: 0, steer: 0 };
+        for (let k = 0; k < 60; k++) { c.world.drive(c, input, side); c.world.step(DT); c.world.read(c); }
+        assert.ok(Math.abs(c.angle) < 2 / 57.3, `heading ${(c.angle * 57.3).toFixed(1)} deg`);
+        assert.ok(Math.abs(c.y / S) < 1, `ran ${(c.y / S).toFixed(2)} m wide`);
+        assert.ok(kmh(c) < 216 - 5, `slowed: ${kmh(c).toFixed(0)} km/h`);
+    }
+});

@@ -111,7 +111,7 @@ function buildPaint(ctx, root, t) {
     for (const sf of [...(t.build.surfaces || []).filter((s) => s.kind === 'paint'), ...marks.paint]) {
         const P = sf.poly, flat = P.flatMap((q) => [q.x, q.y]), tri = earcut(flat);
         if (!tri.length) continue; // no area (bad data): skipped, not the whole world
-        const y = sf.feature ? LAYER_Y.mark : 0.35, position = new Float32Array(P.flatMap((q) => [q.x, roadY(q.x, q.y) + y, q.y]));
+        const y = LAYER_Y.mark, position = new Float32Array(P.flatMap((q) => [q.x, roadY(q.x, q.y) + y, q.y]));
         const a = P[tri[0]], b = P[tri[1]], c = P[tri[2]], up = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) > 0;
         const index = new Uint32Array(tri.length);
         for (let i = 0; i < tri.length; i += 3) { index[i] = tri[i]; index[i + 1] = up ? tri[i + 1] : tri[i + 2]; index[i + 2] = up ? tri[i + 2] : tri[i + 1]; } // wound to face up
@@ -134,33 +134,28 @@ function buildPaint(ctx, root, t) {
 }
 
 // The racing line: chevrons every few metres along the line, coloured per segment (game3d.js decides the colours from the
-// coach's view of the car's speed), hidden where the mode says so by collapsing them
+// coach's view of the car's speed), hidden where the mode says so by collapsing them. setOffsets moves them onto another
+// line (an attack line blended in, raceline.js)
 const CHEV_PITCH_M = 3, CHEV_LEN_M = 1.6, CHEV_HALF_W_M = 0.6;
 export class RacingLine {
     constructor(ctx, root, t) {
-        const { scene, sc, heights } = ctx, rl = t.racingLine, P = t.path, n = P.length, y = LAYER_Y.line + 0.1;
-        const L = P.map((p, i) => {
+        const { scene, sc, heights } = ctx, rl = t.racingLine, P = t.path, n = P.length;
+        const N = P.map((p, i) => {
             const a = P[(i - 1 + n) % n], b = P[(i + 1) % n], len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-            return { x: p.x - ((b.y - a.y) / len) * rl.offset[i], y: p.y + ((b.x - a.x) / len) * rl.offset[i] };
+            return { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
         });
-        // chevrons per path segment: seg[i] is segment i's first chevron, frac where along it each sits
+        const L = P.map((p, i) => ({ x: p.x + N[i].x * rl.offset[i], y: p.y + N[i].y * rl.offset[i] }));
+        // chevrons per path segment (from the line itself, kept when it moves): seg[i] is segment i's first chevron
         const seg = new Int32Array(n + 1);
         for (let i = 0; i < n; i++) seg[i + 1] = seg[i] + Math.max(1, Math.round(Math.hypot(L[(i + 1) % n].x - L[i].x, L[(i + 1) % n].y - L[i].y) / sc / CHEV_PITCH_M));
-        const count = seg[n], frac = new Float32Array(count), pos = new Float32Array(count * 36), H = heights(P), w = CHEV_HALF_W_M * sc, cl = CHEV_LEN_M * sc;
-        for (let i = 0; i < n; i++) {
-            const a = L[i], b = L[(i + 1) % n], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = seg[i + 1] - seg[i];
-            const tx = (b.x - a.x) / len, ty = (b.y - a.y) / len, h0 = H[i], h1 = H[(i + 1) % n];
-            for (let j = 0; j < k; j++) {
-                const c = seg[i] + j, f0 = (j + 0.5) / k - cl / len / 2;
-                frac[c] = (j + 0.5) / k;
-                const at = (f, sd) => { const d = (f0 + (f * cl) / len) * len; return { x: a.x + tx * d - ty * w * sd, y: a.y + ty * d + tx * w * sd, h: h0 + (h1 - h0) * (d / len) }; };
-                const BL = at(0, 1), BR = at(0, -1), NOTCH = at(0.35, 0), FL = at(0.6, 1), FR = at(0.6, -1), TIP = at(1, 0);
-                [BL, FL, NOTCH, FL, TIP, NOTCH, TIP, FR, NOTCH, FR, BR, NOTCH].forEach((p, v) => { const q = c * 36 + v * 3; pos[q] = p.x; pos[q + 1] = y + p.h; pos[q + 2] = p.y; });
-            }
-        }
+        const count = seg[n], frac = new Float32Array(count);
+        for (let i = 0; i < n; i++) for (let j = 0, k = seg[i + 1] - seg[i]; j < k; j++) frac[seg[i] + j] = (j + 0.5) / k;
+        Object.assign(this, { P, N, H: heights(P), sc, full: new Float32Array(count * 36), col: new Float32Array(count * 48), seg, frac, n, rl, show: () => true });
+        this.place(rl.offset);
+        this.pos = this.full.slice();
         const mesh = (this.mesh = new Mesh('racing line', scene, root));
-        mesh.setVerticesData(VertexBuffer.PositionKind, pos.slice(), true);
-        mesh.setVerticesData(VertexBuffer.ColorKind, new Float32Array(count * 48), true);
+        mesh.setVerticesData(VertexBuffer.PositionKind, this.pos, true);
+        mesh.setVerticesData(VertexBuffer.ColorKind, this.col, true);
         mesh.setIndices(Array.from({ length: count * 12 }, (_, i) => i));
         mesh.hasVertexAlpha = true;
         mesh.alwaysSelectAsActiveMesh = true; // hidden chevrons collapse to the origin, so the bounds mean nothing
@@ -169,11 +164,33 @@ export class RacingLine {
         mat.fogEnabled = false;
         mesh.material = mat;
         mesh.isPickable = false;
-        Object.assign(this, { full: pos, pos: pos.slice(), col: new Float32Array(count * 48), seg, frac, n, rl });
+    }
+
+    // Chevron positions for the line at these offsets (world units per path point)
+    place(offset) {
+        const { P, N, H, n, seg, full: pos, sc } = this, y = LAYER_Y.line + 0.1, w = CHEV_HALF_W_M * sc, cl = CHEV_LEN_M * sc;
+        const L = P.map((p, i) => ({ x: p.x + N[i].x * offset[i], y: p.y + N[i].y * offset[i] }));
+        for (let i = 0; i < n; i++) {
+            const a = L[i], b = L[(i + 1) % n], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, k = seg[i + 1] - seg[i];
+            const tx = (b.x - a.x) / len, ty = (b.y - a.y) / len, h0 = H[i], h1 = H[(i + 1) % n];
+            for (let j = 0; j < k; j++) {
+                const c = seg[i] + j, f0 = (j + 0.5) / k - cl / len / 2;
+                const at = (f, sd) => { const d = (f0 + (f * cl) / len) * len; return { x: a.x + tx * d - ty * w * sd, y: a.y + ty * d + tx * w * sd, h: h0 + (h1 - h0) * (d / len) }; };
+                const BL = at(0, 1), BR = at(0, -1), NOTCH = at(0.35, 0), FL = at(0.6, 1), FR = at(0.6, -1), TIP = at(1, 0);
+                [BL, FL, NOTCH, FL, TIP, NOTCH, TIP, FR, NOTCH, FR, BR, NOTCH].forEach((p, v) => { const q = c * 36 + v * 3; pos[q] = p.x; pos[q + 1] = y + p.h; pos[q + 2] = p.y; });
+            }
+        }
+    }
+
+    // The chevrons onto the line at these offsets (an attack line blending in, or back)
+    setOffsets(offset) {
+        this.place(offset);
+        this.setMode(this.show);
     }
 
     // show(i): segment i drawn (full, corners only, ...); rewritten only when the mode changes
     setMode(show) {
+        this.show = show;
         for (let i = 0; i < this.n; i++) {
             const on = show(i);
             for (let k = this.seg[i] * 36; k < this.seg[i + 1] * 36; k++) this.pos[k] = on ? this.full[k] : 0;
@@ -221,6 +238,7 @@ export function buildWorld(ctx) {
     // lateral metres (the rubber, the asphalt patches)
     const G = buildTrackGeometry(t), rubber = Q.tyreMarks ? rubberInputs(scene, t, G.lap) : null;
     const roadMat = asphaltMaterial(scene, tex, t.build, sc, { rubber });
+    roadMat.zOffset = -1; // the ground sits only SINK_M (1 cm) under it
     meshFrom(scene, 'road', root, { position: G.road.position, index: G.road.index, uv: G.road.uv, uv2: G.road.track }, roadMat);
     const lineMat = paintMaterial(scene, tex, sc);
     lineMat.zOffset = -2;

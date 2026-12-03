@@ -1,5 +1,6 @@
 // Deterministic trackside scenery from the circuit's own shape. Pure, shared by game3d.js and the node tests.
 import { pathHeights } from './sim/elevation.js';
+import { wallIndex, rayToWall } from './sim/walls.js';
 import { themeOf } from './themes.js';
 const PIT_RUNOFF_M = 2;                 // drive.js: the pit lane's barrier this far outside its edge
 const SLOW_MS = 150 / 3.6;              // corners slower than this get gravel, tyre walls, a grandstand
@@ -164,8 +165,10 @@ export function nearestSeg(t, x, y, accept = null) {
 }
 
 const SAME_ROAD = 6;  // points (~60 m) either side along the lap count as the same stretch of road
+const SAME_ROAD_M = 60, OTHER_ROAD_DETOUR = 3; // run-off: a stretch less than 60 m + 3 x its straight distance on along the lap is this road carrying on
 const BANK = 1.5;    // grass bank between two roads at different heights: metres across per metre of height
 const FAR_GROUND_M = 300; // beyond this from any road the ground just follows the nearest one
+const RUNOFF_REACH_M = 90; // run-off is never further than this past a road's verge (the furthest barriers stand ~60 m out)
 
 // Nearest point of the track to (x, y) on a stretch other than the one around point i, within ~240 m (none: j = -1;
 // further away it can't shape the banks here): { d (world units), h (m), j }
@@ -306,6 +309,12 @@ export function terrainGround(t, reach) {
     const P = t.path, n = P.length;
     const lerp = (a, j, k) => a[j] + (a[(j + 1) % n] - a[j]) * k;
     const side = (j, x, y) => sideOf(P, j, x, y);
+    // is a barrier between (x, y) and the centreline at segment j (fraction k)?
+    const index = t.walls?.length ? wallIndex(t.walls, t.scale) : null;
+    const walled = index && ((x, y, j, k) => {
+        const a = P[j], b = P[(j + 1) % n], px = a.x + (b.x - a.x) * k - x, py = a.y + (b.y - a.y) * k - y, d = Math.hypot(px, py);
+        return d > 1e-6 && rayToWall(index, x, y, px / d, py / d, d) < d;
+    });
     return (x, y) => {
         if (!t.z) return 0;
         const { d: d1, j: j1, k: k1 } = nearestSeg(t, x, y);
@@ -319,6 +328,18 @@ export function terrainGround(t, reach) {
         // grass bank rising BANK across per metre up from its verge edge; beside a bridge the cutting has vertical walls
         // (game3d.js buildBridge) instead, so the bank is 0 wide there
         const [hi, lo, eLo, jLo] = h1 >= o.h ? [h1, o.h, e2, o.j] : [o.h, h1, e1, j1];
+        // Run-off: a barrier between here and the higher road, none between here and the lower one, a car on the lower
+        // road can reach here: the ground stays at its level and the bank rises behind the barrier (a bank inside the
+        // run-off was a ramp: a car leaving the road at speed took off from it over the barrier)
+        if (walled && eLo < RUNOFF_REACH_M * t.scale && !walled(x, y, j1, k1)) {
+            // in front of the barrier: no bank up to the same road further along a climb (Spa's Raidillon is 8 m higher 70 m
+            // on: it counted as another road above, the ground beside rose to it, a ramp in the run-off), nor up to a road
+            // behind a barrier. Behind the barriers the hills stay (Interlagos's main straight above the infield)
+            const P = t.path, total = t.cum?.[n], d = Math.abs((t.cum?.[o.j] ?? 0) - (t.cum?.[j1] ?? 0));
+            const sameRoad = !!t.cum && Math.min(d, total - d) <= OTHER_ROAD_DETOUR * Math.hypot(P[o.j].x - x, P[o.j].y - y) + SAME_ROAD_M * t.scale;
+            const [jh, kh] = h1 >= o.h ? [j1, k1] : [o.j, o.k];
+            if (h1 < o.h && (sameRoad || walled(x, y, jh, kh))) return h1;
+        }
         const near = (t.bridges || []).some((b) => (b.lower.i === jLo || Math.abs(b.lower.i - jLo) <= 6) && Math.hypot(x - b.x, y - b.y) < b.under / 2);
         const bank = near ? 0 : BANK * (hi - lo) * t.scale;
         return eLo >= bank ? hi : lo + ((hi - lo) * eLo) / bank;
@@ -335,7 +356,7 @@ export const carveReach = (t, reach) => ({ 1: reach[1].map((r) => r + t.scale), 
 // bank between them), then pressed down under every road out to `reach` from the centreline (a number, or carveReach's
 // per side and point) and under the pit lane and its run-off, so no triangle of it covers a road (the lower one at a
 // bridge included), the run-off or the pit lane
-export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach) {
+export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach, drawn = []) {
     const [sx, sy] = [].concat(segs, segs), N = sx + 1, H = new Float64Array(N * (sy + 1)), cw = w / sx, ch = h / sy, P = t.path, n = P.length;
     for (let iy = 0; iy <= sy; iy++) for (let ix = 0; ix < N; ix++) H[iy * N + ix] = ground(x0 + ix * cw, y0 + iy * ch) - sink;
     if (!t.z) return H;
@@ -349,7 +370,7 @@ export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach) {
         if (ix < 0 || iy < 0 || ix >= sx || iy >= sy) return;
         const fu = u - ix, fv = v - iy, A = iy * N + ix, B = (iy + 1) * N + ix, Cc = (iy + 1) * N + ix + 1, D = iy * N + ix + 1;
         const tri = fu + fv <= 1 ? [[A, 1 - fu - fv], [D, fu], [B, fv]] : [[Cc, fu + fv - 1], [B, 1 - fu], [D, 1 - fv]];
-        pts.push({ tri, w2: tri.reduce((sum, [, w]) => sum + w * w, 0), target });
+        pts.push({ tri, target });
     };
     const out = (dir, i) => (typeof reach === 'number' ? reach : Math.min(reach[dir][i], reach[dir][(i + 1) % n]));
     // Sideways the way game3d draws the verge (offsetPoints): each point's own normal, blended along the segment, so the
@@ -375,13 +396,22 @@ export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach) {
             }
         }
     }
+    // drawn: points (world units, height in metres) on the surfaces as drawn (sim/ground.js: the smoothed road ribbon and
+    // kerbs, which wander off the raw centreline's offsets in a tight bend), kept `sink` under too
+    for (const q of drawn) press(q.x, q.y, q.h - sink);
+    // Only the corners standing above the target come down, each by the same share of its own height over it (share =
+    // excess / their weighted height over it, at most 1): the point lands on the target and no corner goes under it. A
+    // triangle reaching from the verge to a bank behind it lowers the bank corner, not the verge (lowering all three by
+    // weight dug a trough up to a metre deep beside the road, the wheels dropping into it off the edge)
     for (let pass = 0; pass < 8; pass++) {
         let worst = 0;
         for (const p of pts) {
-            const excess = p.tri.reduce((sum, [k, w]) => sum + w * H[k], 0) - p.target;
-            if (excess <= 0) continue;
+            let excess = -p.target, over = 0;
+            for (const [k, w] of p.tri) { excess += w * H[k]; over += w * Math.max(0, H[k] - p.target); }
+            if (excess <= 0 || over <= 0) continue;
             worst = Math.max(worst, excess);
-            for (const [k, w] of p.tri) H[k] -= (excess * w) / p.w2;
+            const share = Math.min(1, excess / over);
+            for (const [k] of p.tri) H[k] -= Math.max(0, H[k] - p.target) * share;
         }
         if (worst < 0.01) break;
     }

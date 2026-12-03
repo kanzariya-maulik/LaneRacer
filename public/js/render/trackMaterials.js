@@ -57,7 +57,8 @@ function antiTiled(g, T, p) {
     const s = 1 / T.sizeM[0], r = (37 * Math.PI) / 180, q = p.mul(s * 0.71);
     const a = p.mul(s), b = g.vec2(q.x.mul(Math.cos(r)).sub(q.y.mul(Math.sin(r))), q.x.mul(Math.sin(r)).add(q.y.mul(Math.cos(r)))).add(0.37);
     const t = (g._tiling ||= { w: g.smoothstep(-0.35, 0.35, g.noise(p, 0.045)), macro: g.noise(p, 0.013).mul(0.06).add(1) }); // once per material
-    const pick = (map, part) => g.mix(g.texture(T[map], a)[part], g.texture(T[map], b)[part], t.w);
+    // the photo (sRGB) to linear colour, as its mean (avg) is: read raw, every surface came out at about twice its albedo
+    const pick = (map, part) => { const o = { linear: map === 'diff' }; return g.mix(g.texture(T[map], a, o)[part], g.texture(T[map], b, o)[part], t.w); };
     const avg = g.uniform('avg', T.avg.clone());
     T.uniforms.push(avg.block);
     const color = pick('diff', 'rgb').mul(t.macro);
@@ -70,8 +71,12 @@ const ASPHALT_ALBEDO = [0.045, 0.13];
 function asphaltAt(g, tex, build, p, name = 'asphalt') {
     const A = antiTiled(g, tex[name], p), tone = build?.asphalt?.tone ?? 0.5, al = ASPHALT_ALBEDO[0] + (ASPHALT_ALBEDO[1] - ASPHALT_ALBEDO[0]) * tone;
     const lum = A.flat.dot([0.3, 0.59, 0.11]);
-    return { ...A, color: g.const([al * 0.97, al, al * 1.04]).mul(lum) };
+    // LibreCorsa's dry asphalt (asphalt-sheen.ts): roughness DRY 0.86, the scan's map only modulating it (x mix(1, map, 0.35));
+    // the raw map is near a mirror and glared with the sky's blue
+    const grain = A.rough.mul(0.35).add(0.65);
+    return { ...A, color: g.const([al * 0.97, al, al * 1.04]).mul(lum), grain, rough: grain.mul(DRY_ROUGHNESS) };
 }
+const DRY_ROUGHNESS = 0.86, RUBBER_ROUGHNESS = 0.6, GROUND_ROUGHNESS = 0.8; // (scan-materials.ts: named ground at least 0.8)
 
 // Road, apron and pit lane. Patches (build.asphalt.patchesM, lap metres) are fresher: darker and a touch smoother; the
 // uv2 attribute (trackMesh.js `track`: lap metres, lateral metres per vertex) says where.
@@ -79,7 +84,7 @@ function asphaltAt(g, tex, build, p, name = 'asphalt') {
 // skids: SkidLayer texture, layer: the SkidLayer (its folding) }. The returned material's .rubberLevel sets the level
 export function asphaltMaterial(scene, tex, build, sc, { pit = false, rubber = null } = {}) {
     const g = new Graph(pit ? 'pit lane' : 'asphalt', scene), p = g.metres(sc), A = asphaltAt(g, tex, build, p, pit ? 'asphalt_pit' : 'asphalt');
-    let color = A.color, rough = A.rough, level = null;
+    let color = A.color, rough = A.rough, level = null; // (A.grain: the scan's roughness factor)
     const track = g.attribute('uv2', 'v2'), lap = track.x, lat = track.y;
     if (rubber) { // the racing line rubbered in (Gaussian about its core) and skid marks, together never past the skid cap
         const L = rubber.layer;
@@ -90,14 +95,14 @@ export function asphaltMaterial(scene, tex, build, sc, { pit = false, rubber = n
         const col = lap.div(L.colM).floor(), su = col.mul(L.colW).add(lat.add(SKID.latM).div(SKID.texLat)).div(L.width), sv = lap.sub(col.mul(L.colM)).div(L.colM);
         const skid = g.texture(rubber.skids, g.vec2(su, sv)).r.mul(SKID.cap);
         color = color.mul(g.const(1).sub(gauss.mul(RUBBER.maxDark).add(skid).min(RUBBER.totalDark)));
-        rough = rough.sub(gauss.mul(RUBBER.smooth)).sub(skid.mul(0.3)).max(0.55); // laid rubber is smoother, never a mirror of the sky
+        rough = g.mix(g.const(DRY_ROUGHNESS), g.const(RUBBER_ROUGHNESS), gauss.add(skid).min(1)).mul(A.grain); // laid rubber: 0.86 to 0.6, as LibreCorsa's
     }
     if (!pit) for (const q of (build?.asphalt?.patchesM || []).slice(0, 8)) {
         const edge = g.noise(p, 0.6).mul(1.5); // ragged ends
         const inside = g.step(q.fromM, lap.add(edge)).mul(g.step(lap.add(edge), q.toM));
         const P = antiTiled(g, tex.asphalt_patch, p);
         color = g.mix(color, color.mul(P.flat.dot([0.3, 0.59, 0.11])).mul(0.72), inside);
-        rough = g.mix(rough, P.rough.mul(0.9), inside);
+        rough = g.mix(rough, P.rough.mul(0.35).add(0.65).mul(DRY_ROUGHNESS), inside);
     }
     const m = g.pbr({ color, roughness: rough, normal: A.nor, uv: p.mul(1 / tex[pit ? 'asphalt_pit' : 'asphalt'].sizeM[0]) });
     if (level) Object.defineProperty(m, 'rubberLevel', { set: (v) => { level.block.value = v; } });
@@ -115,7 +120,7 @@ export function groundMaterial(scene, tex, build, sc, grid, { base = 'grass', ta
     const mown = base === 'grass' ? g.step(0, along.mul(Math.PI / 5).sin()).sub(0.5).mul(0.08).add(1) : g.const(1);
     const grassC = (target ? G.flat.mul(g.const(Color3.FromHexString(target).toLinearSpace().asArray())) : G.color).mul(mown);
     const uvNor = p.mul(1 / (tex[base] || tex.grass).sizeM[0]);
-    if (!grid) return g.pbr({ color: grassC.mul(dim), roughness: G.rough, normal: G.nor, uv: uvNor });
+    if (!grid) return g.pbr({ color: grassC.mul(dim), roughness: G.rough.max(GROUND_ROUGHNESS), normal: G.nor, uv: uvNor });
 
     const kindTex = new RawTexture(grid.data, grid.w, grid.h, Constants.TEXTUREFORMAT_R, scene, false, false, Texture.NEAREST_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
     kindTex.wrapU = kindTex.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -133,7 +138,7 @@ export function groundMaterial(scene, tex, build, sc, grid, { base = 'grass', ta
     const cube = (v) => v.mul(v).mul(v);
     // kinds in groups that look alike (paint: asphalt here, the paint itself is drawn crisp over it), only those the
     // circuit has; sharpened and normalised: about half a metre of blend
-    const has = new Set((build?.surfaces || []).map((x) => x.kind)), layers = [{ w: share(0, 0), color: grassC, rough: G.rough, nor: G.nor }];
+    const has = new Set((build?.surfaces || []).map((x) => x.kind)), layers = [{ w: share(0, 0), color: grassC, rough: G.rough.max(GROUND_ROUGHNESS), nor: G.nor }];
     if (['road', 'kerb', 'asphalt', 'paint'].some((k) => has.has(k))) layers.push({ w: share(1, 4), ...asphaltAt(g, tex, build, p) });
     if (has.has('gravel')) layers.push({ w: share(6, 6), ...gravelAt(g, tex, p) });
     if (has.has('astroturf')) layers.push({ w: share(5, 5), color: g.const([0.16, 0.42, 0.13]).mul(g.noise(p, 9).mul(0.1).add(0.9)).mul(g.step(0, along.mul(Math.PI / 1.8).sin()).sub(0.5).mul(0.06).add(1)), rough: g.const(0.85), nor: g.const([0.5, 0.5, 1]) });
@@ -147,14 +152,14 @@ export function groundMaterial(scene, tex, build, sc, grid, { base = 'grass', ta
 const GRAVEL_ALBEDO = [0.3, 0.25, 0.18];
 function gravelAt(g, tex, p) {
     const A = antiTiled(g, tex.gravel, p);
-    return { ...A, color: g.const(GRAVEL_ALBEDO).mul(A.flat.dot([0.3, 0.59, 0.11])) };
+    return { ...A, color: g.const(GRAVEL_ALBEDO).mul(A.flat.dot([0.3, 0.59, 0.11])), rough: A.rough.max(GROUND_ROUGHNESS) };
 }
 
 // Kerbs: the stripe colours (a 1 x n texture repeating along v, metres) over the kerb paint photo's grain and wear
 export function kerbMaterial(scene, tex, stripes, sc) {
     const g = new Graph('kerb', scene), p = g.metres(sc), K = antiTiled(g, tex.kerb_paint, p), lum = K.flat.dot([0.3, 0.59, 0.11]);
-    const uv = g.attribute('uv', 'v2'), color = g.texture(stripes.texture, uv.mul(g.const([1, 1 / stripes.count]))).rgb.mul(lum.clamp(0.75, 1.1)).mul(0.85);
-    return g.pbr({ color, roughness: K.rough.max(0.6), normal: K.nor, uv: p.mul(1 / tex.kerb_paint.sizeM[0]) });
+    const uv = g.attribute('uv', 'v2'), color = g.texture(stripes.texture, uv.mul(g.const([1, 1 / stripes.count])), { linear: true }).rgb.mul(lum.clamp(0.75, 1.1)).mul(0.85);
+    return g.pbr({ color, roughness: K.rough.max(GROUND_ROUGHNESS), normal: K.nor, uv: p.mul(1 / tex.kerb_paint.sizeM[0]) });
 }
 
 // White lines and painted run-off: paint over the asphalt's grain, a little worn
@@ -162,5 +167,5 @@ export function paintMaterial(scene, tex, sc, color = '#e6e6e0', worn = 0.35) {
     const g = new Graph('paint', scene), p = g.metres(sc), A = antiTiled(g, tex.asphalt, p);
     const wear = g.smoothstep(0.25, 0.65, g.noise(p, 3.1).mul(0.5).add(0.5)).mul(worn);
     const c = g.const(Color3.FromHexString(color).toLinearSpace().asArray()).mul(A.flat.dot([0.3, 0.59, 0.11]).clamp(0.85, 1.1));
-    return g.pbr({ color: g.mix(c, A.color, wear), roughness: g.mix(g.const(0.55), A.rough, wear) });
+    return g.pbr({ color: g.mix(c, A.color, wear), roughness: g.mix(g.const(GROUND_ROUGHNESS), A.rough, wear) });
 }

@@ -252,11 +252,12 @@ test('the body: height interpolated, orientation slerped (w rebuilt), its headin
     assert.ok(Math.abs(headingOf(p.q) - p.angle) < 1e-6 && Math.abs(p.angle - 0.2) < 1e-6);
     // dead reckoning along the arc (turning) and present mode: q turns with the angle, h follows vz
     const c = new N.SnapshotBuffer();
-    const e = body(0, 0, 0, 6, yawQ(0), 2, 60); e[5] = 0.05; // steering: the arc turns
+    const e = body(0, 0, 0, 6, yawQ(0), 2, 60); e[21] = -0.5; // turning (heading a turns at -w.y): the arc turns
     c.push(pkt(1, 0, [e]), 10);
     const r = N.samplePresent(c, 0.1, 0, {}, {}, 6);
     assert.ok(r.angle > 0.01 && Math.abs(headingOf(r.q) - r.angle) < 1e-6, `angle ${r.angle} q heading ${headingOf(r.q)}`);
     assert.ok(Math.abs(r.h - (6 + 2 * 6 * 0.1)) < 1e-9, 'rising at vz');
+    assert.ok(Math.abs(r.angle - 0.05) < 1e-9 && r.y > 0 && Math.abs(Math.hypot(r.x, r.y) - 2 * (60 / 0.5) * Math.sin(0.05 / 2)) < 1e-9, 'on the circle at the body\'s yaw rate');
     // entries without the body (old format): no h, no q
     const d = new N.SnapshotBuffer();
     d.push(pkt(1, 0, [car(0, 0)]), 10);

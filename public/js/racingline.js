@@ -1,4 +1,5 @@
 // Racing line rules on the client. Pure, shared by game3d.js and the node tests.
+import { AttackPicker, chooseAttack, racerAt } from './sim/raceline.js';
 export const MODES = ['off', 'corners', 'full'];
 export const NEAR_M = 250;                 // segments this close ahead react to your speed
 const RED_DECEL = 0.6 * 1.6 * 9.81;        // m/s²: more than this to make the corner = brake now (CarPhysics MU 1.6)
@@ -44,4 +45,43 @@ export function trackIndex(path, x, y, last, far = Infinity) {
 
 export function nextMode(mode) {
     return MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+}
+
+// The dynamic line, as downforce-web's RacingLine.advise and LineView: while following a car in a race, the attack plan for
+// the next corner (sim/raceline.js chooseAttack, held 0.5 s by AttackPicker) and the line blended onto its attack line over
+// BLEND_S. offset / speed / phase are the line as shown (the fastest line, the attack line's window blended in); inV marks
+// the window's points. update() → { moved (offsets changed: redraw the chevrons), text (the callout), plan }
+export const BLEND_S = 1;
+export function attackLine(t, rl) {
+    const n = t.path.length, total = t.cum[n], picker = new AttackPicker();
+    const offset = rl.offset.slice(), speed = rl.speed.slice(), phase = rl.phase.slice(), inV = new Uint8Array(n);
+    let shown = null, blend = 0;
+    const write = () => {
+        for (let j = 0; j < n; j++) { offset[j] = rl.offset[j]; speed[j] = rl.speed[j]; phase[j] = rl.phase[j]; inV[j] = 0; }
+        if (!shown || blend <= 0) return;
+        shown.offset.forEach((o, k) => {
+            const j = (shown.from + k) % n;
+            offset[j] = rl.offset[j] + (o - rl.offset[j]) * blend;
+            speed[j] = shown.speed[k]; phase[j] = shown.phase[k]; inV[j] = 1;
+        });
+    };
+    return {
+        offset, speed, phase, inV,
+        // car: { x, y, angle, speed (world units/s), drs } at path point i; others: the other cars; on: racing, line shown
+        update({ car, i, others, nowS, dt, on }) {
+            let rival = null, best = Infinity;
+            if (on && car && rl.corners) for (const o of others) {
+                const j = trackIndex(t.path, o.x, o.y, null), gap = (((t.cum[j] - t.cum[i]) % total) + total) % total;
+                if (gap > 0 && gap < total / 2 && gap < best) { best = gap; rival = racerAt(t, j, o); }
+            }
+            const plan = picker.update(on && car ? chooseAttack(t, rl, racerAt(t, i, car), rival) : null, nowS), v = plan?.variant || null, was = blend;
+            const fresh = !!v && v !== shown; // a new attack line blends in from the fastest line
+            if (fresh) { shown = v; blend = 0; }
+            blend = v ? Math.min(1, blend + dt / BLEND_S) : Math.max(0, blend - dt / BLEND_S);
+            const moved = fresh || blend !== was;
+            if (moved) write();
+            if (blend === 0 && !v) shown = null;
+            return { moved, text: on ? plan?.text || '' : '', plan };
+        },
+    };
 }

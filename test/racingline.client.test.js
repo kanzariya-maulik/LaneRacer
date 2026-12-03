@@ -61,3 +61,34 @@ test('trackIndex recovers from a stale index far from the car', () => {
     assert.strictEqual(R.trackIndex(path, path[120].x, path[120].y, 10, 50), 120, 'full search when the window is far off');
     assert.strictEqual(R.trackIndex(path, path[12].x, path[12].y, 10, 50), 12);
 });
+
+test('attackLine: following a car into a corner blends the line onto the attack line, then back', async () => {
+    const S = await import('../public/js/sim/raceline.js'), { oval, SC } = require('./helpers/oval');
+    const t = oval(), rl = S.pathLine(t, S.solveGeometry(t)), T1 = rl.corners[0], n = t.path.length;
+    const dyn = R.attackLine(t, rl);
+    const i = (T1.brake - 200 + n) % n, j = (i + 8) % n; // 400 m before braking, 16 m behind (2 m points)
+    const car = (k, v) => { const a = t.path[k], b = t.path[(k + 1) % n], N = S.pathNormals(t.path)[k];
+        return { x: a.x + N.x * rl.offset[k], y: a.y + N.y * rl.offset[k], angle: Math.atan2(b.y - a.y, b.x - a.x), speed: v * SC, drs: false }; };
+    const me = car(i, rl.speed[i] + 20 / 3.6), rival = car(j, rl.speed[i]);
+    let d = null;
+    for (let s = 0; s <= 0.6; s += 0.1) d = dyn.update({ car: me, i, others: [rival], nowS: s, dt: 0.1, on: true });
+    assert.ok(d.plan?.variant, `a pass is planned: ${d.text}`);
+    assert.match(d.text, /T1/);
+    const v = d.plan.variant, k = v.offset.reduce((b, o, q) => (Math.abs(o - rl.offset[(v.from + q) % n]) > Math.abs(v.offset[b] - rl.offset[(v.from + b) % n]) ? q : b), 0), p = (v.from + k) % n;
+    const part = (dyn.offset[p] - rl.offset[p]) / (v.offset[k] - rl.offset[p]);
+    assert.ok(part > 0 && part < 0.5, `blending in: ${part}`);
+    assert.ok(dyn.inV[p] && !dyn.inV[(v.from + n - 5) % n], 'the attack window is marked');
+    for (let s = 0.7; s <= 2; s += 0.1) d = dyn.update({ car: me, i, others: [rival], nowS: s, dt: 0.1, on: true });
+    assert.ok(Math.abs(dyn.offset[p] - v.offset[k]) < 1e-9, 'fully on the attack line after 1 s');
+    assert.strictEqual(dyn.speed[p], v.speed[k], 'its speeds colour the line');
+    for (let s = 2.1; s <= 4.5; s += 0.1) d = dyn.update({ car: me, i, others: [], nowS: s, dt: 0.1, on: true });
+    assert.strictEqual(d.text, '');
+    assert.deepStrictEqual(dyn.offset, rl.offset, 'back on the fastest line');
+    assert.ok(!dyn.inV.some(Boolean));
+});
+
+test('attackLine: no plan outside a race (on: false), whoever is ahead', async () => {
+    const S = await import('../public/js/sim/raceline.js'), { oval } = require('./helpers/oval');
+    const t = oval(), rl = S.pathLine(t, S.solveGeometry(t)), dyn = R.attackLine(t, rl);
+    for (let s = 0; s < 2; s += 0.1) assert.deepStrictEqual(dyn.update({ car: null, i: 0, others: [{ x: 0, y: 0, angle: 0, speed: 0 }], nowS: s, dt: 0.1, on: false }), { moved: false, text: '', plan: null });
+});

@@ -51,7 +51,14 @@ function lapMetres(t, rp) {
 
 const covers = (q, side, m) => q.side === side && (q.fromM <= q.toM ? m >= q.fromM && m < q.toM : m >= q.fromM || m < q.toM);
 
+// Once per track: the ground (sim/ground.js), the physics (hk.js) and the renderer all read it, none writes to it
+const built = new WeakMap();
 export function buildTrackGeometry(t) {
+    if (!built.has(t)) built.set(t, build(t));
+    return built.get(t);
+}
+
+function build(t) {
     const sc = t.scale, { rp, up } = smoothPath(t.path, sc, t.cum), n = rp.length;
     const H = t.z ? up(t.z).map((z) => z * sc) : rp.map(() => 0);
     const eR = up(t.edgeR), eL = up(t.edgeL), vR = up(vergeReach(t, 1)), vL = up(vergeReach(t, -1)), lap = lapMetres(t, rp);

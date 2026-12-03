@@ -11,7 +11,7 @@ const monza = Track.load('monza');
 const lp = (id, teamId = 'ferrari') => ({ id, username: id.toUpperCase(), teamId });
 const RACE = { maxLaps: 3, qualifying: false };
 // Fast-packet bytes per car at worst (see 'worst-case car entry'): a car in a pit stop with every field at its widest
-const CAR_BYTES = 152; // as JSON (Socket.IO tests); on the wire it's 50 binary bytes (netcodec.js format 2)
+const CAR_BYTES = 158; // as JSON (Socket.IO tests); on the wire it's 52 binary bytes (netcodec.js format 3)
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
 
 // Teleport p through checkpoints in order; each call to lap() ends on the start line
@@ -1053,18 +1053,18 @@ test('input queue: guessing stops when the client goes silent (controls released
 });
 
 test('fast update: worst-case car entry fits the per-car byte budget', () => {
-    // Worst case: 20 cars (10 teams x 2) so index 19, coordinates to -10140 world units (largest circuit), speed and
+    // Worst case: 20 cars (10 teams x 2) so index 19, coordinates to -10140.444 world units (largest circuit), speed and
     // velocity to -572 (95 m/s x scale 6), angle -3.1416, steer -0.563, every flag, tow 0.19, a 7-digit input seq
     // (~46 h at 60 Hz), wear 0.9999, in service (code 3 is the same width) with 2.9 s to go; the body: height -999.9,
     // tilt -0.7071 each, falling at 99.99 m/s, spinning at 40 rad/s
     const ps = Array.from({ length: 20 }, (_, i) => lp('p' + i, ['ferrari', 'mclaren', 'redbull', 'mercedes', 'astonmartin', 'alpine', 'williams', 'racingbulls', 'sauber', 'haas'][i % 10]));
     const g = new Game(io, ps, monza, { ...RACE, collisions: false }, () => {}); // collisions off: the ghost flag too
     const p = g.players.p19;
-    Object.assign(p, { x: -10140.44, y: -10140.44, angle: -3.14159, speed: -571.84, steer: -0.5634, vx: -571.84, vy: -571.84, tow: 0.194,
+    Object.assign(p, { x: -10140.4444, y: -10140.4444, angle: -3.14159, speed: -571.84, steer: -0.5634, vx: -571.84, vy: -571.84, tow: 0.194,
         lastSeq: 9999999, wear: 0.99994, inPit: true, limiter: true, drs: true, drsAvailable: true, finished: true, lapValid: true,
-        stop: { phase: 'hold', t: 2.94 }, h: -999.94, q: [-0.70712, -0.70712, -0.70712, 0], vz: -99.994, w: [-39.9994, -39.9994, -39.9994] });
+        stop: { phase: 'hold', t: 2.94 }, h: -999.9444, q: [-0.70712, -0.70712, -0.70712, 0], vz: -99.994, w: [-39.9994, -39.9994, -39.9994] });
     const e = g.fastPacket().c.find((c) => c[0] === 19);
-    assert.strictEqual(JSON.stringify(e), '[19,-10140.4,-10140.4,-3.1416,-571.8,-0.563,127,-571.8,-571.8,0.19,9999999,0.9999,3,2.9,1,-999.9,-0.7071,-0.7071,-0.7071,-99.99,-39.999,-39.999,-39.999]');
+    assert.strictEqual(JSON.stringify(e), '[19,-10140.444,-10140.444,-3.1416,-571.8,-0.563,127,-571.8,-571.8,0.19,9999999,0.9999,3,2.9,1,-999.944,-0.7071,-0.7071,-0.7071,-99.99,-39.999,-39.999,-39.999]');
     assert.strictEqual(JSON.stringify(e).length, CAR_BYTES);
     const back = require('../public/js/netcodec.js').decodeFast(require('../public/js/netcodec.js').encodeFast({ s: 1, t: 0, g: 0, c: [e] })).c[0];
     e.forEach((v, i) => assert.ok(Math.abs(back[i] - v) < 0.06, `binary field ${i}: ${back[i]} vs ${v}`));
@@ -1577,4 +1577,18 @@ test('results: no penalty arrows without penalties when a lapped car takes the f
     g.update();
     const rows = events.find(([e]) => e === 'race_results')[1].rows;
     assert.deepStrictEqual(rows.map((r) => [r.id, r.change]), [['a', 0], ['b', 0], ['l', 0]]);
+});
+
+test('a car stopped with no input holds still: parks within 2 s and keeps its heading (no yaw shake turning the view)', () => {
+    const g = new Game(io, [lp('a')], monza, { ...RACE, ghostStart: false }, () => {});
+    const a = g.players.a;
+    g.release();
+    const tick = (inp, n) => { for (let k = 0; k < n; k++) { if (k % 6 === 0) g.handleInput('a', inp); g.update(); } };
+    tick({ throttle: 1, brake: 0, steer: 0 }, 90); // move a bit
+    for (let k = 0; k < 600 && Math.abs(a.speed) > 0.05; k++) tick({ throttle: 0, brake: 1, steer: 0 }, 1); // stop, then let go
+    tick({ throttle: 0, brake: 0, steer: 0 }, 120);
+    assert.ok(g.world.cars.get(a).parked, 'not parked 2 s after stopping');
+    const a0 = a.angle;
+    tick({ throttle: 0, brake: 0, steer: 0 }, 600);
+    assert.ok(Math.abs(a.angle - a0) < 1e-4, `heading moved ${(a.angle - a0).toFixed(5)} rad in 10 s at rest`);
 });

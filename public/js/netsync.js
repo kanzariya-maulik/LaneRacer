@@ -172,9 +172,20 @@ export function project(e, dtS) {
     return { x: e[1] + Math.cos(e[3]) * e[4] * dt, y: e[2] + Math.sin(e[3]) * e[4] * dt, angle: e[3], speed: e[4], steer: e[5], flags: e[6] };
 }
 
-// Constant-curvature dead reckoning: yaw rate from speed and steer (bicycle model), capped at EXTRAP_MAX_S
+// Constant-turn dead reckoning, capped at EXTRAP_MAX_S. With the rigid body (format 2): the velocity vector turned at the
+// body's own yaw rate (heading a turns at -w.y), so a sliding car carries on along its slide, not its nose (the velocity,
+// as downforce-web's src/remoteCar.ts poseAt extrapolates, plus the turn). Without it: heading x speed on the bicycle
+// model's yaw rate from the steer
 function arc(e, dtS, scale, out) {
     const dt = Math.max(0, Math.min(dtS, EXTRAP_MAX_S)), v = e[4], a = e[3];
+    if (e.length > 21 && e[7] !== undefined) {
+        const w = -e[21], vx = e[7], vy = e[8], s = Math.abs(w) < 1e-6 ? dt : Math.sin(w * dt) / w, c = Math.abs(w) < 1e-6 ? 0 : (1 - Math.cos(w * dt)) / w;
+        out.x = e[1] + vx * s - vy * c; out.y = e[2] + vx * c + vy * s; out.angle = a + w * dt;
+        out.speed = v; out.steer = e[5]; out.flags = e[6];
+        body(out, e, null, 0, dt, scale);
+        if (out.q) turn(out.q, out.angle - a);
+        return out;
+    }
     const w = (v / (WHEELBASE_M * scale)) * Math.tan(e[5] || 0);
     if (Math.abs(w) < 1e-6) {
         out.x = e[1] + Math.cos(a) * v * dt; out.y = e[2] + Math.sin(a) * v * dt; out.angle = a;

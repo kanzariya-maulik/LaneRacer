@@ -13,7 +13,7 @@ const store = {
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* not remembered */ } },
 };
 
-let ctx = null, master = null, noise = null, wind = null, hasWorklet = false, starting = null, ready = false;
+let ctx = null, master = null, noise = null, wind = null, kerb = null, hasWorklet = false, starting = null, ready = false;
 let slots = {}, muted = false, ownVoice = null, lastPick = -1, broken = false, engineKind = 'none';
 let volume = Math.min(1, Math.max(0, +(store.get('lanrace.volume') ?? 70) / 100));
 let mode = ['all', 'mine', 'off'].includes(store.get('lanrace.engine')) ? store.get('lanrace.engine') : 'all';
@@ -57,12 +57,13 @@ export function unlock() {
         try { await ctx.audioWorklet.addModule('js/audio/v8-worklet.js'); hasWorklet = true; engineKind = 'worklet'; }
         catch (e) { engineKind = ctx.createScriptProcessor ? 'script' : 'osc'; console.info(`[LanRace] engine sound via ${engineKind}`); }
         slots = await loadSlots();
+        kerb = S.makeKerb(ctx, master, noise, slots.kerb instanceof AudioBuffer ? slots.kerb : null); // a "kerb" recording replaces the synth
         ready = true; // voices are only built once we know worklet vs fallback vs recordings
     })();
     return starting;
 }
 
-// Recording slot: { "engine_onboard": [{ "rpm": 9000, "file": "v8_9k.ogg" }], "drs": "drs.ogg", ... }
+// Recording slot: { "engine_onboard": [{ "rpm": 9000, "file": "v8_9k.ogg" }], "drs": "drs.ogg", "kerb": "kerb.ogg" (a loop), ... }
 async function loadSlots() {
     let manifest = {};
     try {
@@ -208,6 +209,7 @@ function mixFrame(frame) {
         fade(ownVoice, OWN_GAIN);
     } else if (ownVoice) fade(ownVoice, 0);
     wind.set(o ? o.speedMs : 0);
+    kerb.set(o ? o.speedMs : 0, o ? o.kerbWheels || 0 : 0);
 
     // Other cars: nearest 4 within 300 m, re-picked at 4 Hz
     if (mode === 'all') {
