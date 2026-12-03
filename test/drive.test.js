@@ -206,3 +206,17 @@ test('the same inputs drive the same, whatever worlds ran before in this process
     run('spa', 0.25); run('monza', 0.25); run('monaco', 0.4); // a shared Havok carried their state: 65 cm apart after these
     assert.deepStrictEqual(run('monaco', 0.25), first);
 });
+
+test('a rewind takes the body back even when the rotation from a packet is a hair off unit length (Havok rejects it raw)', () => {
+    const t = Track.load('monza'), sc = t.scale;
+    const p = { ...JSON.parse(JSON.stringify(t.startPositions[0])), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0 };
+    p.lastSafeX = p.x; p.lastSafeY = p.y;
+    const go = { steer: 0, throttle: 1, brake: 0, drs: false };
+    let snap = null;
+    for (let k = 0; k < 30; k++) { D.driveCar(p, go, t, 1 / 60); if (k === 9) snap = JSON.parse(JSON.stringify(p)); }
+    // the packet's quaternion: x, y, z sent as int16, w rebuilt, |q| off by ~8e-6 (netcodec.js)
+    Object.assign(p, snap, { q: snap.q.map((v) => v * (1 + 8e-6)) });
+    D.driveCar(p, go, t, 1 / 60);
+    const fromSnap = Math.hypot(p.x - snap.x, p.y - snap.y) / sc, oneTick = Math.hypot(snap.vx, snap.vy) / sc / 60;
+    assert.ok(Math.abs(fromSnap - oneTick) < 0.05, `moved ${fromSnap.toFixed(2)} m from the rewound state in one tick (expected ${oneTick.toFixed(2)} m)`);
+});

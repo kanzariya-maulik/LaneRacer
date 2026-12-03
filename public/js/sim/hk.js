@@ -329,7 +329,10 @@ export class SimWorld {
         if (car.parked) this.wake(p);
         if (Number.isFinite(p.h) && p.q?.length === 4) {
             node.position.set(p.x / sc, p.h / sc, p.y / sc);
-            node.rotationQuaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
+            // unit length: Havok rejects a transform whose quaternion is a hair off (a packet's, x y z as int16 and w rebuilt:
+            // |q| ~1 + 8e-6) and leaves the body where it was; a rewind then replayed from the predicted pose ahead, the car
+            // drawn jumping forward and pulled back by the next packet
+            node.rotationQuaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]).normalize();
         } else this.restPose(p, node);
         this.plugin.setPhysicsBodyTransformation(body, node); // now, not at the next step: this substep's wheels cast from here
         const v = new Vector3((p.vx || 0) / sc, p.vz || 0, (p.vy || 0) / sc), w = p.w?.length === 3 ? Vector3.FromArray(p.w) : Vector3.Zero();
