@@ -293,8 +293,11 @@ test('narrow surveys widened to an F1 width (11.5 m median), never within 1.5 m 
         if (!raw.edges) continue;
         const w = t.edgeR.map((r, i) => (r + t.edgeL[i]) / t.scale), was = raw.edges.map((e) => e[0] + e[1]);
         const m = median(w);
-        if (median(was) < 11.5) assert.ok(m >= 11.0, `${t.id}: median ${m.toFixed(1)} m (survey ${median(was).toFixed(1)})`);
-        else assert.ok(Math.abs(m - median(was)) < 0.05, `${t.id}: a wide survey stays as it is`);
+        // walls measured off a circuit model (scripts/import-librecorsa.js: Monaco's, 0.5 m past the line) leave no room to
+        // widen: the real width stays, the checks per point below still hold
+        const measured = fs.existsSync(path.join(DATA, 'source', `${t.id}.librecorsa.walls.json`));
+        if (median(was) < 11.5 && !measured) assert.ok(m >= 11.0, `${t.id}: median ${m.toFixed(1)} m (survey ${median(was).toFixed(1)})`);
+        else if (!measured) assert.ok(Math.abs(m - median(was)) < 0.05, `${t.id}: a wide survey stays as it is`);
         for (let i = 0; i < w.length; i++) {
             assert.ok(t.edgeR[i] / t.scale >= raw.edges[i][0] - 1e-6 && t.edgeL[i] / t.scale >= raw.edges[i][1] - 1e-6, `${t.id} ${i}: narrower than the survey`);
             for (const [e, b, k] of [[t.edgeR[i], t.barrierR[i], 0], [t.edgeL[i], t.barrierL[i], 1]]) {

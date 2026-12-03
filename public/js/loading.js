@@ -7,7 +7,8 @@
 
 const TIPS = [
     'W or Up to accelerate, S or Down to brake. Hold S at a standstill to reverse.',
-    'Press E on a straight to open DRS when the light shows green.',
+    'Press Space on a straight to open DRS when the light shows green.',
+    'Hold E to look behind.',
     'Press B to call your pit stop, then pick tyres with 1, 2 or 3.',
     'V switches the camera between chase, T-cam and cockpit.',
     'T switches the timing tower between the gap to the car ahead and the gap to the leader.',
@@ -114,6 +115,10 @@ export const loading = {
         N.go.classList.add('hidden'); N.tip.classList.remove('hidden');
         N.announce.textContent = '';
         N.name.textContent = t?.name || 'Circuit';
+        // a circuit from someone's model credits them (Track.js raw.credit), the rest OpenStreetMap
+        $('ld-circuit-lead').textContent = t?.credit ? 'Circuit by ' : 'Circuit data by ';
+        $('ld-circuit-by').textContent = t?.credit?.by || 'OpenStreetMap contributors';
+        $('ld-circuit-note').textContent = t?.credit?.note ? ` (${t.credit.note})` : '';
         const km = t?.cum && t.scale ? `${(t.cum[t.path.length] / t.scale / 1000).toFixed(2)} km` : null;
         N.sub.textContent = [km, turns ? `${turns} turns` : null, quali ? 'Qualifying' : laps ? `${laps} ${laps === 1 ? 'lap' : 'laps'}` : null, night ? 'Night' : 'Day'].filter(Boolean).join(' · ');
         drawTrack(t);

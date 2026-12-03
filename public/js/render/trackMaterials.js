@@ -15,10 +15,13 @@ const caches = new Map();
 export const sizeOf = (name) => manifest[name]?.sizeM?.[0] || 2;
 
 // Every texture at the level's resolution (the largest the manifest has up to it); returned at once, each fills in when
-// its image arrives (a session never waits on them). Cached per scene and resolution: a new world reuses them
+// its image arrives (a session never waits on them). Cached per scene and resolution: a new world reuses them, unless the
+// last world's teardown disposed them (world.js disposes its materials' textures): a disposed texture never becomes ready,
+// so a world built on one waited at "Preparing the cars" for ever (a lobby prebuild of one track, then a race on another)
+const alive = (out) => Object.values(out).every((m) => ['diff', 'nor', 'rough', 'alpha'].every((k) => !m[k] || m[k].getInternalTexture()));
 export function loadTrackTextures(scene, level) {
     const L = LEVELS[level] || LEVELS.medium, key = `${scene.uid}|${L.texRes}`;
-    if (!caches.has(key)) {
+    if (!caches.has(key) || !alive(caches.get(key))) {
         const out = {};
         for (const [name, m] of Object.entries(manifest)) {
             const res = m.res.filter((r) => r <= L.texRes).at(-1) || m.res[0];

@@ -36,4 +36,14 @@ function sanitizeTelemetry(d) {
     };
 }
 
-module.exports = { log, sanitizeTelemetry };
+// A visible correction the browser saw (game3d.js reportGlitch), checked at the trust boundary
+const signed = (v, max) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max ? v : null);
+function sanitizeGlitch(d) {
+    if (!d || typeof d !== 'object') return null;
+    const errM = num(d.errM, 1e4);
+    if (errM === null) return null;
+    return { kind: d.kind === 'stall' ? 'stall' : 'correction', errM, alongM: signed(d.alongM, 1e4), slack: signed(d.slack, 1000), pending: num(d.pending, 1e4), frameMs: num(d.frameMs, 1e6),
+        kmh: num(d.kmh, 1000), x: signed(d.x, 1e7), y: signed(d.y, 1e7), gapMs: num(d.gapMs, 1e6), peakPending: num(d.peakPending, 1e4) };
+}
+
+module.exports = { log, sanitizeTelemetry, sanitizeGlitch };

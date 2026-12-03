@@ -26,6 +26,8 @@ const NEAR_M = 150;          // OSM features farther than this from the centreli
 const RAY_M = 150;           // barriers this far out from the white line at most
 const GAP_M = 300;           // unmapped stretches up to this long (lap metres) are interpolated between their ends
 const ON_OSM_M = 3;          // an outline point this close to an OSM barrier takes its kind
+const MEASURED_CELL_M = 0.25; // the outline's grid where walls are measured: street walls stand 0.5 m past the line
+const ESCAPE_M = 3;          // a measured wall farther than this past the white line stands round an escape road
 
 async function overpass(file, query) {
     if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
@@ -81,6 +83,10 @@ async function importBuild(id) {
         if (c.surface && way.nodes && way.nodes[0] === way.nodes.at(-1)) osmSurfaces.push({ kind: c.surface, poly: pts.slice(0, -1), src });
         if (c.barrier) osmBarriers.push({ kind: c.barrier, pts, src });
     }
+    // Measured walls (scripts/import-librecorsa.js: the circuit model's wall lines) beside any OSM ones (Monaco has none), of no
+    // kind of their own: the hand file's sections or the rule give each piece its kind
+    const wallsFile = path.join(DATA, 'source', `${id}.librecorsa.walls.json`);
+    if (fs.existsSync(wallsFile)) for (const pts of JSON.parse(fs.readFileSync(wallsFile, 'utf8'))) osmBarriers.push({ kind: null, pts, src: 'librecorsa: circuit model walls' });
     // OSM areas the research finds mislabelled ("kinds": { "osm:<id>": kind }: Monza's paved escape roads are "sand")
     for (const x of osmSurfaces) { const k = hand.kinds?.[x.src]; if (k) { x.src += ` (${x.kind} in OSM: ${k} per the research)`; x.kind = k; } }
     const order = { grass: 0, asphalt: 1, gravel: 2 }; // grass first: a gravel trap mapped inside a grass area stays gravel
@@ -140,13 +146,23 @@ async function importBuild(id) {
     // outline into a circle round that point: each distance is the median of its ±3 neighbours
     const med = (A) => A.map((_, i) => [-3, -2, -1, 0, 1, 2, 3].map((d) => A[(i + d + np) % np]).sort((a, b) => a - b)[3]);
     const capped = B.capAtPitLane(t, { R: med(past.R), L: med(past.L) });
+    // Measured walls standing back (more than ESCAPE_M past the white line): an escape road, paved up to the wall
+    if (fs.existsSync(wallsFile)) for (const side of ['R', 'L']) {
+        const deep = capped[side].map((v) => v > ESCAPE_M);
+        for (let i = 0; i < np; i++) {
+            if (!deep[i] || deep[(i - 1 + np) % np]) continue;
+            let j = i; while (deep[(j + 1) % np] && j - i < np) j++;
+            const span = Array.from({ length: j - i + 1 }, (_, k) => capped[side][(i + k) % np]), d = span.sort((a, b) => a - b)[span.length >> 1];
+            surfaces.push({ kind: 'asphalt', poly: band(lap[(i - 1 + np) % np], lap[(j + 1) % np], side === 'R' ? 1 : -1, 0, d - 0.3), src: 'librecorsa: escape road (the circuit model\'s wall stands back)' });
+        }
+    }
     const limR = t.edgeR.map((e, i) => e + capped.R[i] * sc), limL = t.edgeL.map((e, i) => e + capped.L[i] * sc);
     // run-off areas widen the space inside the barriers; an area reaching the pit lane is its apron or the paddock (behind
     // the lane's own barrier), not run-off: at Spa's entry one put the barrier 40 m out from the lane's first bend
     const Ql = t.pit?.path || [], laneHalf = (t.pit?.width || 0) / 2;
     const touchesLane = (poly) => poly.some((q) => Ql.some((a, j) => { const b = Ql[j + 1]; if (!b) return false; const ex = b.x - a.x, ey = b.y - a.y, u = Math.max(0, Math.min(1, ((q.x - a.x) * ex + (q.y - a.y) * ey) / (ex * ex + ey * ey || 1))); return Math.hypot(q.x - a.x - u * ex, q.y - a.y - u * ey) < laneHalf + 3 * sc; }));
     const runoff = surfaces.filter((x) => ['asphalt', 'paint', 'gravel'].includes(x.kind)).map((x) => world(x.poly)).filter((poly) => !touchesLane(poly));
-    const loops = B.outlineBarriers(t, limR, limL, runoff);
+    const loops = B.outlineBarriers(t, limR, limL, runoff, fs.existsSync(wallsFile) ? MEASURED_CELL_M : 1);
 
     // Each outline point's kind: the OSM barrier under it, else the hand section for its place, else Armco
     const nearOsm = (p) => {
@@ -161,7 +177,7 @@ async function importBuild(id) {
         const side = -(b.y - a.y) * (p.x - nr.px) + (b.x - a.x) * (p.y - nr.py) > 0 ? 'R' : 'L';
         const sec = (hand.barrierKinds || []).find((x) => covers(x, side, lap[nr.i]));
         const rule = R.kind[side][nr.i];
-        if (o) return { kind: o.kind, h: sec?.h ?? 1, fence: sec?.fence ?? 3.5, src: o.src };
+        if (o?.kind) return { kind: o.kind, h: sec?.h ?? 1, fence: sec?.fence ?? 3.5, src: o.src };
         if (sec) return { kind: sec.kind, h: sec.h ?? 1, fence: sec.fence ?? 3.5, src: sec.src };
         return { ...rule, src: 'rule: barrier kind' };
     };

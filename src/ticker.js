@@ -3,6 +3,7 @@
 class Ticker {
     constructor(stepMs, run, now = () => Date.now(), maxCatchUp = 4) {
         Object.assign(this, { stepMs, run, now, maxCatchUp, timer: null, next: 0 });
+        this.onLag = null; // ({ ticks, behindMs }): more than one tick in one poll (a catch-up burst), or a resync after a stall
     }
 
     poll() {
@@ -14,7 +15,9 @@ class Ticker {
             n++;
         }
         // A long stall: resync, don't burst. Clock set back: resync, don't freeze until it catches up
-        if (now - this.next > this.stepMs || this.next - now > 1000) this.next = now + this.stepMs;
+        const behindMs = now - this.next;
+        if (behindMs > this.stepMs || this.next - now > 1000) { this.next = now + this.stepMs; this.onLag?.({ ticks: n, behindMs }); }
+        else if (n > 1) this.onLag?.({ ticks: n, behindMs: 0 });
     }
 
     start() {

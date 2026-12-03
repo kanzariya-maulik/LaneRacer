@@ -139,7 +139,7 @@ test('sanitizeSettings: driver help mode and levels, snapped; garbage keeps the 
     assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: { mode: 'fixed', steer: 0, brake: 60 } }, TRACK_IDS).help, { mode: 'fixed', steer: 0, brake: 50 });
     assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: { mode: 'evil', steer: 'x' } }, TRACK_IDS).help, { mode: 'choose', steer: 100, brake: 100 });
     assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: 7 }, TRACK_IDS).help, cur.help);
-    assert.deepStrictEqual(lobby.sanitizeSettings(DEFAULTS, { help: { mode: 'fixed' } }, TRACK_IDS).help, { mode: 'fixed', steer: 100, brake: 100 });
+    assert.deepStrictEqual(lobby.sanitizeSettings(DEFAULTS, { help: { mode: 'fixed' } }, TRACK_IDS).help, { mode: 'fixed', steer: 100, brake: 50 }); // the default: braking help Low
 });
 
 test('effectiveAssist: the host\'s levels when fixed, otherwise the driver\'s own', () => {

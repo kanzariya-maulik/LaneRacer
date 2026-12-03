@@ -129,7 +129,7 @@ export function createCoach(corners, t, rl, opts = {}) {
                 if (m) return m; // capped: fall through to the DRS check
             }
         }
-        if (f.drsAvailable && f.inDrsZone && !f.drsOpen) return tip(f, 'drs', 'DRS — press E');
+        if (f.drsAvailable && f.inDrsZone && !f.drsOpen) return tip(f, 'drs', 'DRS: press Space');
         return null;
     }
 

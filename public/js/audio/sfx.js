@@ -1,4 +1,4 @@
-// Synthesised one-shots (start beeps, DRS clunk, shift bark) and the wind loop. Each can be replaced by a recording
+// Synthesised one-shots (start beeps, DRS clunk) and the wind loop. Each can be replaced by a recording
 // through the slot in audio.js. All share one noise buffer.
 export function makeNoise(ctx, seconds = 2) {
     const buf = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate), d = buf.getChannelData(0);
@@ -41,8 +41,6 @@ export function clunk(ctx, dest, noise) {
     o.start(); o.stop(ctx.currentTime + 0.15);
 }
 
-// Upshift bark: the exhaust snap as ignition comes back
-export function bark(ctx, dest, noise) { noiseBurst(ctx, dest, noise, 2500, 1.5, 0.22, 0.035); }
 
 // Wind roar: looped noise, louder and brighter with speed
 export function makeWind(ctx, dest, noise) {

@@ -95,7 +95,8 @@ function buildGround(ctx, root, surfaceMat, landMat) {
 const kerbStripes = new Map();
 function kerbStripesOf(scene, colors = ['red', 'white']) {
     const key = `${scene.uid}|${colors.join()}`;
-    if (!kerbStripes.has(key)) {
+    // the last world's teardown disposes its materials' textures (dispose below): a disposed one never becomes ready
+    if (!kerbStripes.get(key)?.texture.getInternalTexture()) {
         const data = new Uint8Array(colors.flatMap((c) => [...Color3.FromHexString(KERB_COLORS[c] || c).asArray().map((v) => Math.round(v * 255)), 255]));
         const texture = RawTexture.CreateRGBATexture(data, 1, colors.length, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
         texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;

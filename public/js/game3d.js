@@ -6,7 +6,7 @@ import { boxRing as makeBoxRing, gridRing as makeGridRing, createCrews } from '.
 import { loadTrackTextures } from './render/trackMaterials.js';
 import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, buildSteeringWheel, fetchModel, carFiles } from './render/cars.js';
 import { loadTeamCar, loadParts, teamAsset } from './render/carModels.js';
-import { VIEW_NAMES, VIEW_FOV, EYE_TILT, CHASE, nextView, viewOf, onboard, wheelAngle, toThree, eyeFor, wheelPosFor } from './views.js';
+import { VIEW_NAMES, VIEW_FOV, EYE_TILT, lookBackEye, LOOK_BACK_TILT, CHASE, nextView, viewOf, onboard, wheelAngle, toThree, eyeFor, wheelPosFor } from './views.js';
 import Physics from './sim/physics.js';
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers, cameras)
 import { initHavok } from './sim/hk.js';
@@ -95,7 +95,7 @@ window.addEventListener('resize', () => stage.resize());
 
 // ---------- input ----------
 const keys = { up: false, down: false, left: false, right: false, drs: false };
-const KEYMAP = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', e: 'drs' };
+const KEYMAP = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'drs', e: 'look' }; // Space: DRS; E held: look behind
 let input = { throttle: 0, brake: 0, steer: 0, drs: false };
 let touchInput = null;
 let predictor = null, simAcc = 0, inputSeq = 0, sentInputs = []; // client-side prediction (own car)
@@ -142,7 +142,7 @@ let padView = false;
 function toggleAssist() {
     if (isSpectator()) return;
     if (clientState.settings?.help?.mode === 'fixed') return window.showBanner?.('DRIVER HELP: SET BY HOST', true);
-    const [s, b] = String(store.get('lanrace.assist') || '100,100').split(',').map(Number);
+    const [s, b] = String(store.get('lanrace.assist') || '100,50').split(',').map(Number);
     const next = { 0: 50, 50: 100, 100: 0 }[b] ?? 100;
     window.setAssist?.(`${s >= 50 ? 100 : 0},${next}`); // sent at once: the server switches the same tick the predictor does
 }
@@ -215,10 +215,11 @@ function onKey(e, down) {
         ownView = !ownView;
         window.showBanner?.(ownView ? 'YOUR CAR · F TO WATCH' : 'WATCHING', true);
     }
-    // Tyre pick: 1 soft, 2 medium, 3 hard (Q, W and E are taken: assist, throttle, DRS)
+    // Tyre pick: 1 soft, 2 medium, 3 hard (Q, W and E are taken: assist, throttle, look behind)
     if (down && !e.repeat && ['1', '2', '3'].includes(key)) pickTyre('SMH'[+key - 1]);
     const k = KEYMAP[key];
     if (!k) return;
+    if (key === ' ' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click
     // Presses are ignored in the lobby (typing a name), releases always count so no key stays stuck
     if (down && clientState.status === 'LOBBY') return;
     keys[k] = down;
@@ -617,7 +618,14 @@ function applyNet(nowS) {
         if (pkt) window.lanraceDebug?.trace?.('pkt', pkt, at); // ?stats=1: a recorder may log every server packet
         if (!pkt || !netBuf.push(pkt, at) || !predictor || myIdx === undefined) continue; // duplicate / stale: dropped
         const mine = netBuf.latest().s === pkt.s && netBuf.latest().cars.get(myIdx);
-        if (mine) predictor.onServer(mine, pkt.s);
+        if (mine) {
+            const t = performance.now();
+            if (lastMineAt) maxGapMs = Math.max(maxGapMs, t - lastMineAt);
+            lastMineAt = t;
+            maxPending = Math.max(maxPending, predictor.pending.length);
+            predictor.onServer(mine, pkt.s);
+            reportGlitch(mine);
+        }
     }
     const latest = netBuf.latest(), gs = clientState.gameState;
     if (!latest || !gs) return;
@@ -804,6 +812,8 @@ let camHeading = 0, pitBlend = 0; // pitBlend: 0 = chase camera, 1 = TV pit came
 // the eye's turn in the car: camera -z → car +x, then nose down by the view's tilt (three's Euler order YXZ)
 const eyeTurn = (tilt) => Quaternion.RotationAxis(Vector3.Up(), -Math.PI / 2).multiply(Quaternion.RotationAxis(Vector3.Right(), tilt));
 const EYE_TURN = { tcam: eyeTurn(EYE_TILT.tcam), cockpit: eyeTurn(EYE_TILT.cockpit) };
+// looking behind: camera -z → car -x (turned the other way round), nose down by the look-back tilt
+const EYE_BACK = Object.fromEntries(Object.entries(LOOK_BACK_TILT).map(([v, tilt]) => [v, Quaternion.RotationAxis(Vector3.Up(), Math.PI / 2).multiply(Quaternion.RotationAxis(Vector3.Right(), tilt))]));
 
 function rankedCarIds() {
     const gs = clientState.gameState || {};
@@ -827,17 +837,20 @@ function updateCamera(dt) {
     camHeading += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-CAM_TURN_SMOOTH * dt));
     const h = camHeading;
     const v = view;
+    // E held: look behind (your own car only), as downforce-web: the chase cameras swap to the front of the car looking
+    // back at it, the onboard ones turn round from above the middle of the car (clear of the driver's head)
+    const back = !!keys.look && car === cars[clientState.me] && !isSpectator(), dir = back ? -1 : 1;
     camera.fov = (VIEW_FOV[v] * Math.PI) / 180;
     if (!onboard(v)) {
         // Height: the road behind the car (so the camera rises before a crest, not into it), never below the car's own level
-        const c = CHASE[v], k = scale * CAR_SCALE, bx = p.x - Math.cos(h) * c.back * k, bz = p.z - Math.sin(h) * c.back * k; // framed to the car's size
+        const c = CHASE[v], k = scale * CAR_SCALE, bx = p.x - dir * Math.cos(h) * c.back * k, bz = p.z - dir * Math.sin(h) * c.back * k; // framed to the car's size
         camera.position.set(bx, Math.max(p.y, roadY(bx, bz, h)) + c.up * k, bz);
-        look.set(p.x + Math.cos(h) * c.ahead * k, p.y + c.lookUp * k, p.z + Math.sin(h) * c.ahead * k);
+        look.set(p.x + dir * Math.cos(h) * c.ahead * k, p.y + c.lookUp * k, p.z + dir * Math.sin(h) * c.ahead * k);
     } else {
         // Bolted to the car: its heading, pitch and roll, no smoothing (TV onboards and the F1 games look like this)
-        eyeAt.set(...toThree(eyeFor(v, car.asset))).scaleInPlace(scale * CAR_SCALE);
+        eyeAt.set(...toThree(back ? lookBackEye(car.asset) : eyeFor(v, car.asset))).scaleInPlace(scale * CAR_SCALE);
         Vector3.TransformCoordinatesToRef(eyeAt, car.root.computeWorldMatrix(true), camera.position);
-        car.root.rotationQuaternion.multiplyToRef(EYE_TURN[v], eyeQ);
+        car.root.rotationQuaternion.multiplyToRef(back ? EYE_BACK[v] : EYE_TURN[v], eyeQ);
         camera.rotationQuaternion.copyFrom(eyeQ);
         new Vector3(0, 0, -10 * scale).rotateByQuaternionToRef(eyeQ, look).addInPlace(camera.position);
     }
@@ -1471,7 +1484,23 @@ function updateSound(dt) {
     if (aid !== hudAid) { hudAid = aid; $('aid-brake').classList.toggle('on', aid); }
 }
 
+// A correction big enough to see (your car drawn jumping to where the server has it): sent with what led to it, for the
+// network log (socketManager 'glitch'): the server's input cushion (-1: it ran dry and guessed an input), the inputs it
+// hasn't answered yet, this frame's length, the speed. At most 2 a second
+// A frame that stalled (STALL_MS) is reported the same way: then the drawn car catches up several steps at once
+const GLITCH_M = 0.5, GLITCH_EVERY_MS = 500, STALL_MS = 50;
+let lastFrameMs = 0, lastGlitchAt = 0, lastMineAt = 0, maxGapMs = 0, maxPending = 0; // the last two: since the last report
+function reportGlitch(e, kind = 'correction') {
+    const sc = scale, now = performance.now(), c = predictor?.car, err = (predictor?.lastError ?? 0) / sc;
+    if (!c || (kind === 'correction' && !(err > GLITCH_M)) || now - lastGlitchAt < GLITCH_EVERY_MS) return;
+    lastGlitchAt = now;
+    socket.emit('glitch', { kind, errM: kind === 'correction' ? err : 0, alongM: kind === 'correction' ? predictor.lastAlong / sc : null, slack: e?.[14] ?? null,
+        pending: predictor.pending.length, frameMs: lastFrameMs, kmh: (Math.abs(c.speed) / sc) * 3.6, x: c.x, y: c.y, gapMs: maxGapMs, peakPending: maxPending });
+    maxGapMs = maxPending = 0;
+}
 function frame(now) {
+    lastFrameMs = now - last; // unclamped: a stall's real length, for the glitch log
+    if (lastFrameMs > STALL_MS && last && clientState.status !== 'LOBBY') reportGlitch(null, 'stall');
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     flushModels();

@@ -9,6 +9,11 @@ export const VIEW_FOV = { chase: 60, far: 60, tcam: 75, cockpit: 75 };
 export const CHASE = { chase: { back: 4.6, up: 1.25, ahead: 7.5, lookUp: 0 }, far: { back: 5.2, up: 1.7, ahead: 9, lookUp: 0 } };
 export const EYE = { tcam: [0.0, 0, 1.06], cockpit: [0.16, 0, 0.78] }; // T-cam as the F1 games: helmet top at the bottom, halo, wheel and both front tyres
 export const EYE_TILT = { tcam: -0.26, cockpit: -0.14 }; // nose down a touch: the road ahead fills the lower frame
+// Looking behind (E held) from the onboard views: turned round from the T-cam's point on top of the airbox, raised
+// LOOK_BACK_UP (downforce-web's 0.99 m in the car's middle is inside this car's airbox), tilted down onto the road behind
+export const LOOK_BACK_UP = 0.15;
+export const LOOK_BACK_TILT = { tcam: -0.2, cockpit: -0.2 };
+export const lookBackEye = (asset) => { const e = eyeFor('tcam', asset); return [e[0], e[1], e[2] + LOOK_BACK_UP]; };
 export const WHEEL_POS = [0.45, 0, 0.66]; // clear of the cockpit lid (z 0.628)
 
 export const nextView = (v) => VIEWS[(VIEWS.indexOf(v) + 1) % VIEWS.length];

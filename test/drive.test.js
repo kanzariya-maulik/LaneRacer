@@ -50,7 +50,10 @@ test('driveCar on the client copy of the track (JSON round trip, as sent in game
         const a = { ...JSON.parse(JSON.stringify(t.startPositions[0])), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0 };
         a.lastSafeX = a.x; a.lastSafeY = a.y;
         const b = { ...a };
-        const input = (k) => ({ steer: 0.25 * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false }); // weaving down the straight
+        // weaving down the straight, on the road: Monaco's real width (walls 0.5 m past the line) leaves no room for the wider
+        // weave, and a wheel crossing onto the verge turns a 1e-12 difference in state the windows don't carry into centimetres
+        const amp = id === 'monaco' ? 0.1 : 0.25;
+        const input = (k) => ({ steer: amp * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false });
         const r = inStep(300, (k) => { D.driveCar(a, input(k), t, 1 / 60); D.driveCar(b, input(k), wire, 1 / 60); }, a, b, t.scale);
         assert.ok(r.clean >= r.windows / 2, `${id}: only ${r.clean} of ${r.windows} windows clear of the barriers`);
         assert.ok(r.worst < 0.001, `${id}: ${(r.worst * 1000).toFixed(2)} mm apart`);
@@ -190,4 +193,16 @@ test('kerbWheels: the right-hand tyres on a kerb count 2, mid-road 0', () => {
     };
     assert.strictEqual(put(0), 0, 'mid-road');
     assert.strictEqual(put(t.edgeR[i] + 0.2 * sc), 2, 'right tyres on the kerb'); // wheels ~0.8 m either side: right ones 1 m onto the 1.5 m kerb
+});
+
+test('the same inputs drive the same, whatever worlds ran before in this process (each world its own Havok)', () => {
+    const run = (id, amp) => {
+        const t = Track.load(id), a = { ...JSON.parse(JSON.stringify(t.startPositions[0])), vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0 };
+        a.lastSafeX = a.x; a.lastSafeY = a.y;
+        for (let k = 0; k < 300; k++) D.driveCar(a, { steer: amp * Math.sin(k / 25), throttle: 0.6, brake: k % 100 > 90 ? 1 : 0, drs: false }, t, 1 / 60);
+        return [a.x, a.y, a.h];
+    };
+    const first = run('monaco', 0.25);
+    run('spa', 0.25); run('monza', 0.25); run('monaco', 0.4); // a shared Havok carried their state: 65 cm apart after these
+    assert.deepStrictEqual(run('monaco', 0.25), first);
 });

@@ -8,7 +8,7 @@ const Physics = require('../src/game/Physics');
 const tracks = Track.loadAll();
 // limiter lengths (m) before the lane was rebuilt against the real road
 const LIMITER_M = { monza: 617, spa: 597, silverstone: 645, suzuka: 766, sakhir: 651, interlagos: 748, cota: 825, zandvoort: 627,
-    spielberg: 774, montreal: 575, hungaroring: 937, monaco: 359, imola: 911, buddh: 414 }; // Monaco: its walled stretch starts earlier with the 50 m entry curve
+    spielberg: 774, montreal: 575, hungaroring: 937, monaco: 368, imola: 911, buddh: 414 }; // Monaco: its walled stretch starts earlier with the 50 m entry curve (368 m on the LibreCorsa centreline)
 // Pit lanes built end to end from the survey (circuits.json pitSurveyedMouths): the real entry and exit roads. Monza:
 // OpenStreetMap way 38168747 (737.5 m) on the game's track branches off 5531 m into the lap (Parabolica exit) and rejoins
 // 483 m into the lap (main straight); its outer edge opens away from the road edge at ~6.7° over the split

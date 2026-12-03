@@ -178,14 +178,14 @@ test('side by side into a braking zone: inside or outside', () => {
 
 test('DRS tip in the zone when available and closed', () => {
     const { t, rl, cs } = corner1(1);
-    assert.strictEqual(C.createCoach(cs, t, rl).update(frameAt(100, { drsAvailable: true, inDrsZone: true })).text, 'DRS — press E');
+    assert.strictEqual(C.createCoach(cs, t, rl).update(frameAt(100, { drsAvailable: true, inDrsZone: true })).text, 'DRS: press Space');
     assert.strictEqual(C.createCoach(cs, t, rl).update(frameAt(100, { drsAvailable: true, inDrsZone: true, drsOpen: true })), null);
 });
 
 test('steward card holds tips back 4 s', () => {
     const { t, rl, cs } = corner1(1), c = C.createCoach(cs, t, rl);
     assert.strictEqual(c.update(frameAt(100, { t: 10, drsAvailable: true, inDrsZone: true, stewardAt: 8 })), null);
-    assert.strictEqual(c.update(frameAt(100, { t: 12.5, drsAvailable: true, inDrsZone: true, stewardAt: 8 })).text, 'DRS — press E');
+    assert.strictEqual(c.update(frameAt(100, { t: 12.5, drsAvailable: true, inDrsZone: true, stewardAt: 8 })).text, 'DRS: press Space');
 });
 
 test('two clean laps on High help: nudge once', () => {
@@ -206,7 +206,7 @@ test('a tip just before a corner does not cost it its verdict', () => {
             drsAvailable: true, inDrsZone: s >= 480 && s < 500 });
         if (m) out.push(m.text);
     }
-    assert.deepStrictEqual(out, ['DRS — press E', 'Perfect corner']);
+    assert.deepStrictEqual(out, ['DRS: press Space', 'Perfect corner']);
 });
 
 test('a track-limits steward card does not silence the wide verdict; contact still does', () => {

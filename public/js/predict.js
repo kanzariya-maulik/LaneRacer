@@ -121,6 +121,8 @@ export class Predictor {
         if (!this.finished) for (const input of this.pending) driveCar(this.car, this.unheld(input), this.track, STEP_S, this.world);
         const dx = bx - this.car.x, dy = by - this.car.y, err = Math.hypot(dx, dy);
         this.lastError = err;
+        // the correction along the car: + the server's car was ahead (drawn as a jump forward), for the glitch log (game3d.js)
+        this.lastAlong = -(dx * Math.cos(this.car.angle) + dy * Math.sin(this.car.angle));
         if (err < SNAP_M * this.track.scale) {
             // The whole step (prev too) moves with the correction and the offset makes up for it at every alpha, so the drawn
             // pose does not move at the moment of a correction, whatever alpha the frame draws at (only prev.x was left behind

@@ -31,17 +31,31 @@ import Physics from './physics.js';
 import { markings } from '../markings.js';
 
 let HK = null, engine = null;
+// Every world gets its own Havok: one instance shared by every world in a process carried state from the worlds built
+// before (the same inputs then drove 65 cm apart after a few other worlds had run). The WASM is compiled once here; a
+// world instantiates it synchronously (newHavok: 2 MB, within the browsers' limit for that on the main thread)
+let wasmModule = null, factory = null;
 // Load Havok's WASM once (await before building any SimWorld). Node reads the file; the browser fetches it
 export async function initHavok() {
     if (HK) return HK;
     const { default: HavokPhysics } = await import('@babylonjs/havok');
-    const opts = {};
     if (typeof window === 'undefined' && typeof process !== 'undefined' && process.versions?.node) {
         const [{ readFileSync }, { createRequire }] = await Promise.all([import('node:fs'), import('node:module')]);
-        opts.wasmBinary = readFileSync(createRequire(import.meta.url).resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm'));
-    } else opts.locateFile = () => '/vendor/havok/lib/esm/HavokPhysics.wasm';
-    HK = await HavokPhysics(opts);
+        wasmModule = await WebAssembly.compile(readFileSync(createRequire(import.meta.url).resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm')));
+    } else {
+        const url = '/vendor/havok/lib/esm/HavokPhysics.wasm'; // served as application/wasm, else compiled from its bytes
+        wasmModule = await WebAssembly.compileStreaming(fetch(url)).catch(async () => WebAssembly.compile(await (await fetch(url)).arrayBuffer()));
+    }
+    factory = HavokPhysics;
+    HK = wasmModule; // ready: each world instantiates its own (SimWorld)
     return HK;
+}
+// A fresh Havok instance, ready at once: the factory fills the object it's given while it instantiates synchronously
+function newHavok() {
+    const hk = { instantiateWasm(imports, receive) { const inst = new WebAssembly.Instance(wasmModule, imports); receive(inst, wasmModule); return inst.exports; } };
+    factory(hk);
+    if (typeof hk.HP_World_Create !== 'function') throw new Error('Havok did not instantiate synchronously');
+    return hk;
 }
 export const havokReady = () => !!HK;
 
@@ -198,8 +212,11 @@ export class SimWorld {
         this.t = t;
         this.sc = t.scale;
         this.scene = new Scene(engine);
+        // never rendered: off the engine's list, so a world dropped without dispose() (a tool's or test's car) is collected
+        // with its Havok instance (each has its own, ~30 MB)
+        engine.scenes.splice(engine.scenes.indexOf(this.scene), 1);
         // several hits a ray: Babylon sorts them, so a wheel stands on the nearest (the road ribbon, not the ground under it)
-        this.plugin = new HavokPlugin(true, HK, { maxQueryCollectorHits: 4 });
+        this.plugin = new HavokPlugin(true, newHavok(), { maxQueryCollectorHits: 4 });
         this.scene.enablePhysics(new Vector3(0, -C.G, 0), this.plugin);
         this.physics = this.scene.getPhysicsEngine();
         this.physics.setVelocityLimits(200, 40);

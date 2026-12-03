@@ -95,7 +95,7 @@ function sanitizeAssist(a) {
 const sanitizeCompound = (c) => (c === 'S' || c === 'M' || c === 'H' ? c : 'M');
 
 // Host setting: every driver chooses their own help, or every car drives with the host's levels
-const HELP_DEFAULT = { mode: 'choose', steer: 100, brake: 100 };
+const HELP_DEFAULT = { mode: 'choose', steer: 100, brake: 50 }; // braking help Low: High drove the corners for you
 function sanitizeHelp(h, current = HELP_DEFAULT) {
     if (!h || typeof h !== 'object') return current;
     const pct = (v, d) => (Number.isFinite(v) ? v : d);

@@ -268,16 +268,6 @@
                         </select>
                         <small>M mutes during a race</small>
                     </label>
-                    <label class="lb-row">Engine sound style
-                        <select id="engine-type-select">
-                            <option value="v8" selected>F1 2.4L V8 (Classic Scream)</option>
-                            <option value="v6">F1 1.6L V6 Turbo (Modern Growl)</option>
-                            <option value="muscle">7.0L V8 Muscle (Deep Bass Rumble)</option>
-                            <option value="screamer">F1 Classic Screamer (High-RPM Howl)</option>
-                            <option value="rotary">4-Rotor Wankel (787B Shriek)</option>
-                            <option value="boxer">Flat-6 GT3 (Throaty Boxer Rasp)</option>
-                        </select>
-                    </label>
                 </fieldset>
             </div>
         </aside>
@@ -325,7 +315,7 @@
                         <div id="rev-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                         <div class="dl-gear"><div id="hud-gear">1</div></div>
                         <div class="dl-aids"><span id="aid-brake" class="dl-lamp" title="Braking help">BRAKE HELP</span></div>
-                        <div class="dl-dock"><div id="drs-badge" class="drs-off" title="DRS: press E (gamepad Y) when green">DRS</div></div>
+                        <div class="dl-dock"><div id="drs-badge" class="drs-off" title="DRS: press Space (gamepad Y) when green">DRS</div></div>
                     </div>
                     <div class="dl-pod right"><span class="lc-lbl">KM/H</span><b id="hud-speed">0</b><span class="dl-rpm"><span id="hud-rpm">0</span> <span class="lc-lbl">RPM</span></span></div>
                     <div id="drs-hint"></div>
@@ -444,7 +434,7 @@
                 <div class="ld-meter"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
                 <div class="ld-tipbox"><p id="ld-tip"></p><span id="ld-go" class="hidden">Press any key to continue</span></div>
                 <ul class="ld-makers">
-                    <li>Circuit data by <b>OpenStreetMap contributors</b></li>
+                    <li><span id="ld-circuit-lead">Circuit data by </span><b id="ld-circuit-by">OpenStreetMap contributors</b><span id="ld-circuit-note"></span></li>
                     <li>F1 car model by <b>Redgrund</b> (CC BY 4.0)</li>
                     <li>Game by <b>LAN Race</b></li>
                 </ul>

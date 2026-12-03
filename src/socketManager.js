@@ -1,5 +1,6 @@
 const Game = require('./game/Game');
 const Track = require('./game/Track');
+const Physics = require('./game/Physics');
 const lobby = require('./lobby');
 const { withNetSim } = require('./netsim');
 const netlog = require('./netlog');
@@ -18,7 +19,7 @@ const state = {
     players: {},
     hostId: null,
     bots: [], // this session's AI drivers (never lobby players)
-    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21, help: { mode: 'choose', steer: 100, brake: 100 } }
+    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21, help: { mode: 'choose', steer: 100, brake: 50 } }
 };
 
 let gameInstance = null;
@@ -297,6 +298,18 @@ function setupSocketManager(io, transport = require('./webrtcManager')) {
             const car = gameInstance?.players[socket.id], f = (v, u = '') => (v === null ? '?' : `${Math.round(v * 10) / 10}${u}`);
             netlog.log(`[NET] ${player.username} (${socket.id}) | ${d.link} ping ${f(d.rttMs, 'ms')} jitter ${f(d.jitterMs, 'ms')} ` +
                 `loss ${f(d.lossPct, '%')} delay ${f(d.delayMs, 'ms')} predErr ${f(d.predErrCm, 'cm')} fps ${f(d.fps)}` +
+                (car ? ` | late inputs ${car.starveLast ?? 0}/s re-syncs ${car.realigns || 0}` : ''));
+        });
+
+        // A correction the driver saw (game3d.js reportGlitch): where on the lap and what led to it
+        socket.on('glitch', (data) => {
+            const player = state.players[socket.id], d = netlog.sanitizeGlitch(data), car = gameInstance?.players[socket.id];
+            if (!player || !d || !gameInstance || !allow('glitch', 4, 2)) return;
+            const t = gameInstance.track, f = (v, u = '', k = 10) => (v === null ? '?' : `${Math.round(v * k) / k}${u}`);
+            let lap = null;
+            if (d.x !== null && d.y !== null) { const n = Physics.nearestOnTrack(d.x, d.y, t), total = t.cum[t.path.length]; lap = ((((t.cum[n.i] - t.startS) % total) + total) % total) / t.scale; }
+            netlog.log(`[GLITCH] ${player.username} (${socket.id}) | ${t.id} lap ${f(lap, ' m', 1)} | ${d.kind === 'stall' ? 'frame stall' : `correction ${f(d.errM, ' m', 100)} (${f(d.alongM, ' m along', 100)})`} ` +
+                `at ${f(d.kmh, ' km/h', 1)} | server cushion ${f(d.slack, '', 1)} unanswered inputs ${f(d.pending, '', 1)} (peak ${f(d.peakPending, '', 1)}) frame ${f(d.frameMs, ' ms', 1)} packet gap ${f(d.gapMs, ' ms', 1)}` +
                 (car ? ` | late inputs ${car.starveLast ?? 0}/s re-syncs ${car.realigns || 0}` : ''));
         });
 

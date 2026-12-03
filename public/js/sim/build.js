@@ -30,8 +30,8 @@ function runs(E, keep) {
 // The area cars may use: within limR / limL (world units from the centreline, per point and side) of the track, of the
 // pit lane (its half width + 2 m), or inside any of `polys` (run-off areas: world { x, y } polygons). Signed distance on a
 // 1 m grid of points, < 0 inside. Two legs closer than their limits share one area (no island of barrier between them)
-function reachField(t, limR, limL, polys = []) {
-    const P = t.path, n = P.length, sc = t.scale, cell = 1 * sc, maxLim = Math.max(...limR, ...limL) + 2 * sc;
+function reachField(t, limR, limL, polys = [], cellM = 1) {
+    const P = t.path, n = P.length, sc = t.scale, cell = cellM * sc, maxLim = Math.max(...limR, ...limL) + 2 * sc;
     const xs = [...P.map((p) => p.x), ...polys.flat().map((p) => p.x)], ys = [...P.map((p) => p.y), ...polys.flat().map((p) => p.y)];
     const x0 = Math.min(...xs) - maxLim - 2 * cell, y0 = Math.min(...ys) - maxLim - 2 * cell;
     const w = Math.ceil((Math.max(...xs) + maxLim + 2 * cell - x0) / cell) + 1, h = Math.ceil((Math.max(...ys) + maxLim + 2 * cell - y0) / cell) + 1;
@@ -140,8 +140,10 @@ function simplify(P, tol) {
 }
 
 // wallM: metres past the edge (default 13.3; Monaco's circuits.json barrierM 1.5 until its real data)
-// The barriers as the outline of the area cars may use (reachField): closed loops of world points, simplified to 10 cm
-export const outlineBarriers = (t, limR, limL, polys) => outline(reachField(t, limR, limL, polys)).map((loop) => simplify(loop, 0.1 * t.scale));
+// The barriers as the outline of the area cars may use (reachField): closed loops of world points, simplified to 10 cm.
+// cellM: the field's grid; the outline can stand up to ~0.7 cell in from the barrier line, so walls measured close to the
+// white line (a street circuit's, 0.5 m) need a finer one than the 1 m default
+export const outlineBarriers = (t, limR, limL, polys, cellM = 1) => outline(reachField(t, limR, limL, polys, cellM)).map((loop) => simplify(loop, 0.1 * t.scale));
 
 // The generated kerbs: where the corner is tight (± 2 points so they don't flicker on and off), both sides, flat red/white
 export function generatedKerbs(t) {

@@ -35,3 +35,14 @@ test('ticker: default clock is Date.now, so mocked timers drive the game in test
     t.stop();
     assert.ok(runs >= 59 && runs <= 61, `${runs}`);
 });
+
+test('onLag: a catch-up burst and a resync after a long stall are reported; a steady tick is not', () => {
+    let t = 0, runs = 0;
+    const tk = new Ticker(10, () => runs++, () => t), lags = [];
+    tk.onLag = (l) => lags.push(l);
+    tk.next = 0;
+    t = 0; tk.poll();                     // one tick: nothing
+    t = 30; tk.poll();                    // three due at once: a burst
+    t = 200; tk.poll();                   // far behind: four run, then a resync
+    assert.deepStrictEqual(lags.map((l) => [l.ticks, l.behindMs > 0]), [[3, false], [4, true]]);
+});

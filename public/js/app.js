@@ -70,13 +70,15 @@ let lastJoin = null; // declared before the assist restore below reads it (join 
 const helpBrake = document.getElementById('help-brake');
 const helpSteer = document.getElementById('help-steer');
 const BRAKE_HINTS = { 0: 'Off: you brake and lift. Fastest if you brake late', 50: 'Low: saves you if you would miss a corner, costs time', 100: 'High: brakes and lifts for you, a few % slower a lap' };
-let helpLevels = { steer: 100, brake: 100 };
+// Default: steering help on, braking help Low (it saves a missed corner; High drove the corners for you, W held all lap)
+const HELP_DEFAULT = '100,50';
+let helpLevels = { steer: 100, brake: 50 };
 
 // Same snapping as carphysics.snapAssist: old slider values land on the nearest level
 function parseHelp(str) {
     if (str === 'off') return { steer: 0, brake: 0 };
     const [s, b] = String(str).split(',').map(Number);
-    if (!Number.isFinite(s) || !Number.isFinite(b)) return { steer: 100, brake: 100 };
+    if (!Number.isFinite(s) || !Number.isFinite(b)) return { steer: 100, brake: 50 };
     return { steer: s >= 50 ? 100 : 0, brake: b < 25 ? 0 : b < 75 ? 50 : 100 };
 }
 const fixedHelp = () => (clientState.settings?.help?.mode === 'fixed' ? clientState.settings.help : null);
@@ -129,10 +131,12 @@ window.setAssist = (v) => applyAssistString(v);
 // Restore saved assist on page load
 (function restoreAssist() {
     try {
-        const saved = localStorage.getItem('lanrace.assist');
-        applyAssistString(saved || '100,100');
+        let saved = localStorage.getItem('lanrace.assist');
+        // once: the old default (both helps on High) moves to the new one; a level chosen since is kept
+        if (!localStorage.getItem('lanrace.assist.v2')) { if (saved === '100,100') saved = HELP_DEFAULT; localStorage.setItem('lanrace.assist.v2', '1'); }
+        applyAssistString(saved || HELP_DEFAULT);
     } catch (e) {
-        applyAssistString('100,100');
+        applyAssistString(HELP_DEFAULT);
     }
 })();
 
@@ -142,7 +146,6 @@ const volumeRange = document.getElementById('volume-range');
 try { volumeRange.value = localStorage.getItem('lanrace.volume') ?? 70; } catch (e) { /* default */ }
 volumeRange.addEventListener('input', () => window.lanraceAudio?.setVolume(volumeRange.value / 100));
 remembered('engine-select', 'lanrace.engine', 'all', (v) => window.lanraceAudio?.setMode(v));
-remembered('engine-type-select', 'lanrace.engineType', 'v8', (v) => window.lanraceAudio?.setEngineType(v));
 
 let isJoined = false;
 let amReady = false;
@@ -482,7 +485,7 @@ window.updateSettingsUI = () => {
     setAi.value = clientState.settings.aiDrivers ? '1' : '0';
     setAiLevel.value = clientState.settings.aiLevel || 'medium';
     setAiCount.value = clientState.settings.aiCount ?? 21;
-    const help = clientState.settings.help || { mode: 'choose', steer: 100, brake: 100 };
+    const help = clientState.settings.help || { mode: 'choose', steer: 100, brake: 50 };
     setHelp.value = help.mode;
     setHelpBrake.value = String(help.brake);
     setHelpSteer.value = String(help.steer);

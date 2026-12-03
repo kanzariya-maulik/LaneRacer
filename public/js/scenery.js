@@ -62,6 +62,7 @@ export function smoothPath(path, scale, cum) {
 // Offset line E of path (game3d.js offsetPoints) with its loops cut out: a loop = a stretch running backwards against the
 // path (folded), between two segments of the line that cross within UNTANGLE_SPAN points; a crossing of two far-apart
 // stretches (another leg of the track) is left alone
+const FOOTPRINT_STEP_M = 5; // a building's footprint checked every this many metres (the narrowest street is ~8 m)
 const UNTANGLE_SPAN = 160; // points: a U-turn's legs (Monaco's Fairmont) only part far enough to cross ~150 m along
 export function untangle(path, E) {
     const n = E.length, at = (k) => E[k % n], back = (k) => {
@@ -197,6 +198,9 @@ export function onPit(t, x, y, extra = 0) {
 // another part of the track is nearer (inside of a hairpin, Suzuka's bridge), so it never lies over other asphalt, at
 // the pit lane, and short of a road at another height by room for a grass bank (BANK) so neither road floats over a cliff
 const VERGE_FLAT_M = 15;
+const PAVED_PROBE_M = 1; // run-off this far past the white line inside the build's asphalt: paved (terrainHeights)
+const RUNOFF_SLOPE = 0.1;  // inside the barriers the ground climbs at most this (m per m) away from the white line
+const OWN_SEGMENTS = 3;    // a ground point whose nearest centreline segment is further round the lap is another road's
 export function vergeReach(t, dir) {
     const P = t.path, edge = dir > 0 ? t.edgeR : t.edgeL, wall = dir > 0 ? t.barrierR : t.barrierL;
     const step = 2 * t.scale, n = P.length;
@@ -396,6 +400,24 @@ export function terrainHeights(t, x0, y0, w, h, segs, ground, sink, reach, drawn
             }
         }
     }
+    // Inside the barriers the ground never climbs faster than a run-off does (RUNOFF_SLOPE away from the white line; paved
+    // run-off, an escape road, not at all): the bank up to a road at another height, a bridge's embankment or the land
+    // behind stands past the barrier. Inside it a car running wide drove up a bank and was thrown, or landed on the other
+    // road (Monaco's chicane escape road, 31 m under Beau Rivage, rose 4 m before its wall; Suzuka's crossover 4.7 m).
+    // Lowers only, and stops where another stretch of the lap is nearer (never under an upper road: it's the one driven on)
+    const paved = (t.build?.surfaces || []).filter((x) => x.kind === 'asphalt').map((x) => ({ Q: x.poly, box: boxOf(x.poly) }));
+    const onPaved = (x, y) => paved.some(({ Q, box }) => x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY && insidePoly(Q, x, y));
+    const near = (j, i) => { const d = Math.abs(j - i); return Math.min(d, n - d) <= OWN_SEGMENTS; };
+    if (t.barrierR) for (let i = 0; i < n; i++) for (const [dir, E, W] of [[1, t.edgeR, t.barrierR], [-1, t.edgeL, t.barrierL]]) {
+        const [nx, ny] = norm[i], p = P[i], probe = E[i] + PAVED_PROBE_M * t.scale;
+        const slope = onPaved(p.x + dir * nx * probe, p.y + dir * ny * probe) ? 0 : RUNOFF_SLOPE;
+        for (let l = E[i]; ; l = Math.min(l + step, W[i])) {
+            const x = p.x + dir * nx * l, y = p.y + dir * ny * l;
+            if (!near(nearestSeg(t, x, y).j, i)) break;
+            press(x, y, t.z[i] + (slope * (l - E[i])) / t.scale - sink);
+            if (l >= W[i]) break;
+        }
+    }
     // drawn: points (world units, height in metres) on the surfaces as drawn (sim/ground.js: the smoothed road ribbon and
     // kerbs, which wander off the raw centreline's offsets in a tight bend), kept `sink` under too
     for (const q of drawn) press(q.x, q.y, q.h - sink);
@@ -484,7 +506,9 @@ export function placeScenery(t, density, seed, theme = themeOf(t.id)) {
 
     // Buildings: a box footprint (w × d m, along × across) clear of the track and the pit lane
     const buildings = [];
-    const fits = (q, h, w, d) => { const c = Math.cos(h), s = Math.sin(h); return [-w / 2, w / 2].every((a) => [-d / 2, d / 2].every((e) => ok(q.x + (c * a - s * e) * sc, q.y + (s * a + c * e) * sc))); };
+    // the whole footprint, not its corners alone: a 30 m block's corners can all stand clear of a 10 m street through its middle
+    const span = (L) => { const k = Math.ceil(L / FOOTPRINT_STEP_M); return Array.from({ length: k + 1 }, (_, j) => -L / 2 + (j * L) / k); };
+    const fits = (q, h, w, d) => { const c = Math.cos(h), s = Math.sin(h); return span(w).every((a) => span(d).every((e) => ok(q.x + (c * a - s * e) * sc, q.y + (s * a + c * e) * sc))); };
     const block = (i, side, out, w, d, hgt) => {
         const h = heading(P, i), q = offset(P[i], h, side * out);
         if (fits(q, h, w, d)) buildings.push({ x: q.x, y: q.y, angle: h, w, d, h: hgt, tone: rand() });

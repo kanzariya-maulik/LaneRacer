@@ -528,7 +528,7 @@ function build(raw, circuit = {}, limits = readLimits(raw.id)) { // limits: null
     // the car physics (public/js/sim/elevation.js)
     const shape = raw.z ? Elevation.profile(raw.z, cum, scale) : { grade: null, vcurv: null };
     const tunnels = (raw.tunnels || []).map(([a, b]) => [onLap(a), onLap(b)]); // lap distances from point 0 (Monaco)
-    const track = { id: raw.id, name: raw.name, scale, width: width * widen, tunnels, edgeR, edgeL, gridLine, path: pts, z: raw.z || null, grade: shape.grade, vcurv: shape.vcurv, cum, start, startS, drsZones, checkpoints, sectorCps, startPositions, safeSpeed: Assist.safeSpeeds(pts, scale, shape.vcurv), pit: null };
+    const track = { id: raw.id, name: raw.name, credit: raw.credit || null, scale, width: width * widen, tunnels, edgeR, edgeL, gridLine, path: pts, z: raw.z || null, grade: shape.grade, vcurv: shape.vcurv, cum, start, startS, drsZones, checkpoints, sectorCps, startPositions, safeSpeed: Assist.safeSpeeds(pts, scale, shape.vcurv), pit: null };
     if (raw.pit) track.pit = buildPit(raw, circuit, track);
     // Built connectors: the survey's ends (50-100 m beside the road before it clears it) aren't in the lane any more, so
     // they no longer hold the edge in (up to 1.9 m of Montreal's track was cut with the lane 16 m away; surveyed mouths

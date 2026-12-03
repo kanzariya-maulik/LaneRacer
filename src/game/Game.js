@@ -11,6 +11,7 @@ const BotDriver = require('./bots/driver');
 const BotStrategy = require('./bots/strategy');
 
 const TICK_RATE = 60;
+const SLOW_TICK_MS = 30; // a tick this long is logged: two missed slots at 60 Hz
 // The rigid body past the 2D state (hk.js): height (world units), tilt (quaternion x y z with w >= 0), vertical speed
 // (m/s) and spin (rad/s): entries 15-22 of a fast packet's car, so the predictor rewinds to exactly the server's car
 function bodyState(p) {
@@ -457,6 +458,8 @@ class Game {
         this.io.emit('game_init', this.initPayload());
         if (this.mode === 'quali') this.io.emit('session', { phase: 'QUALIFYING', endsInMs: this.qualiClock().endsInMs });
         this.ticker = new Ticker(1000 / TICK_RATE, () => this.timedUpdate());
+        // network log: the server running ticks back to back or skipping ahead (each a chance for a visible correction)
+        this.ticker.onLag = ({ ticks, behindMs }) => this.logTick(behindMs > 0 ? `resync: ${Math.round(behindMs)} ms behind after ${ticks} ticks` : `burst: ${ticks} ticks in one go`);
         this.ticker.start();
     }
 
@@ -472,12 +475,21 @@ class Game {
         this.world = null;
     }
 
+    // [TICK] lines in the network log, at most one a second (a struggling server mustn't also flood the disk)
+    logTick(what) {
+        const now = Date.now();
+        if (now - (this.lastTickLog || 0) < 1000) return;
+        this.lastTickLog = now;
+        netlog.log(`[TICK] ${this.track.id} ${this.mode} seq ${this.seq} | ${what}`);
+    }
+
     // update() plus a tick-cost average and a once-a-second net_stats for the overlay
     timedUpdate() {
         if (this.paused) return; // host pause: no tick at all, so cars, race clock, quali timer and finish window all hold
         const t0 = process.hrtime.bigint();
         this.update();
         const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+        if (ms > SLOW_TICK_MS) this.logTick(`slow tick: ${ms.toFixed(1)} ms`);
         this.tickMs = this.tickMs === undefined ? ms : this.tickMs + (ms - this.tickMs) * 0.05;
         if (this.seq % TICK_RATE === 0) {
             const starve = {};

@@ -28,3 +28,18 @@ surfaces are rendered from SVG files on Wikimedia Commons (`scripts/cars/logos/`
 The liveries, team names and logos are the marks of the teams and their sponsors; the car images are from formula1.com
 and the logo files from Wikimedia Commons. LanRace is a LAN-only game that is never published or distributed.
 Earlier liveries baked from the LanRace team models (`scripts/cars/bake_liveries.py`) are no longer used.
+
+## Circuits
+
+Monaco's centreline, road widths, heights and walls come from "Monaco" by **Mitja Bonca**
+(https://www.overtake.gg/downloads/monaco.3340/), an Assetto Corsa circuit, used with permission, as LibreCorsa
+(https://github.com/librecorsa/librecorsa) sampled it (`data/tracks/source/monaco.librecorsa.json`, its
+`track_data.json`). `scripts/import-librecorsa.js` fits it onto LanRace's frame and `scripts/import-build.js` builds the
+barriers from its wall lines; its escape roads are where those walls stand back. The pit lane and garages stay on
+OpenStreetMap (© OpenStreetMap contributors, ODbL); barrier kinds and FIA details come from the research in
+`data/tracks/source/monaco.build.hand.json`.
+
+## Sound
+
+The engine sound (`public/sounds/engine_*.ogg`) is the downforce-web project's (`public/assets/sfx/`): the original
+Downforce game's clips by Hira Games, used under Hira Games' rights as in downforce-web.
