@@ -49,6 +49,11 @@ import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering.js';
+// The sky light's diffuse part: PBR lights by the environment cube's spherical harmonics, and Babylon 9 only defines
+// BaseTexture.sphericalPolynomial in this side-effect module. Without it the getter is a stub returning undefined: no
+// diffuse sky light at all, every face turned from the sun went near black by day (LibreCorsa's PMREM gives both parts)
+import '@babylonjs/core/Materials/Textures/baseTexture.polynomial.js';
+import { SphericalPolynomial } from '@babylonjs/core/Maths/sphericalPolynomial.js';
 
 // Every pass before the output carries scene-linear HDR: 8-bit (Babylon's default for AO, SSR and TAA) banded the darks
 // into speckle once the output pass tone maps
@@ -457,7 +462,12 @@ export class Stage {
         this.probe.renderList.push(box, ground);
         this.probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
         this.probe.cubeTexture.onBeforeRenderObservable.add(() => { ground.isVisible = true; });
-        this.probe.cubeTexture.onAfterRenderObservable.add(() => { ground.isVisible = false; });
+        this.probe.cubeTexture.onAfterRenderObservable.add(() => {
+            ground.isVisible = false;
+            if (day) this.probe?.cubeTexture.forceSphericalPolynomialsRecompute(); // harmonics from the baked sky, not an empty cube
+        });
+        // Night keeps the look it was tuned with: no diffuse sky light (zero harmonics), floodlights and the corridor do it
+        if (!day) this.probe.cubeTexture.sphericalPolynomial = new SphericalPolynomial();
         // prefiltered by roughness once baked, as three.js's PMREM does for LibreCorsa: unfiltered, rough asphalt mirrored the
         // sky sharp (a blue sheen by day, sparkle off the grain at night)
         const probe = this.probe;
