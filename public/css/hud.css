@@ -571,3 +571,19 @@ body.view-cockpit #car-status { display: none; }
 #boot.ready #bt-bar { background: #19c37d; }
 #bt-stage { margin: 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: #a3acb7; }
 @media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-gantry i { transition: none; } }
+/* Race control: the FIA-style board (stays up while it applies) and its messages */
+#rc-board { position: absolute; top: calc(var(--pad) + 0.5em); left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; align-items: center;
+    padding: 0.35em 1.4em; border-radius: 0.25em; box-shadow: var(--lift); background: var(--tone, #f5c400); color: #111; }
+#rc-board b { font-size: 1.35em; font-weight: 900; font-stretch: 115%; letter-spacing: 0.08em; }
+#rc-board small { font-size: 0.8em; font-weight: 700; letter-spacing: 0.04em; }
+#rc-board small:empty { display: none; }
+#rc-board.rc-sc, #rc-board.rc-yellow { --tone: #f5c400; } #rc-board.rc-red { --tone: #e10600; color: #fff; } #rc-board.rc-blue { --tone: #1e5bff; color: #fff; }
+#rc-board.rc-yellow { animation: rcflash 0.8s steps(1) infinite; }
+@keyframes rcflash { 50% { opacity: 0.55; } }
+#rc-board.hidden, #rc-msg.hidden { display: none; }
+#rc-msg { --tone: #f5c400; display: grid; grid-template-columns: auto 1fr; column-gap: 0.75em; padding: 0.5em 1.15em 0.5em 0.95em; text-align: left;
+    background: var(--plate-deep); border: 1px solid var(--line); border-radius: 0.35em; box-shadow: var(--lift); }
+#rc-msg::before { content: ''; grid-row: 1 / span 3; width: 0.32em; background: var(--tone); transform: skewX(-14deg); }
+#rc-msg i { font-style: normal; font-size: 0.7em; font-weight: 800; letter-spacing: 0.18em; color: var(--tone); }
+#rc-msg b { font-size: 1.05em; font-weight: 800; } #rc-msg small { font-size: 0.85em; color: var(--muted); } #rc-msg small:empty { display: none; }
+#rc-msg.rc-red, #rc-msg.rc-penalty, #rc-msg.rc-retired { --tone: #ff4d4d; } #rc-msg.rc-green { --tone: var(--go); } #rc-msg.rc-warning { --tone: var(--amber); }

@@ -99,7 +99,7 @@ const WHEELS = [[1, -1], [1, 1], [-1, -1], [-1, 1]].map(([f, s]) => ({ local: ne
 // Collision filter bits: ghosts (start ghosting, contact off, the pit lane) pass through cars, never the circuit
 const GROUND = 1, WALL = 2, CARS = 4, GHOST = 8, RAY = 16;
 // A car nobody drives this tick (finished, parked): on its springs, brakes held
-const PARKED = { input: { throttle: 0, brake: 0, steer: 0 }, grounds: null, assist: { steer: 0, brake: 0 }, grip: C.MU, dragMul: 1 };
+const PARKED = { input: { throttle: 0, brake: 0, steer: 0 }, grounds: null, assist: { steer: 0, brake: 0 }, grip: C.MU, dragMul: 1, fx: null };
 const ASPHALT = { friction: 0.9, restitution: 0.05, frictionCombine: PhysicsMaterialCombineMode.MINIMUM, restitutionCombine: PhysicsMaterialCombineMode.MINIMUM };
 // Barriers: cars glance off (low friction), a little bounce (most of the speed into it is lost)
 const BARRIER = { friction: 0.3, restitution: 0.25, frictionCombine: PhysicsMaterialCombineMode.MINIMUM, restitutionCombine: PhysicsMaterialCombineMode.MAXIMUM };
@@ -266,7 +266,10 @@ export class SimWorld {
             for (const p of [a, b]) if (p && this.cars.get(p).parked) this.wake(p); // a parked car hit is pushed
             if (a && b) this.contacts.push({ a, b, nx: e.normal.x, ny: e.normal.z, impulse: e.impulse });
             const car = a ?? b, other = a ? e.collidedAgainst : e.collider;
-            if (car && other === this.wallBody) this.cars.get(car).wallHit += e.impulse || 0; // N s into the barriers this step
+            if (car && other === this.wallBody) { // N s into the barriers this step, and which way (the damage's face)
+                const c = this.cars.get(car), k = e.impulse || 0;
+                c.wallHit += k; c.wallNx += e.normal.x * k; c.wallNy += e.normal.z * k;
+            }
             for (const p of [a, b]) if (p) this.cars.get(p).touch++; // contacts with anything at all (a resting one reports no impulse)
         });
     }
@@ -294,7 +297,7 @@ export class SimWorld {
         body.setMassProperties({ mass: C.MASS, centerOfMass: Vector3.FromArray(CAR.COM), inertia: Vector3.FromArray(CAR.INERTIA), inertiaOrientation: Quaternion.Identity() });
         body.setPrestepType(PhysicsPrestepType.TELEPORT); // place(): the game moves it outright
         body.setCollisionCallbackEnabled(true);
-        const car = { body, node, shape, ghost: null, ctl: null, last: null, parked: false, wallHit: 0, touch: 0, wheels: WHEELS.map(() => ({ comp: 0, on: false })),
+        const car = { body, node, shape, ghost: null, ctl: null, last: null, parked: false, wallHit: 0, wallNx: 0, wallNy: 0, touch: 0, wheels: WHEELS.map(() => ({ comp: 0, on: false })),
             contact: WHEELS.map(() => ({ on: false, Fz: 0, n: new Vector3(), at: new Vector3() })) };
         this.cars.set(p, car);
         this.byBody.set(body, p);
@@ -403,14 +406,14 @@ export class SimWorld {
     // This tick's controls: input after the helps, the surface under each wheel ({ mu, drag, driveG } or null = asphalt)
     drive(p, input, grounds) {
         const car = this.sync(p);
-        car.ctl = { input, grounds, assist: parseAssist(p.assist), grip: C.MU * (p.tyreGrip ?? 1), dragMul: p.dragMul ?? 1 };
+        car.ctl = { input, grounds, assist: parseAssist(p.assist), grip: C.MU * (p.tyreGrip ?? 1), dragMul: p.dragMul ?? 1, fx: p.dmgFx || null }; // fx: damage costs (damage.js)
         PARKED.grip = C.MU;
     }
 
     step(dt) {
         const h = dt / SUBSTEPS, bodies = this.physics.getBodies();
         this.contacts.length = 0;
-        for (const car of this.cars.values()) car.wallHit = car.touch = 0;
+        for (const car of this.cars.values()) car.wallHit = car.wallNx = car.wallNy = car.touch = 0;
         for (const [p, car] of this.cars) {
             if (car.parked && pedals(car.ctl)) this.wake(p);
             // standing: not rolling forward as the tick starts (a tick that starts rolling ends stopped at most)
@@ -429,7 +432,7 @@ export class SimWorld {
 
     // Suspension, tyres, aero and the stability help for one substep, as impulses at the points they act
     forces(p, car, h, ctl) {
-        const { body, node } = car, { input, grounds, assist, grip, dragMul } = ctl, X = SCRATCH;
+        const { body, node } = car, { input, grounds, assist, grip, dragMul, fx } = ctl, X = SCRATCH;
         const q = node.rotationQuaternion, pos = node.position;
         const v = X.v, w = X.w;
         body.getLinearVelocityToRef(v);
@@ -439,12 +442,12 @@ export class SimWorld {
         const vf = Vector3.Dot(v, fwd), speed = v.length();
         const push = (F, k, at) => body.applyImpulse(F.scaleToRef(k * h, X.imp), at); // F × k for one substep, at a world point
         // Aero: drag against the motion, downforce on the axles (it loads the springs, so the tyres feel it)
-        const down = 0.5 * C.RHO * C.CLA * speed * speed, drag = 0.5 * C.RHO * C.CDA * dragMul * speed * speed;
+        const down = 0.5 * C.RHO * C.CLA * speed * speed, drag = 0.5 * C.RHO * C.CDA * dragMul * (fx ? fx.drag : 1) * speed * speed;
         if (speed > 0.1) push(v, -drag / speed, com);
         AXLE_F.applyRotationQuaternionToRef(q, X.at).addInPlace(pos);
-        push(up, -down * CAR.FRONT_AERO, X.at);
+        push(up, -down * CAR.FRONT_AERO * (fx ? fx.front : 1), X.at);
         AXLE_R.applyRotationQuaternionToRef(q, X.at).addInPlace(pos);
-        push(up, -down * (1 - CAR.FRONT_AERO), X.at);
+        push(up, -down * (1 - CAR.FRONT_AERO) * (fx ? fx.rear : 1), X.at);
         // Steering: a speed-sensitive lock that just reaches the grip limit at full input (keyboard taps stay
         // proportional), plus the steering help's extra lock at low speed
         const aMax = (grip * (C.MASS * C.G + down)) / C.MASS;
@@ -456,10 +459,10 @@ export class SimWorld {
         const reverse = (k) => -k * C.REVERSE_FORCE * Math.max(0, Math.min(1, (vf + C.REVERSE_MAX) / 0.3));
         let drive = 0, brake = 0;
         if (vf > STILL_MS) {
-            drive = (throttle * C.POWER) / Math.max(vf, 1);
+            drive = (throttle * C.POWER * (fx ? fx.power : 1)) / Math.max(vf, 1);
             brake = brk;
         } else if (vf >= -STILL_MS) { // stopping this tick holds still; standing since before it, the pedal reverses
-            drive = throttle > 0 ? throttle * C.POWER : pedal > 0 && car.standing ? reverse(pedal) : 0;
+            drive = throttle > 0 ? throttle * C.POWER * (fx ? fx.power : 1) : pedal > 0 && car.standing ? reverse(pedal) : 0;
             if (pedal > 0 && !car.standing) brake = pedal;
         } else if (throttle > 0) brake = throttle; // throttle while rolling backwards brakes
         else if (pedal > 0) drive = reverse(pedal);
@@ -497,7 +500,7 @@ export class SimWorld {
             const pv = Vector3.CrossToRef(w, at.subtractToRef(com, X.tmp), X.pv).addInPlace(v), vl = Vector3.Dot(pv, wf), vs = Vector3.Dot(pv, wl);
             // cap: grip for drive and brakes (in a straight line the loaded tyres all reach their peak); cornering can draw
             // up to the tyre's own peak (TUNE.TYRE_PEAK)
-            const surf = grounds?.[k] || null, cap = (surf ? surf.mu : grip) * Fz, capLat = cap * TUNE.TYRE_PEAK;
+            const surf = grounds?.[k] || null, cap = (surf ? surf.mu : grip) * Fz * (fx ? fx.grip[k] : 1), capLat = cap * TUNE.TYRE_PEAK;
             // lateral: the slip angle through the tyre's curve, against the slide
             const slip = Math.atan2(vs, Math.max(Math.abs(vl), CAR.SLIP_V));
             // ...never more than stops this wheel's part of the slide within the substep, the car's turning about its centre
@@ -561,6 +564,7 @@ export class SimWorld {
         p.vx = v.x * sc; p.vy = v.z * sc;
         p.speed = ((v.x * fwd.x + v.z * fwd.z) / fh) * sc;
         p.susp = car.wheels.map((s) => (s.on ? s.comp : -1)); // the renderer's wheels
+        p.hitWallN = car.wallHit ? [car.wallNx / car.wallHit, car.wallNy / car.wallHit] : null; // its direction (unit-ish, x / y)
         p.hitWall = car.wallHit; // impulse (N s) into the barriers over the last step: crash sounds, stewards, tests
         p.touch = car.touch;     // contacts with anything over the last step (barriers, the ground under the body, other cars)
         car.last = { x: p.x, y: p.y, angle: p.angle, vx: p.vx, vy: p.vy, h: p.h };

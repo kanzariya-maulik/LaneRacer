@@ -9,6 +9,7 @@ const { pointAt, edgeAt } = require('./Track');
 const QualiSession = require('./QualiSession');
 const BotDriver = require('./bots/driver');
 const BotStrategy = require('./bots/strategy');
+const RaceControl = require('./RaceControl');
 
 const TICK_RATE = 60;
 const SLOW_TICK_MS = 30; // a tick this long is logged: two missed slots at 60 Hz
@@ -61,7 +62,7 @@ const FORMATION_BOT_PARK_M = 250, FORMATION_BOT_DEC = 5; // bots: from this far 
 const STOP_CODE = { guide: 1, service: 2, hold: 3, lane: 4, out: 5, wait: 6 }, HELD_CODE = 7; // 7: a throttle held from the formation lap (drive)
 
 const FLAGS = { inPit: 1, limiter: 2, drs: 4, drsAvailable: 8, finished: 16, lapValid: 32, ghost: 64, attack: 128 };
-const META_FIELDS = ['lap', 'checkpoint', 'rank', 'gap', 'lapsDown', 'lastLap', 'bestLap', 'lapStart', 'bestLapSectors', 'lastValid', 'penalty', 'compound', 'nextCompound', 'stops', 'compoundsUsed', 'wearPerM', 'lastStop', 'segBest', 'qualiOut', 'boxCall', 'isBot', 'form', 'grid'];
+const META_FIELDS = ['lap', 'checkpoint', 'rank', 'gap', 'lapsDown', 'lastLap', 'bestLap', 'lapStart', 'bestLapSectors', 'lastValid', 'penalty', 'compound', 'nextCompound', 'stops', 'compoundsUsed', 'wearPerM', 'lastStop', 'segBest', 'qualiOut', 'boxCall', 'isBot', 'form', 'grid', 'dmg', 'vscDelta', 'blueFor', 'retired', 'dnf'];
 const META_EVERY = 6; // ticks: info updates at 10 Hz
 // The newest packet seq sent by any session in this server run: the next session numbers on from it, so a late packet
 // from a restarted session is always older than the new one's (browsers drop packets older than the newest they've had)
@@ -128,6 +129,7 @@ class Game {
         this.lastDetect = [];                  // per DRS zone: the cars across its detection point in the last 2 s { id, at }
 
         const cpCount = track.checkpoints.length;
+        this.rc = mode === 'race' ? new RaceControl(this) : null; // flags, VSC, Safety Car, red flag, damage
         this.players = {};
         this.index = {}; this.seq = Math.ceil(lastSeq / TICK_RATE) * TICK_RATE; this.sentMeta = {}; // on from the last session (see lastSeq)
         const boxes = track.pit ? Game.garageSlots(players, track) : null;
@@ -146,6 +148,7 @@ class Game {
                 box: boxes ? boxes[index] : null, stop: mode === 'quali' && boxes ? { phase: 'wait', t: 0, age: 0 } : null, lastStop: null,
                 servicedLap: -1, pitVisits: 0, servicedVisit: -1, wasInLane: false,
                 limits: 0, penalty: 0, offLimits: false, finishTime: null,
+                dmg: null, dmgFx: null, retired: false, dnf: false, vscDelta: null, blueFor: null, // race control (RaceControl.js)
                 lastSafeX: slot.x, lastSafeY: slot.y, gridX: slot.x, gridY: slot.y, jumpStart: false, reacted: false,
                 grid: mode === 'race' ? { x: slot.x, y: slot.y, angle: slot.angle } : null, form: null, // formation lap: own slot, phase
                 drs: false, drsAvailable: false, attack: false, drsEligible: [], tow: 0, lapS: null,
@@ -196,6 +199,7 @@ class Game {
             return Math.hypot(p.x - cp.x, p.y - cp.y);
         };
         return [...players].sort((a, b) => {
+            if (!!a.dnf !== !!b.dnf) return a.dnf ? 1 : -1; // out of the race: behind everyone still classified
             if (a.finished !== b.finished) { // flagged is ahead only with more laps done (a lapped finisher isn't)
                 const [f, o] = a.finished ? [a, b] : [b, a];
                 return (f.lap > o.lap) === a.finished ? -1 : 1;
@@ -377,7 +381,8 @@ class Game {
     initPayload() {
         // Late joiners also need the quali clock and the session-best sectors (tower colours)
         const session = this.mode === 'quali' ? this.qualiClock() : null;
-        return { players: this.players, track: this.track, mode: this.mode, index: this.index, session, bestSectors: this.bestSectors, bestSectorIds: this.bestSectorIds, fastestLap: this.fastestLap, paused: !!this.paused };
+        return { players: this.players, track: this.track, mode: this.mode, index: this.index, session, bestSectors: this.bestSectors, bestSectorIds: this.bestSectorIds, fastestLap: this.fastestLap, paused: !!this.paused,
+            rc: this.rc && { mode: this.rc.mode, posts: this.rc.postFlags } };
     }
 
     handleInput(id, input) {
@@ -600,7 +605,7 @@ class Game {
     updateBots() {
         const cars = Object.values(this.players);
         if (!cars.some((p) => p.isBot)) return;
-        const ctx = { game: this, track: this.track, cars, time: this.time, frozen: this.frozen, mode: this.mode, dt: this.dt, rng: this.rng, toEntryM: (p) => this.toEntryM(p) };
+        const ctx = { game: this, rc: this.formation ? null : this.rc, track: this.track, cars, time: this.time, frozen: this.frozen, mode: this.mode, dt: this.dt, rng: this.rng, toEntryM: (p) => this.toEntryM(p) };
         for (const p of cars) {
             if (!p.isBot) continue;
             if (this.formation) { p.input = this.formationBot(p, ctx); continue; }
@@ -648,6 +653,7 @@ class Game {
                 if (this.seq % SLACK_TICKS === 0 && p.slackMin !== undefined) { p.slack = p.slackMin; p.slackMin = undefined; }
             }
             this.updateBots();
+            for (const id of ids) if (this.players[id].retired) this.players[id].input = { throttle: 0, brake: 1, steer: 0, drs: false }; // out: stopped where it is
             if (this.mode === 'race') this.updateTow();
             // Contact (race, host setting): Havok keeps the cars apart and reports every touch (world.contacts)
             const contact = this.mode === 'race' && this.settings.collisions !== false;
@@ -660,6 +666,7 @@ class Game {
             }
             this.world.step(this.dt);
             if (contact) this.judgeContacts();
+            if (contact && !this.formation) this.rc?.damage();
             for (const id of ids) {
                 const p = this.players[id];
                 if (p.finished) { this.world.hold(p); continue; } // finished race cars and parked quali cars stay put
@@ -676,6 +683,7 @@ class Game {
             if (this.mode === 'race') this.updateGhosts(ids);
             if (this.mode === 'race') this.updateAttack(ids);
             if (this.mode === 'race') this.judgeIncidents();
+            if (this.rc && !this.formation) this.rc.update();
             if (this.formation) this.formationTick();
         }
 

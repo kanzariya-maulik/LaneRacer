@@ -19,7 +19,7 @@ const state = {
     players: {},
     hostId: null,
     bots: [], // this session's AI drivers (never lobby players)
-    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21, help: { mode: 'choose', steer: 100, brake: 50 } }
+    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, damage: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21, help: { mode: 'choose', steer: 100, brake: 50 } }
 };
 
 let gameInstance = null;

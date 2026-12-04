@@ -283,6 +283,7 @@ socket.on('game_init', (data) => {
     clientState.bots = Object.fromEntries(Object.values(data.players).filter((p) => p.isBot)
         .map((p) => [p.id, { id: p.id, username: p.username, teamId: p.teamId, color: p.color, isBot: true }]));
     clientState.trackData = data.track;
+    clientState.rc = data.rc ? { ...data.rc, sc: null } : null; // race control: mode, the marshal posts' flags, the Safety Car
     clientState.netIndex = data.index || {};
     clientState.netIn = [];
     clientState.sessionBest = data.bestSectors ? [...data.bestSectors] : [null, null, null];
@@ -333,7 +334,7 @@ socket.on('game_state', onFastPacket);
 socket.on('game_meta', (diff) => {
     for (const id in diff) if (clientState.gameState && clientState.gameState[id]) Object.assign(clientState.gameState[id], diff[id]);
     const mine = diff[clientState.me];
-    if (mine && ('compound' in mine || 'wearPerM' in mine)) window.syncTyres?.();
+    if (mine && ('compound' in mine || 'wearPerM' in mine || 'dmg' in mine)) window.syncTyres?.();
     if (mine && ('form' in mine || 'grid' in mine)) window.syncForm?.();
 });
 
@@ -342,6 +343,9 @@ socket.on('formation', (d) => {
     clientState.formation = d.phase === 'done' ? null : { ...clientState.formation, phase: d.phase, endsAt: d.endsInMs ? Date.now() + d.endsInMs : clientState.formation?.endsAt ?? null };
     window.onFormation?.(d);
 });
+
+socket.on('rc_state', (d) => { clientState.rc = d; });
+socket.on('race_control', (e) => window.showRaceControl?.(e));
 
 socket.on('lights', ({ count }) => {
     if (window.handleLights) window.handleLights(count);

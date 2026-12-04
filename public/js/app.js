@@ -26,6 +26,7 @@ const setGhost = document.getElementById('setting-ghost');
 const setFormation = document.getElementById('setting-formation');
 const setTyres = document.getElementById('setting-tyres');
 const setPenalties = document.getElementById('setting-penalties');
+const setDamage = document.getElementById('setting-damage');
 const setTime = document.getElementById('setting-time');
 const setHelp = document.getElementById('setting-help');
 const setHelpBrake = document.getElementById('setting-help-brake');
@@ -352,6 +353,7 @@ function emitSettings() {
         formationLap: setFormation.value === '1',
         tyreWear: setTyres.value === '1',
         contactPenalties: setPenalties.value === '1',
+        damage: setDamage.value === '1',
         aiDrivers: setAi.value === '1',
         aiLevel: setAiLevel.value,
         aiCount: parseInt(setAiCount.value, 10),
@@ -366,6 +368,7 @@ setGhost.addEventListener('change', emitSettings);
 setFormation.addEventListener('change', emitSettings);
 setTyres.addEventListener('change', emitSettings);
 setPenalties.addEventListener('change', emitSettings);
+setDamage.addEventListener('change', emitSettings);
 setAi.addEventListener('change', emitSettings);
 setAiLevel.addEventListener('change', emitSettings);
 setAiCount.addEventListener('change', emitSettings);
@@ -482,6 +485,7 @@ window.updateSettingsUI = () => {
     setFormation.value = clientState.settings.formationLap === false ? '0' : '1';
     setTyres.value = clientState.settings.tyreWear === false ? '0' : '1';
     setPenalties.value = clientState.settings.contactPenalties === false ? '0' : '1';
+    setDamage.value = clientState.settings.damage === false ? '0' : '1';
     setAi.value = clientState.settings.aiDrivers ? '1' : '0';
     setAiLevel.value = clientState.settings.aiLevel || 'medium';
     setAiCount.value = clientState.settings.aiCount ?? 21;
@@ -498,7 +502,7 @@ window.updateSettingsUI = () => {
     const track = setTrack.selectedOptions[0]?.textContent || s.trackId;
     const quali = { full: 'Full · Q1 / Q2 / Q3', short: 'Short', oneshot: 'One-shot', off: 'Off' }[s.qualiFormat ?? (s.qualifying ? 'short' : 'off')];
     const time = s.timeOfDay === 'night' ? 'Night' : 'Day';
-    const rows = [['Track', track], ['Time', time], ['Laps', s.maxLaps], ['Qualifying', quali], ['Collisions', s.collisions === false ? 'Off' : (s.contactPenalties === false ? 'On, no penalties' : 'On, penalties') + (s.ghostStart !== false ? ', ghost start' : '')], ['Tyre wear', s.tyreWear === false ? 'Off' : 'On'], ['Formation lap', s.formationLap === false ? 'Off' : 'On'],
+    const rows = [['Track', track], ['Time', time], ['Laps', s.maxLaps], ['Qualifying', quali], ['Collisions', s.collisions === false ? 'Off' : (s.contactPenalties === false ? 'On, no penalties' : 'On, penalties') + (s.damage === false ? ', no damage' : ', damage') + (s.ghostStart !== false ? ', ghost start' : '')], ['Tyre wear', s.tyreWear === false ? 'Off' : 'On'], ['Formation lap', s.formationLap === false ? 'Off' : 'On'],
         ['Driver help', help.mode === 'fixed' ? `Same for all: braking ${{ 0: 'Off', 50: 'Low', 100: 'High' }[help.brake]}, steering ${help.steer ? 'On' : 'Off'}` : 'Each driver chooses']];
     const plate = document.getElementById('track-plate');
     plate.replaceChildren(Object.assign(document.createElement('b'), { textContent: track }),

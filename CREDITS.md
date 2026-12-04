@@ -14,6 +14,14 @@ here: built at real size; the source's wheels, brakes, ducts, suspension and dri
 flap separated so it opens for DRS; its own wheels (tyres with a compound band, rims, wheel covers, nuts, brake discs);
 a gearbox casing, crash structure and diffuser fences added; a far LOD. In LanRace: meshopt-compressed.
 
+## The Safety Car
+
+`public/models/safetycar.glb`: "Mercedes-AMG GT3" (https://sketchfab.com/3d-models/mercedes-amg-gt3-wwwvecarzcom-6a3f7e3455064721b74b7f0b66427a07)
+by Vecarz (https://vecarz.com/), licensed under CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/):
+non-commercial use only, and changes shared under the same licence. Taken as LibreCorsa ported it (its
+`amg-gt3-evo.glb`: transforms baked, wheels and steering wheel split into rig nodes, textures downscaled,
+meshopt-compressed). In LanRace: the livery painted plain Safety Car red at load, an orange roof light bar added.
+
 ## Team liveries
 
 `public/models/liveries/<team>_<px>.webp` are painted onto the shared body's UVs by `scripts/cars/paint_liveries.py`

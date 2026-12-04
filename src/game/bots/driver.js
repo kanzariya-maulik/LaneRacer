@@ -271,7 +271,9 @@ function drive(p, ctx) {
     // Boxing: the corners into the pit entry at the grip model's speeds, not the true limit. A car on the limit has no margin
     // left to swing across to the mouth (Spa's opens at the exit of an 84° corner: it slid past it half the time)
     const boxing = toPit < PIT_SETUP_M || Math.abs(b.lane) > OFF_LINE_LANE_M || r.alongside ? 1 / (t.lineScale?.[js] ?? 1) : 1;
-    const vt = Math.min(vLine * boxing * diving, cap, pitV);
+    const rc = ctx.rc?.capFor(p) || null; // race control: flags, VSC, the Safety Car queue, the red flag
+    if (rc?.noPass) b.passSide = 0;
+    const vt = Math.min(vLine * boxing * diving, cap, pitV, rc ? rc.cap : Infinity);
     const laneWant = laneT + (b.err?.kind === 'apex' ? -insideSide(t, here) * 1.5 : 0);
     b.lane += clamp(laneWant - b.lane, -LANE_RATE_MS * ctx.dt, LANE_RATE_MS * ctx.dt);
     // Aim: exactly AIM_S (AIM_MIN_M) ahead, between the two line points either side of that distance (a whole point further

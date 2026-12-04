@@ -64,8 +64,8 @@ export class Predictor {
     }
 
     // Compound and wear rate from the server's meta: the predicted car wears and grips exactly like the server's
-    setTyres({ compound, wearPerM }) {
-        this.tyres = { compound, wearPerM };
+    setTyres({ compound, wearPerM, dmgFx = null }) {
+        this.tyres = { compound, wearPerM, dmgFx };
         if (this.car) Object.assign(this.car, this.tyres);
     }
 

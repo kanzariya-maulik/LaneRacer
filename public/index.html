@@ -162,6 +162,12 @@
                                         <option value="0">Off</option>
                                     </select>
                                 </label>
+                                <label class="collisions-only">Damage
+                                    <select id="setting-damage" title="Hits break wings, bend suspension, puncture tyres; a big one retires the car (Safety Car, VSC, red flag)">
+                                        <option value="1" selected>On</option>
+                                        <option value="0">Off</option>
+                                    </select>
+                                </label>
                                 <label class="collisions-only">Start
                                     <select id="setting-ghost" title="Cars pass through each other until the end of sector 1 on lap 1: no turn-1 pile-ups">
                                         <option value="1" selected>Ghost first corners</option>
@@ -367,6 +373,9 @@
                 <div id="race-msg" class="hidden"></div>
                 <div id="sector-flash" class="hidden"></div>
                 <div id="steward-card" class="hidden"><b id="sc-head"></b><small id="sc-tip"></small></div>
+                <div id="rc-msg" class="hidden"><i>RACE CONTROL</i><b id="rc-msg-head"></b><small id="rc-msg-tip"></small></div>
+            </div>
+            <div id="rc-board" class="hidden"><b id="rc-board-head"></b><small id="rc-board-sub"></small>
             </div>
             <div id="fl-card" class="hidden">
                 <div class="fl-head"><svg class="stopwatch" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><rect x="9.5" y="1.5" width="5" height="2.6" rx="1" fill="currentColor"/><path d="M12 13.5V8.6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M18.4 5.6l1.6-1.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>FASTEST LAP</span></div>

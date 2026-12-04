@@ -34,6 +34,7 @@ function sanitizeSettings(current, incoming, trackIds) {
     if (Number.isFinite(incoming.qualiScale)) next.qualiScale = clamp(incoming.qualiScale, 0.02, 1); // test setting: shorter clocks
     if (typeof incoming.collisions === 'boolean') next.collisions = incoming.collisions;
     if (typeof incoming.contactPenalties === 'boolean') next.contactPenalties = incoming.contactPenalties;
+    if (typeof incoming.damage === 'boolean') next.damage = incoming.damage;
     if (typeof incoming.ghostStart === 'boolean') next.ghostStart = incoming.ghostStart;
     if (typeof incoming.formationLap === 'boolean') next.formationLap = incoming.formationLap;
     if (incoming.timeOfDay === 'day' || incoming.timeOfDay === 'night') next.timeOfDay = incoming.timeOfDay;

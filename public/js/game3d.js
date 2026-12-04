@@ -10,6 +10,7 @@ import { VIEW_NAMES, VIEW_FOV, EYE_TILT, lookBackEye, LOOK_BACK_TILT, CHASE, nex
 import Physics from './sim/physics.js';
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers, cameras)
 import { initHavok } from './sim/hk.js';
+import { effects as damageEffects } from './sim/damage.js';
 import { groundGrid } from './sim/ground.js';
 import { keyboardStep, gamepadInput, liftOffBrake } from './input.js';
 import { parseAssist } from './sim/carphysics.js';
@@ -23,7 +24,8 @@ import { SnapshotBuffer, RenderClock, sample, samplePresent, decodeFlags } from 
 import { decodeFast, saneFast, staleFormat } from './netcodec.js';
 const driverOf = (id) => window.driverOf(id); // lobby player or AI driver (socket.js)
 import { Predictor, STEP_S } from './predict.js';
-import { stewardText } from './steward.js';
+import { stewardText, rcBoard } from './steward.js';
+import { createRaceControl } from './render/raceControl.js';
 import { clockText, lapBanner, fmtLap, boxBanner, clockLeftMs } from './qualiText.js';
 import { nextHarder } from './sim/tyres.js';
 import { Gearbox, shiftLights, REV_LIMIT } from './audio/gearbox.js';
@@ -1101,6 +1103,31 @@ window.showBanner = (text, good = false) => {
 };
 
 let stewardTimer = null;
+// Race control: the board that stays up (Safety Car, VSC and its delta, red, blue, yellow) and its messages
+let rcView = null, rcTimer = null;
+window.showRaceControl = (e) => {
+    $('rc-msg-head').textContent = e.text;
+    $('rc-msg-tip').textContent = e.detail || '';
+    $('rc-msg').className = `rc-${e.kind}`;
+    clearTimeout(rcTimer);
+    rcTimer = setTimeout(() => $('rc-msg').classList.add('hidden'), 6000);
+};
+function updateRcBoard(me) {
+    const t = clientState.trackData, rc = clientState.rc;
+    let post = 0;
+    if (me && t?.posts?.length && rc?.posts) { // the flag at the post whose stretch I'm in
+        const s = t.cum[Physics.nearestOnTrack(me.x, me.y, t).i] ?? 0, L = t.cum[t.path.length];
+        let best = Infinity;
+        t.posts.forEach((p, k) => { const d = (((s - p.s) % L) + L) % L; if (d < best) { best = d; post = rc.posts[k] || 0; } });
+    }
+    const b = rcBoard(rc?.mode, post, me), el = $('rc-board');
+    el.classList.toggle('hidden', !b);
+    if (!b) return;
+    el.className = `rc-${b.tone}`;
+    $('rc-board-head').textContent = b.head;
+    $('rc-board-sub').textContent = b.sub || '';
+}
+
 window.showSteward = (e) => {
     stewardAtS = performance.now() / 1000;
     if (e.kind === 'hit' || e.kind === 'collision' || e.kind === 'incident') contactAtS = stewardAtS; // track-limits cards must not silence a corner
@@ -1138,6 +1165,7 @@ function updateHUD(withTower = true) {
     // the race-progress hairline under the lap (LibreCorsa's tower): laps done of the race
     $('tt-progress').style.width = racing && clientState.status !== 'QUALIFYING' && clientState.settings.maxLaps ? `${Math.min(100, (100 * Math.max(0, me.lap - 1)) / clientState.settings.maxLaps)}%` : '0';
     $('hud-speed').innerText = racing ? kmh(me.speed) : '--';
+    updateRcBoard(racing && clientState.status === 'RACE' ? me : null);
 
     // Own lap times: purple while it's the session fastest, green once beaten (still your personal best)
     const curEl = $('lt-current');
@@ -1521,6 +1549,9 @@ function frame(now) {
     if (!paused) applyNet(now / 1000); else netAt = null;
     updateCars(dt);
     crews?.update(dt, clientState.gameState, clientState.me, (id) => !!cars[id]);
+    const td = clientState.trackData; // marshal posts and the Safety Car: per race (the posts come with the race's track)
+    if (td?.posts && rcView?.t !== td) { rcView?.dispose(); rcView = { t: td, ...createRaceControl({ scene, t: td, sc: scale, roadY }) }; }
+    rcView?.update(dt, clientState.rc);
     if (warmPose) { camera.position.copyFrom(warmPose.pos); camera.setTarget(warmPose.look); }
     else if (!window.lanraceDebug?.freeCam) updateCamera(dt);
     else { activeView = 'chase'; onboardCar = null; }
@@ -1580,7 +1611,7 @@ window.onFormation = (d) => { if (d.phase === 'start') window.showBanner?.('FORM
 
 window.syncTyres = () => {
     const me = clientState.gameState?.[clientState.me];
-    if (me) predictor?.setTyres({ compound: me.compound, wearPerM: me.wearPerM });
+    if (me) predictor?.setTyres({ compound: me.compound, wearPerM: me.wearPerM, dmgFx: damageEffects(me.dmg) }); // damage: the server's costs
 };
 
 window.onQualiClock = (d) => {
