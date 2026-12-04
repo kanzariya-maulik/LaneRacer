@@ -521,7 +521,7 @@ def build(team):
 def write_credits():
     # public/models/credits.json: every model the game uses (models.json, one entry per Sketchfab model), for the lobby
     models = json.load(open(os.path.join(ROOT, 'scripts', 'cars', 'models.json')))
-    used = {m['uid']: m for m in [*models['cars'].values(), models['tyre'], models['helmet']]}
+    used = {m['uid']: m for m in [*models['cars'].values(), models['tyre'], models['helmet'], models['safetyCar']]}
     credits = [{k: m[k] for k in ('uid', 'name', 'author', 'licence', 'url')} for m in used.values()]
     with open(os.path.join(ROOT, 'public', 'models', 'credits.json'), 'w') as f:
         json.dump(credits, f, indent=1, ensure_ascii=False)

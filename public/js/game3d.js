@@ -1112,6 +1112,22 @@ window.showRaceControl = (e) => {
     clearTimeout(rcTimer);
     rcTimer = setTimeout(() => $('rc-msg').classList.add('hidden'), 6000);
 };
+let hudDmg = null;
+const dmgLevel = (v) => (v >= 0.5 ? 2 : v >= 0.05 ? 1 : 0); // amber from a scrape that costs something, red once broken
+function showDamage(d, wearPct) {
+    const cs = $('car-status');
+    cs.classList.toggle('out', !!d?.out);
+    cs.querySelectorAll('[data-dmg]').forEach((el) => { el.classList.remove('dmg-1', 'dmg-2'); const l = dmgLevel(d?.[el.dataset.dmg] || 0); if (l) el.classList.add(`dmg-${l}`); });
+    const rings = cs.querySelectorAll('.cs-ring'), pcts = cs.querySelectorAll('.cs-pct'); // FL, FR, RL, RR as damage.js
+    cs.querySelectorAll('.wh').forEach((el, k) => {
+        el.classList.remove('dmg-1', 'dmg-2');
+        const flat = !!d?.punct?.[k], l = flat ? 2 : dmgLevel(d?.susp?.[k] || 0);
+        if (l) el.classList.add(`dmg-${l}`);
+        rings[k]?.classList.toggle('flat', flat);
+        pcts[k]?.classList.toggle('flat', flat);
+        if (pcts[k]) pcts[k].textContent = flat ? 'FLAT' : `${wearPct}%`;
+    });
+}
 function updateRcBoard(me) {
     const t = clientState.trackData, rc = clientState.rc;
     let post = 0;
@@ -1243,6 +1259,9 @@ function updateHUD(withTower = true) {
         const on = fitted ? comp : next;
         tcBtns.forEach((b) => b.classList.toggle('on', b.dataset.c === on));
     }
+    // Damage on the car outline (wings, sidepods, wheels: bent suspension, punctures) and the whole car once it's out
+    const dmgKey = `${JSON.stringify(me?.dmg ?? null)}|${wearPct}`;
+    if (dmgKey !== hudDmg) { hudDmg = dmgKey; showDamage(me?.dmg, wearPct); }
     // "Box, box": banners on call / pick / cancel; the entry stripe and distance while the entry is near
     const bc = racing ? me?.boxCall || null : null, nowB = performance.now();
     if (bc && !hudBox) { window.showBanner?.('BOX, BOX — CHOOSE TYRES', true); Sound.event('drs'); boxConfirmAt = nowB + 3000; boxPick = null; }

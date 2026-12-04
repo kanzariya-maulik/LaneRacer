@@ -10,7 +10,7 @@ const models = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/cars/mo
 const LICENCES = ['CC Attribution', 'CC Attribution-NonCommercial', 'CC Attribution-NonCommercial-ShareAlike'];
 
 test('models.json covers every team, allowed licences, no rips', () => {
-    const M = models(), all = [...Object.values(M.cars), M.tyre, M.helmet];
+    const M = models(), all = [...Object.values(M.cars), M.tyre, M.helmet, M.safetyCar];
     assert.deepStrictEqual(Object.keys(M.cars).sort(), [...TEAMS].sort());
     for (const m of all) {
         assert.match(m.uid, /^[0-9a-f]{32}$/, m.name);
@@ -83,7 +83,7 @@ test('helmet: paint the game tints, a visor, shoulders; light and helmet-sized',
 });
 
 test('credits.json lists exactly the models used, each with name, author, licence and link', () => {
-    const M = models(), used = new Map([...Object.values(M.cars), M.tyre, M.helmet].map((m) => [m.uid, m]));
+    const M = models(), used = new Map([...Object.values(M.cars), M.tyre, M.helmet, M.safetyCar].map((m) => [m.uid, m]));
     const credits = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/models/credits.json'), 'utf8'));
     assert.deepStrictEqual(credits.map((c) => c.uid).sort(), [...used.keys()].sort());
     for (const c of credits) {

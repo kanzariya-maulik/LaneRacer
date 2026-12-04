@@ -587,3 +587,9 @@ body.view-cockpit #car-status { display: none; }
 #rc-msg i { font-style: normal; font-size: 0.7em; font-weight: 800; letter-spacing: 0.18em; color: var(--tone); }
 #rc-msg b { font-size: 1.05em; font-weight: 800; } #rc-msg small { font-size: 0.85em; color: var(--muted); } #rc-msg small:empty { display: none; }
 #rc-msg.rc-red, #rc-msg.rc-penalty, #rc-msg.rc-retired { --tone: #ff4d4d; } #rc-msg.rc-green { --tone: var(--go); } #rc-msg.rc-warning { --tone: var(--amber); }
+/* Damage on the car-status outline (render: game3d.js updateDamage): amber a part damaged, red broken or the car out */
+#car-status .cs-car [data-dmg].dmg-1, #car-status .cs-car .wh.dmg-1 { fill: var(--lc-amber); stroke: var(--lc-amber); }
+#car-status .cs-car [data-dmg].dmg-2, #car-status .cs-car .wh.dmg-2 { fill: var(--lc-crimson); stroke: var(--lc-crimson); }
+#car-status.out .cs-car * { stroke: var(--lc-crimson); }
+#car-status .cs-ring.flat { stroke: var(--lc-crimson); stroke-dashoffset: 100; }
+#car-status .cs-pct.flat { fill: var(--lc-crimson); }

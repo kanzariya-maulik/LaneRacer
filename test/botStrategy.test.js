@@ -120,7 +120,8 @@ test('5-lap race: nobody is called in before their plan says', () => {
 // pit lane and the last-lap call brought in everyone left. Now nobody has to stop, and nobody is called in late.
 test('3-lap race of 22 bots: a sprint, no last-lap pit rush, everyone finishes unpenalised for tyres', () => {
     const Game = require('../src/game/Game'), Track = require('../src/game/Track');
-    const g = new Game({ emit() {}, volatile: { emit() {} } }, fillGrid([], 'pro', 3, 22), Track.load('monza'), { maxLaps: 3, qualifying: false, rng: rngOf(7) }, () => {});
+    const tyrePens = []; // the tyre rule's own penalty (race control and contact penalties add up separately)
+    const g = new Game({ emit(k, e) { if (k === 'chat_msg' && /one tyre compound/.test(e.msg)) tyrePens.push(e.msg); }, volatile: { emit() {} } }, fillGrid([], 'pro', 3, 22), Track.load('monza'), { maxLaps: 3, qualifying: false, rng: rngOf(7) }, () => {});
     g.release();
     const late = new Set(), prev = {};
     for (let k = 0; k < 60 * 400 && !Object.values(g.players).every((p) => p.finished); k++) {
@@ -130,5 +131,5 @@ test('3-lap race of 22 bots: a sprint, no last-lap pit rush, everyone finishes u
     const ps = Object.values(g.players);
     assert.deepStrictEqual([...late], [], 'called in on the last lap');
     assert.strictEqual(ps.filter((p) => p.finished).length, 22);
-    assert.deepStrictEqual(ps.filter((p) => p.compoundsUsed.length < 2 && p.penalty >= 22).map((p) => p.id), [], 'tyre penalty in a sprint');
+    assert.deepStrictEqual(tyrePens, [], 'tyre penalty in a sprint');
 });

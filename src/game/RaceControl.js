@@ -27,10 +27,11 @@ const HAZARD_ON_S = 0.5, HAZARD_OFF_S = 2, START_QUIET_S = 10;
 const RECOVER_S = 25;                           // a car out is craned away (back to its garage) after this
 const VSC_TRIGGER_S = 6.5, VSC_EARLIEST_S = 15, VSC_MIN_S = 14, VSC_MAX_S = 30, VSC_COOLDOWN_S = 60;
 const VSC_SHARE = 0.65, VSC_MIN_MS = 18, VSC_MAX_MS = 60, VSC_GRACE_S = 4, VSC_DELTA0 = 1.2, VSC_MARGIN = 0.5, VSC_HOLD_S = 3;
-const SC_SHARE = 0.6, SC_MIN_S = 40, SC_PICKUP_M = 250, SC_GAP_M = 25, SC_CATCH_SHARE = 0.8;
+const SC_SHARE = 0.6, SC_MIN_S = 40, SC_MAX_S = 120, SC_PICKUP_M = 250, SC_GAP_M = 25, SC_CATCH_SHARE = 0.8;
 const RED_IMPACT_MS = 33, MULTI_S = 10, RED_S = 20;
 const BLUE_S = 1.2, BLUE_M = 90, BLUE_CLEAR_S = 1.8, BLUE_CLEAR_M = 125, BLUE_WARN_S = 6, BLUE_PEN_S = 14, BLUE_REPEAT_S = 10;
 const PASS_M = 60, PEN_S = 5;
+const WALL_E = 0.25; // the barriers' restitution (hk.js BARRIER)
 const CONTACT_REPEAT_S = 0.3; // the same pair touching again this soon is the same impact
 const FLAG = { none: 0, yellow: 1, double: 2, green: 3 };
 
@@ -90,7 +91,9 @@ class RaceControl {
     }
 
     near(p) { return Physics.nearestOnTrack(p.x, p.y, this.g.track); }
-    lapS(p) { return p.lapS ?? 0; }
+    // Where p is round the lap on the path (world units from path point 0, as the posts, the pit and the Safety Car):
+    // Game keeps lapS from the start line
+    lapS(p) { return (((p.lapS ?? 0) + (this.g.track.startS ?? 0)) % this.L + this.L) % this.L; }
     // Race distance (world units): laps done and the way round this one
     dist(p) { return (p.lap || 0) * this.L + (((this.lapS(p) - (this.g.track.startS ?? 0)) % this.L) + this.L) % this.L; }
     // The post whose stretch holds lap distance s (index)
@@ -131,7 +134,7 @@ class RaceControl {
         }
         for (const p of Object.values(g.players)) {
             if (!p.hitWall || !p.hitWallN || p.finished) continue;
-            const v = p.hitWall / C.MASS;
+            const v = p.hitWall / C.MASS / (1 + WALL_E); // the impulse also stops the bounce: the closing speed alone
             let [dx, dy] = p.hitWallN;
             if (dx * (p.vx0 ?? p.vx) + dy * (p.vy0 ?? p.vy) < 0) { dx = -dx; dy = -dy; } // the face moving into the wall
             const r = this.hit(p, v, dx, dy, true);
@@ -177,7 +180,7 @@ class RaceControl {
         this.updateHazards(cars);
         this.updateOvertakes(cars);
         this.updateBlue(cars);
-        if (this.mode === 'restart') return this.restartLights();
+        if (this.mode === 'restart') { this.pending = null; return this.restartLights(); } // the grid's own knocks: judged, no neutralisation
         if (this.pending === 'red' && this.mode !== 'red') this.redFlag();
         else if (this.pending === 'sc' && (this.mode === 'green' || this.mode === 'vsc' || this.mode === 'vscEnding')) this.deploySC();
         this.pending = null;
@@ -220,15 +223,18 @@ class RaceControl {
             if (p.hz) list.push(p);
         }
         this.hazards = list;
-        const flags = this.posts.map(() => FLAG.none), n = flags.length;
-        for (const p of list) {
-            const k = this.postAt(this.lapS(p));
+        this.flagsFor(list);
+    }
+    // The posts' flags from the hazards: yellows first (double where it stands, a single a post earlier), then green at
+    // the post after each where no yellow is shown (green never hides a yellow)
+    flagsFor(list) {
+        const flags = this.posts.map(() => FLAG.none), n = flags.length, ks = list.map((p) => this.postAt(this.lapS(p)));
+        list.forEach((p, j) => {
+            const k = ks[j];
             flags[k] = Math.max(flags[k], p.hz);
             if (p.hz === 2) flags[(k - 1 + n) % n] = Math.max(flags[(k - 1 + n) % n], FLAG.yellow); // warned a post earlier
-            const after = (k + 1) % n;
-            if (!flags[after]) flags[after] = FLAG.green;
-        }
-        if (this.mode !== 'green') for (let k = 0; k < n; k++) if (flags[k] === FLAG.green) flags[k] = FLAG.none; // SC / VSC boards instead
+        });
+        if (this.mode === 'green') for (const k of ks) if (!flags[(k + 1) % n]) flags[(k + 1) % n] = FLAG.green; // SC / VSC: their boards instead
         const changed = flags.some((f, k) => f !== this.postFlags[k]);
         if (!changed) return;
         const was = this.postFlags;
@@ -335,18 +341,19 @@ class RaceControl {
     at(s) { const c = this.g.track.cum, n = this.g.track.path.length; s = ((s % this.L) + this.L) % this.L; let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c[m] <= s) lo = m; else hi = m - 1; } return lo; }
     driveSC(cars, clear) {
         const S = this.safetyCar, dt = this.g.dt, sc = this.sc, now = this.g.time;
-        const leader = cars.filter((p) => !p.retired && !p.finished).sort((a, b) => a.rank - b.rank)[0];
+        const leader = cars.filter((p) => !p.retired && !p.finished && !p.hz).sort((a, b) => a.rank - b.rank)[0]; // the first car still going
         const behind = leader ? ((S.s - this.lapS(leader)) % this.L + this.L) % this.L : Infinity; // leader behind the SC (world units)
         if (!S.picked && behind < SC_PICKUP_M * sc) { S.picked = true; this.msg('Safety Car', `${leader.username} is behind the Safety Car`, 'sc', 'sc'); }
         // its pace: slower while it waits for the leader to catch up
         const want = Math.min(60, Math.max(15, (S.picked ? SC_SHARE : 0.4) * this.lineSpeed(S.s)));
-        S.v += Math.max(-8 * dt, Math.min(5 * dt, want - S.v));
+        if (!S.gone) S.v += Math.max(-8 * dt, Math.min(5 * dt, want - S.v)); // in the pit lane: parked
         if (this.mode === 'sc') {
             if (clear && S.picked && !S.unlap && now - this.since >= SC_MIN_S / 2 && cars.some((p) => p.lapsDown > 0 && !p.retired && !p.finished)) {
                 S.unlap = true;
                 this.msg('Lapped cars may now overtake', 'Lapped cars pass the Safety Car and join the back of the queue', 'sc', 'sc');
             }
-            if (clear && S.picked && now - this.since >= SC_MIN_S) {
+            // a hazard that never clears (a car stalled for good) is worked round once SC_MAX_S is up
+            if ((clear || now - this.since >= SC_MAX_S) && S.picked && now - this.since >= SC_MIN_S) {
                 S.lightsOff = true;
                 this.setMode('scIn');
                 this.msg('Safety Car in this lap', 'The leader sets the pace once it is in; no overtaking before the line', 'sc', 'scIn');
@@ -357,7 +364,7 @@ class RaceControl {
         if (this.mode === 'scIn' && !S.gone && ((entry - prev) % this.L + this.L) % this.L < S.v * sc * dt + 1e-6) { S.gone = true; S.v = 0; this.sendState(); }
         // green: once the leader crosses the line with the Safety Car in
         if (this.mode === 'scIn' && S.gone && leader) {
-            for (const p of cars) if (!p.sawGreen && p.lapS != null && ((p.lapS - (t.startS ?? 0)) % this.L + this.L) % this.L < 30 * sc) p.sawGreen = true;
+            for (const p of cars) if (!p.sawGreen && p.lapS != null && p.lapS < 30 * sc) p.sawGreen = true; // just over the line (lapS: from the line)
             if (leader.sawGreen) { this.green('Safety Car'); return; }
         }
         if (this.g.seq % 12 === 0) this.sendState();
@@ -382,7 +389,7 @@ class RaceControl {
             if (p.rank === 1 || g < 300 * sc) { gap = g; v = S.v; }
         }
         if (!lapped) for (const q of Object.values(this.g.players)) {
-            if (q === p || !this.on(q) || q.retired) continue;
+            if (q === p || !this.on(q) || q.retired || q.hz) continue; // a stricken car is driven round, not queued behind
             const g = ((this.lapS(q) - mine) % this.L + this.L) % this.L;
             if (g > 0 && g < gap) { gap = g; v = Math.abs(q.speed) / sc; }
         }
