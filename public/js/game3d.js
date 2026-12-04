@@ -4,7 +4,7 @@ import { Stage } from './render/stage.js';
 import { buildWorld as buildTrackWorld } from './render/world.js';
 import { boxRing as makeBoxRing, gridRing as makeGridRing, createCrews } from './render/pit.js';
 import { loadTrackTextures } from './render/trackMaterials.js';
-import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, buildSteeringWheel, fetchModel, carFiles } from './render/cars.js';
+import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, showroomSharp, buildSteeringWheel, fetchModel, carFiles } from './render/cars.js';
 import { loadTeamCar, loadParts, teamAsset } from './render/carModels.js';
 import { VIEW_NAMES, VIEW_FOV, EYE_TILT, lookBackEye, LOOK_BACK_TILT, CHASE, nextView, viewOf, onboard, wheelAngle, toThree, eyeFor, wheelPosFor } from './views.js';
 import Physics from './sim/physics.js';
@@ -710,8 +710,8 @@ function flushModels() { // every frame: cheap unless a model is waiting and no 
     const team = [window.lobbyView?.team, ...teamIds].find((id) => id && !asked.has(id));
     if (!asked.has('parts')) { asked.add('parts'); parsing = loadParts(scene); boot(4, 'Building the car'); }
     else if (team) { asked.add(team); parsing = loadTeamCar(scene, team); boot(5, 'Painting the livery'); }
-    // the garage's own car parsed: the next frame draws it, then the boot screen goes
-    if (team && asked.size === 2) parsing?.finally(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
+    // no team picked yet: the first car parsed is enough (with one, the garage car's final livery ends it: renderShowroom)
+    if (team && asked.size === 2 && !window.lobbyView?.team) parsing?.finally(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
     parsing?.finally(() => { parsing = null; });
 }
 
@@ -1512,6 +1512,7 @@ function frame(now) {
         Sound.update(silentFrame);
         if (clientState.status === 'LOBBY') lobbyPrebuild(now);
         renderShowroom(carCtx, dt);
+        if (window.lobbyView?.team && showroomSharp(carCtx)) bootDone(); // drawn this frame in its final livery
         return;
     }
     const paused = !!clientState.paused; // host pause: nothing is driven, cars hold where they are

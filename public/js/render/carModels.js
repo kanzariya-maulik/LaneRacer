@@ -42,10 +42,11 @@ export function fetchModel(url) {
 export const parseModel = async (scene, url) => LoadAssetContainerAsync(new Uint8Array(await fetchModel(url)), scene, { pluginExtension: '.glb', name: url });
 
 // A livery image as a texture of `scene`, resolved once it is on the GPU (null when the file is missing or broken).
-// glTF UVs: not flipped; mipmapped, trilinear (anisotropy set by the car that draws it, cars.js)
+// glTF UVs: not flipped; mipmapped, trilinear (anisotropy set by the car that draws it, cars.js). Named data:<url>:
+// Babylon decodes the given buffer only for a data: name; under the plain url it fetched the file a second time
 function liveryTexture(scene, url) {
     return fetchModel(url).then((buffer) => new Promise((resolve) => {
-        const t = new Texture(url, scene, { buffer: new Uint8Array(buffer), noMipmap: false, invertY: false, samplingMode: Texture.TRILINEAR_SAMPLINGMODE, mimeType: 'image/webp',
+        const t = new Texture(`data:${url}`, scene, { buffer: new Uint8Array(buffer), noMipmap: false, invertY: false, samplingMode: Texture.TRILINEAR_SAMPLINGMODE, mimeType: 'image/webp',
             onLoad: () => resolve(t), onError: () => { t.dispose(); resolve(null); } });
     })).catch(() => null);
 }
@@ -62,7 +63,9 @@ function loadBody(scene) {
     const s = of(scene);
     s.body ||= Promise.all([parseModel(scene, BODY_URL), parseModel(scene, LOD_URL)]).then(([full, lod]) => {
         const has = (c, n) => c.meshes.some((m) => m.name === n) || c.transformNodes.some((m) => m.name === n);
-        for (const c of [full, lod]) for (const n of [...['FL', 'FR', 'RL', 'RR'].flatMap((c) => [`Corner_${c}`, `Spin_${c}`]), 'DRS_Flap']) // all cars.js realBody reads if (!has(c, n)) throw new Error(`car body: no ${n}`);
+        for (const c of [full, lod]) for (const n of [...['FL', 'FR', 'RL', 'RR'].flatMap((c) => [`Corner_${c}`, `Spin_${c}`]), 'DRS_Flap']) { // all cars.js realBody reads
+            if (!has(c, n)) throw new Error(`car body: no ${n}`);
+        }
         if (!full.materials.some((m) => m.name === 'Livery_Primary')) throw new Error('car body: no Livery_Primary');
         return { full, lod };
     }).catch((e) => { console.warn('car body', e); return null; }).then((b) => (s.bodyDone = b));
@@ -102,6 +105,7 @@ export const failedTeams = (scene) => of(scene).failed;
 export function upgradeLivery(scene, asset) {
     if (!asset || asset.upgrading) return;
     asset.upgrading = liveryTexture(scene, liveryUrl(asset.teamId, LIVERY_PX.own)).then((t) => {
+        asset.sharp = true; // settled: swapped in below, or no 4096 file (the 2048 stays)
         if (!t) return;
         const m = asset.paint.near, old = m.albedoTexture;
         t.anisotropicFilteringLevel = old?.anisotropicFilteringLevel || 16;

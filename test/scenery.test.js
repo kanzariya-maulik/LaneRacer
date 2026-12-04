@@ -290,7 +290,7 @@ test('every day sky has physical-sky settings and an exposure; nights have an ex
     for (const [name, s] of Object.entries(SKIES)) {
         assert.ok(s.turbidity >= 1 && s.turbidity <= 20, `${name} turbidity`);
         assert.ok(s.rayleigh > 0 && s.rayleigh <= 4, `${name} rayleigh`);
-        assert.ok(s.mie > 0 && s.mie <= 0.1 && s.mieG > 0 && s.mieG < 1, `${name} mie`);
+        assert.strictEqual(s.mie, undefined, `${name}: the sun's halo is LibreCorsa's for every sky (lighting.js daylight), not per theme`);
         assert.ok(s.clouds >= 0 && s.clouds <= 1, `${name} clouds`);
         assert.ok(s.exposure > 0 && s.exposure <= 2, `${name} exposure`);
     }
@@ -308,4 +308,14 @@ for (const id of Track.TRACK_IDS) test(`${id}: pit lane at the height of its pit
         if (Math.abs(i - (pit.wallFrom + k)) > 1) bad.push(`wall ${k}: beside lane point ${i}, not ${pit.wallFrom + k}`);
     });
     assert.deepStrictEqual(bad, []);
+});
+
+// LibreCorsa's sky (golden-hour-environment.ts configureSkyUniforms): mie 0.005, g 0.8 whatever the weather; the evening
+// theme's 0.008 / 0.85 made the glow round a low sun ~8x brighter (peak radiance 41 against 5) and bloom made it a disc
+test('the day sky scatters round the sun as LibreCorsa\'s at every elevation and cloud cover', async () => {
+    const { daylight } = await import('../public/js/render/lighting.js');
+    for (const [el, cloud] of [[14, 0.13], [45, 0.2], [55, 0], [60, 0.87]]) {
+        const L = daylight(el, cloud, 6);
+        assert.deepStrictEqual([L.mie, L.mieG], [0.005, 0.8], `${el} deg, cloud ${cloud}`);
+    }
 });

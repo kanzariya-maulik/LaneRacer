@@ -41,6 +41,8 @@ import '@babylonjs/materials/sky/wgsl/sky.fragment.js';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js';
 import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage.js';
 import '@babylonjs/core/ShadersWGSL/postprocess.vertex.js';
+import '@babylonjs/core/Shaders/bloomMerge.fragment.js';
+import '@babylonjs/core/ShadersWGSL/bloomMerge.fragment.js';
 import { LEVELS } from '../quality.js';
 import { Effect } from '@babylonjs/core/Materials/effect.js';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js';
@@ -155,6 +157,18 @@ for (const [store, from, to] of [
 ]) {
     if (!store.skyPixelShader?.includes(from)) throw new Error('stage.js: Babylon sky shader changed, the sun disc cap no longer applies');
     store.skyPixelShader = store.skyPixelShader.replace(from, to);
+}
+
+// Bloom merged as LibreCorsa's (postprocessing's BloomEffect, BlendFunction.SCREEN: dst + src - min(dst * src, 1)):
+// Babylon adds it, which stacked the glow on what was already bright (the sky round a low sun swelled into a white
+// disc, a sunlit car body glowed); screened, bloom only lifts what is darker than it. By day only: a negative
+// bloomWeight asks for the screen (buildPost), a positive one keeps Babylon's sum (the night's lamps, the garage)
+for (const [store, from, to] of [
+    [ShaderStore.ShadersStore, 'gl_FragColor.rgb=gl_FragColor.rgb+(blurred.rgb*bloomWeight);', 'vec3 bloomAdd=blurred.rgb*abs(bloomWeight);gl_FragColor.rgb=gl_FragColor.rgb+bloomAdd-(bloomWeight<0.0?min(gl_FragColor.rgb*bloomAdd,vec3(1.0)):vec3(0.0));'],
+    [ShaderStore.ShadersStoreWGSL, 'fragmentOutputs.color=vec4f(fragmentOutputs.color.rgb+(blurred.rgb*uniforms.bloomWeight),fragmentOutputs.color.a);', 'let bloomAdd=blurred.rgb*abs(uniforms.bloomWeight);let screenOff=select(vec3f(0.0),min(fragmentOutputs.color.rgb*bloomAdd,vec3f(1.0)),uniforms.bloomWeight<0.0);fragmentOutputs.color=vec4f(fragmentOutputs.color.rgb+bloomAdd-screenOff,fragmentOutputs.color.a);'],
+]) {
+    if (!store.bloomMergePixelShader?.includes(from)) throw new Error('stage.js: Babylon bloom merge shader changed, the screen blend no longer applies');
+    store.bloomMergePixelShader = store.bloomMergePixelShader.replace(from, to);
 }
 
 // The night sky as LibreCorsa's (night-sky.ts, reused with the LibreCorsa team's permission): scene-linear radiance, the
@@ -349,7 +363,7 @@ export class Stage {
         if (main.sharpenEnabled) main.sharpen.edgeAmount = 0.25;
         main.bloomEnabled = has('bloom');
         // LibreCorsa's bloom: luminance over 1.1 (scene-linear, before exposure), at 0.4
-        if (main.bloomEnabled) Object.assign(main, { bloomThreshold: 1.1, bloomWeight: 0.4, bloomKernel: 64, bloomScale: 0.5 });
+        if (main.bloomEnabled) Object.assign(main, { bloomThreshold: 1.1, bloomWeight: this.day ? -0.4 : 0.4, bloomKernel: 64, bloomScale: 0.5 }); // day: screened (the merge patch above)
         // No Babylon image processing pass (it gamma-encodes and clamps): the agx grade pass is the output. Materials write
         // scene-linear light only while the scene's config is on and "applied by a post process", but the pipeline mirrors
         // that switch into its own pass: it stops following the config first
@@ -361,15 +375,18 @@ export class Stage {
         if (has('lensflare') && this.day) this.flares = this.lensFlares();
     }
 
-    // The sun's glare: a few rings along the line from the sun through the middle of the frame (day only)
+    // The sun's glare: faint ghosts on the line from the sun through the middle of the frame and beyond (day only).
+    // Babylon places a flare at centre - (centre - sun) * position: 1 on the sun, 0 mid-frame, below 0 past it. None on
+    // the sun itself: the sky draws its glow (a flare there doubled it). Flares blend ONE + ONE, alpha ignored: the
+    // disc fades in its colour (an alpha-only fade drew solid discs)
     lensFlares() {
         const sys = new LensFlareSystem('sun glare', this.sunEmitter, this.scene);
         // a soft disc each (WebGPU can't bind a flare without a texture: a null one failed every frame's bind group)
         const disc = new DynamicTexture('flare disc', 64, this.scene, false), g = disc.getContext(), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-        grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.5, 'rgba(255,255,255,0.35)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+        grad.addColorStop(0, 'rgb(70,70,70)'); grad.addColorStop(0.5, 'rgb(24,24,24)'); grad.addColorStop(1, 'rgb(0,0,0)');
         g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
         disc.update();
-        for (const [size, pos, c] of [[0.25, 0, '#fff6e0'], [0.08, 0.4, '#ffd08a'], [0.05, 0.7, '#b0d8ff'], [0.12, 1.1, '#ffe0b0']]) new LensFlare(size, pos, color3(c), null, sys).texture = disc;
+        for (const [size, pos, c] of [[0.08, 0.6, '#ffd08a'], [0.05, 0.3, '#b0d8ff'], [0.12, -0.1, '#ffe0b0']]) new LensFlare(size, pos, color3(c), null, sys).texture = disc;
         return sys;
     }
 
@@ -434,7 +451,7 @@ export class Stage {
         box.isPickable = false;
         if (day) { // physical sky (Preetham, as LibreCorsa's): scene-linear light at their 0.15 radiance, tone mapped with the frame
             const m = new SkyMaterial('sky', scene), L = this.skyLook;
-            Object.assign(m, { backFaceCulling: false, turbidity: L.turbidity, rayleigh: L.rayleigh, mieCoefficient: sky.mie, mieDirectionalG: sky.mieG, luminance: SKY_RADIANCE, useSunPosition: true, fogEnabled: false, rawHdrOutput: true, cloudiness: (sky.clouds ?? 0) * 0.5 });
+            Object.assign(m, { backFaceCulling: false, turbidity: L.turbidity, rayleigh: L.rayleigh, mieCoefficient: L.mie, mieDirectionalG: L.mieG, luminance: SKY_RADIANCE, useSunPosition: true, fogEnabled: false, rawHdrOutput: true, cloudiness: (sky.clouds ?? 0) * 0.5 });
             m.sunPosition = toSun.scale(100);
             box.material = m;
         } else { // night: LibreCorsa's night sky, and as many stars as the theme's town glow leaves

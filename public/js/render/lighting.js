@@ -20,6 +20,8 @@ const FOG_DENSITY_M = 0.00035;
 // The display grade after AgX (stage.js output pass, LibreCorsa's DisplayGradeEffect); less contrast at night
 export const GRADE_CONTRAST = 0.12, GRADE_CONTRAST_NIGHT = 0.03, GRADE_SATURATION = 0.18;
 const SKY_TURBIDITY = 2.8, SKY_RAYLEIGH = 1.8;
+// The glow round the sun (configureSkyUniforms): the same in every weather, turbidity alone thickens it
+const SKY_MIE = 0.005, SKY_MIE_G = 0.8;
 
 // Straight lines between the keys either side of x, held flat past the ends (LibreCorsa's curve / colorCurve; colours
 // blend in linear light)
@@ -68,5 +70,7 @@ export function daylight(elevation, cloud = 0, sc = 1) {
         saturation: GRADE_SATURATION,
         turbidity: SKY_TURBIDITY + 6 * cl,
         rayleigh: SKY_RAYLEIGH * (1 - 0.5 * cl),
+        mie: SKY_MIE,
+        mieG: SKY_MIE_G,
     };
 }

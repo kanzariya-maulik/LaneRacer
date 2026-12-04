@@ -9,10 +9,10 @@ const files = new Map(), fetched = [];
 
 // A minimal shared body as downforce-web's build writes it (glTF y up, z forward, x the driver's left): the body, four
 // corners with a spinning tyre band each, the DRS flap. One triangle per mesh; the same file serves as the far LOD
-function fakeBody() {
+function fakeBody(drop = null) { // drop: a node name left out (as a broken export would)
     const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
     const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
-    const nodes = [{ name: 'F1Car', children: [] }, { name: 'Body_Static', mesh: 0 }, { name: 'DRS_Flap', translation: [0, 0.88, -1.98], children: [] }, { name: 'DRS_FlapMesh', mesh: 0 }];
+    const nodes = [{ name: 'F1Car', children: [] }, { name: 'Body_Static', mesh: 0 }, { name: drop === 'DRS_Flap' ? 'Gone' : 'DRS_Flap', translation: [0, 0.88, -1.98], children: [] }, { name: 'DRS_FlapMesh', mesh: 0 }];
     nodes[0].children.push(1, 2);
     nodes[2].children.push(3);
     for (const [c, x, z] of [['FL', 0.806, 2.161], ['FR', -0.806, 2.161], ['RL', 0.806, -1.435], ['RR', -0.806, -1.435]]) {
@@ -152,4 +152,50 @@ test('carFx: sparks skitter along the road, never through it; one glow material'
     assert.ok(a.material === b.material && a.visibility === 0, 'shared, dark until it sparks');
     ps.dispose(false);
     at.dispose();
+});
+
+test('carModels: a livery texture decodes the bytes fetched once (a data: name), never a second download by url', async () => {
+    for (const px of [1024, 2048]) files.set(C.liveryUrl('sharp', px), new Uint8Array([82, 73, 70, 70]).buffer);
+    const a = await C.loadTeamCar(scene, 'sharp');
+    const tex = a.paint.near.albedoTexture;
+    assert.ok(tex, 'the livery loaded');
+    assert.ok(tex.url.startsWith('data:'), `named data:<url> so Babylon uses the buffer (got ${tex.url})`);
+    assert.strictEqual(fetched.filter((u) => u === C.liveryUrl('sharp', 2048)).length, 1, 'fetched once');
+});
+
+test('carModels: a body without a part the cars need (DRS_Flap) is refused: the procedural car, not a crash', async () => {
+    const keep = files.get('models/f1car.glb');
+    files.set('models/f1car.glb', fakeBody('DRS_Flap'));
+    try {
+        const fresh = await import('../public/js/render/carModels.js?missing-part'); // its own download cache
+        const { Scene } = await import('@babylonjs/core/scene.js');
+        const s2 = new Scene(scene.getEngine());
+        assert.strictEqual(await fresh.loadTeamCar(s2, 'testteam'), null);
+        assert.strictEqual(fresh.teamAsset(s2, 'testteam'), null, 'settled as failed');
+    } finally { files.set('models/f1car.glb', keep); }
+});
+
+test('upgradeLivery: no 4096 file still settles the car (sharp), the 2048 stays on', async () => {
+    const a = await C.loadTeamCar(scene, 'sharp'), before = a.paint.near.albedoTexture;
+    C.upgradeLivery(scene, a);
+    await a.upgrading;
+    assert.strictEqual(a.sharp, true);
+    assert.strictEqual(a.paint.near.albedoTexture, before);
+    const again = a.upgrading;
+    C.upgradeLivery(scene, a);
+    assert.strictEqual(a.upgrading, again, 'once per team and scene');
+});
+
+test('showroomSharp: the boot screen waits for the garage car in its final livery', () => {
+    const asset = { upgrading: null, sharp: false };
+    const sharp = (car) => R.showroomSharp({ show: car === undefined ? undefined : { car } });
+    assert.strictEqual(sharp(undefined), false, 'no showroom');
+    assert.strictEqual(sharp(null), false, 'model still loading');
+    assert.strictEqual(sharp({ asset: null }), true, 'the procedural car is final');
+    assert.strictEqual(sharp({ asset, upgrade: false }), true, 'Low: no upgrade asked');
+    assert.strictEqual(sharp({ asset, upgrade: true }), false, 'upgrade not started');
+    asset.upgrading = Promise.resolve();
+    assert.strictEqual(sharp({ asset, upgrade: false }), false, '4096 on its way');
+    asset.sharp = true;
+    assert.strictEqual(sharp({ asset, upgrade: false }), true, '4096 in (or none)');
 });

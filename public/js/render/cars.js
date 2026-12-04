@@ -50,7 +50,7 @@ import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import { bodyGeometry, wheelSources, liveryMaterial, WHEELS, WHEEL_RADIUS } from './carModel.js';
-import { loadTeamCar, loadParts, teamAsset, partsOf, upgradeLivery, bandMaterial, BODY } from './carModels.js';
+import { loadTeamCar, loadParts, teamAsset, partsOf, upgradeLivery, bandMaterial, BODY, fetchModel, liveryUrl, LIVERY_PX } from './carModels.js';
 import { makeSparks, sparkGlow, sparkSpeed, bottoming, sparkIntensity, SPARK_RATE, SPARK_MS } from './carFx.js';
 import { frontSteer, toThree } from '../views.js';
 import { LEVELS } from '../quality.js';
@@ -457,11 +457,19 @@ export function showroomCar(ctx, teamId) {
     show.car = null;
     if (!teamId) return null;
     loadParts(sctx.scene);
-    if (teamAsset(sctx.scene, teamId) === undefined) { loadTeamCar(sctx.scene, teamId); return null; }
+    if (teamAsset(sctx.scene, teamId) === undefined) {
+        loadTeamCar(sctx.scene, teamId);
+        if (levelOf(sctx) !== 'low') fetchModel(liveryUrl(teamId, LIVERY_PX.own)).catch(() => {}); // its 4096 px downloads meanwhile
+        return null;
+    }
     const car = (show.car = makeCar(sctx, 'showroom', teamId, { blob: false }));
     updateCar(sctx, car, { x: 0, y: 0, h: 0.07, angle: show.yaw, speed: 0 }, 0);
     return car;
 }
+
+// The garage car drawn in its final livery (the 4096 px swapped in where it gets one, cars within UPGRADE_M): the boot
+// screen waits for this, not the race scene's copy, so the garage never sharpens after it has gone
+export const showroomSharp = (ctx) => { const c = ctx.show?.car; return !!c && !c.upgrade && (!c.asset?.upgrading || !!c.asset.sharp); };
 
 export function renderShowroom(ctx, dt, view = (typeof window !== 'undefined' && window.lobbyView) || {}) {
     const show = ctx.show || buildShowroom(ctx), sctx = show.ctx, team = view.team ?? null, still = levelOf(ctx) === 'low';
