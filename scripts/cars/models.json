@@ -1,106 +1,11 @@
 {
- "about": "Free Sketchfab models used for the cars (docs/superpowers/specs/2026-10-19-real-f1-cars-design.md). scripts/cars/fetch.py downloads them; build.py builds public/models from them.",
- "cars": {
-  "redbull": {
-   "uid": "e4afe46f3aab4b23a418da06fc163821",
-   "name": "Oracle Red Bull F1 Car RB19 2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/e4afe46f3aab4b23a418da06fc163821",
-   "year": 2023
-  },
-  "redbull-suzuka": {
-   "uid": "e4afe46f3aab4b23a418da06fc163821",
-   "name": "Oracle Red Bull F1 Car RB19 2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/e4afe46f3aab4b23a418da06fc163821",
-   "year": 2023,
-   "repaint": {
-    "to": "RB-suzuka"
-   }
-  },
-  "mercedes": {
-   "uid": "26fda66f3e8a48d5a636056f8a64e299",
-   "name": "Mercedes F1 W14 [FREE!!]",
-   "author": "3dblender_1",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/26fda66f3e8a48d5a636056f8a64e299",
-   "year": 2023
-  },
-  "ferrari": {
-   "uid": "ecb0f812bc454331bbe721655b0780ec",
-   "name": "Scuderia Ferrari F1 SF23 2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/ecb0f812bc454331bbe721655b0780ec",
-   "year": 2023
-  },
-  "mclaren": {
-   "uid": "8340e27c325345e4aa92a6a31cc34b1e",
-   "name": "McLaren MCL60 F1 2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/8340e27c325345e4aa92a6a31cc34b1e",
-   "year": 2023
-  },
-  "astonmartin": {
-   "uid": "4aff0e5da09c413d92a01a8f45a445ff",
-   "name": "Aston Martin AMR23 S3 2023 | www.vecarz.com",
-   "author": "vecarz",
-   "licence": "CC Attribution-NonCommercial",
-   "url": "https://sketchfab.com/3d-models/4aff0e5da09c413d92a01a8f45a445ff",
-   "year": 2023
-  },
-  "alpine": {
-   "uid": "e97c2bb620d8461c92a03d007d63188c",
-   "name": "Alpine A523 2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/e97c2bb620d8461c92a03d007d63188c",
-   "year": 2023
-  },
-  "williams": {
-   "uid": "52418bf2132a4dc6b85aac0846630fc2",
-   "name": "Williams Fw46",
-   "author": "MattDoesBlender",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/52418bf2132a4dc6b85aac0846630fc2",
-   "year": 2023,
-   "colours": { "williams_carbon1": "#161616", "sw_carbon": "#161616", "black_s": "#111111", "details": "#2b2b2b",
-                "generics": "#202020", "material": "#202020", "cockpit_legs": "#202020", "gp21_pedals": "#3a3a3a",
-                "chrome": "#9a9a9a", "chrome_ao": "#7a7a7a", "colordrivers": "#041e42" },
-   "drop": ["williams_decals", "williams_decals2", "numbers", "sw_decals"]
-  },
-  "alphatauri": {
-   "uid": "a8003f86f7a24dfbad6cbc1c90069eaf",
-   "name": "AlphaTauri AT04  2023",
-   "author": "Redgrund",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/a8003f86f7a24dfbad6cbc1c90069eaf",
-   "year": 2023
-  },
-  "alfaromeo": {
-   "uid": "0269947a7ba04168b388cfb2bb4d8c65",
-   "name": "f1 2023 alfa romeo c43",
-   "author": "MattDoesBlender",
-   "licence": "CC Attribution-NonCommercial-ShareAlike",
-   "url": "https://sketchfab.com/3d-models/0269947a7ba04168b388cfb2bb4d8c65",
-   "year": 2023,
-   "keyed": { "alfa_decals": "black", "number": "black" },
-   "drop": ["decals23"]
-  },
-  "haas": {
-   "uid": "1f41e03886724bc6acd16c92402989bc",
-   "name": "2026 Haas VF-26",
-   "author": "Dave Love SketchFab",
-   "licence": "CC Attribution",
-   "url": "https://sketchfab.com/3d-models/1f41e03886724bc6acd16c92402989bc",
-   "year": 2026,
-   "repaint": {
-    "to": "VF23-2023"
-   }
-  }
+ "about": "The cars: the owner's own 2026 car and liveries (cars/, gitignored; scripts/cars/build26.mjs, simplify26.mjs, liveries26.mjs). The tyres, helmet and Safety Car: free Sketchfab models (scripts/cars/fetch.py downloads them).",
+ "car26": {
+  "uid": "own-2026-grid",
+  "name": "2026 grid: car and liveries (Apex Livery Studio)",
+  "author": "dnishchay",
+  "licence": "Own work",
+  "url": ""
  },
  "tyre": {
   "uid": "307a0557dde44cf1a7f6f2d1958c383d",

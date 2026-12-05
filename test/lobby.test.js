@@ -5,10 +5,15 @@ const lobby = require('../src/lobby');
 const TRACK_IDS = ['monza', 'spa'];
 const DEFAULTS = { trackId: 'monza', maxLaps: 3, qualifying: true };
 
-test('teams.json has 11 liveries capped at 2', () => {
-    assert.strictEqual(lobby.TEAMS.length, 11);
-    for (const t of lobby.TEAMS) assert.strictEqual(t.maxPlayers, 2);
-    assert.ok(lobby.TEAMS.some(t => t.id === 'redbull-suzuka'));
+test('teams.json has the 2026 grid: 11 teams capped at 2, two numbered drivers each', () => {
+    assert.deepStrictEqual(lobby.TEAMS.map(t => t.id), ['mclaren', 'ferrari', 'redbull', 'mercedes', 'astonmartin', 'alpine', 'williams', 'racingbulls', 'audi', 'haas', 'cadillac']);
+    assert.deepStrictEqual(lobby.TEAMS.map(t => t.drivers.map(d => d.number)),
+        [[1, 81], [16, 44], [3, 6], [63, 12], [14, 18], [10, 43], [23, 55], [30, 41], [27, 5], [31, 87], [11, 77]]);
+    for (const t of lobby.TEAMS) {
+        assert.strictEqual(t.maxPlayers, 2);
+        assert.ok(t.name && t.car && /^#[0-9A-F]{6}$/i.test(t.chatColor), t.id);
+        for (const d of t.drivers) assert.ok(d.name, `${t.id} #${d.number}: a name`);
+    }
 });
 
 test('sanitizeUsername', () => {

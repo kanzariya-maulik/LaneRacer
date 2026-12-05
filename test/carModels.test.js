@@ -9,19 +9,15 @@ const TEAMS = require('../public/teams.json').map((t) => t.id);
 const models = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/cars/models.json'), 'utf8'));
 const LICENCES = ['CC Attribution', 'CC Attribution-NonCommercial', 'CC Attribution-NonCommercial-ShareAlike'];
 
-test('models.json covers every team, allowed licences, no rips', () => {
-    const M = models(), all = [...Object.values(M.cars), M.tyre, M.helmet, M.safetyCar];
-    assert.deepStrictEqual(Object.keys(M.cars).sort(), [...TEAMS].sort());
-    for (const m of all) {
+test('models.json: the 2026 car is the owner\'s own work; the parts are free Sketchfab models', () => {
+    const M = models();
+    assert.strictEqual(M.cars, undefined, 'no per-team models');
+    assert.deepStrictEqual({ author: M.car26.author, licence: M.car26.licence }, { author: 'dnishchay', licence: 'Own work' });
+    for (const m of [M.tyre, M.helmet, M.safetyCar]) {
         assert.match(m.uid, /^[0-9a-f]{32}$/, m.name);
         assert.ok(LICENCES.includes(m.licence), `${m.name}: ${m.licence}`);
-        assert.ok(!/^unpacked/i.test(m.name), `${m.name}: a ripped game file`);
         for (const k of ['name', 'author', 'url']) assert.ok(m[k], `${m.name}: ${k}`);
     }
-    assert.strictEqual(M.cars['redbull-suzuka'].uid, M.cars.redbull.uid);
-    assert.strictEqual(M.cars['redbull-suzuka'].repaint?.to, 'RB-suzuka');
-    assert.ok(!M.cars.williams.repaint && M.cars.williams.colours, 'Williams: the model\'s own 2023 paint, its untextured parts coloured');
-    assert.strictEqual(M.cars.haas.repaint?.to, 'VF23-2023');
 });
 
 // A built car (scripts/cars/build.py): markers, budgets, real proportions in the game's car frame. glTF is y up:
@@ -83,7 +79,7 @@ test('helmet: paint the game tints, a visor, shoulders; light and helmet-sized',
 });
 
 test('credits.json lists exactly the models used, each with name, author, licence and link', () => {
-    const M = models(), used = new Map([...Object.values(M.cars), M.tyre, M.helmet, M.safetyCar].map((m) => [m.uid, m]));
+    const M = models(), used = new Map([M.car26, M.tyre, M.helmet, M.safetyCar].map((m) => [m.uid, m]));
     const credits = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/models/credits.json'), 'utf8'));
     assert.deepStrictEqual(credits.map((c) => c.uid).sort(), [...used.keys()].sort());
     for (const c of credits) {

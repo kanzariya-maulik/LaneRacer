@@ -2,8 +2,8 @@ import { nextHarder, stopRule } from './sim/tyres.js';
 // Pit lane layout for drawing (game3d.js buildPit) and the pit crews. Pure — no three.js, no DOM — so node
 // tests cover every circuit. World units (metres × track.scale); t = a built track, t.pit from Track.build; the garages are
 // on the -pit.trackSide side of the lane.
-export const TEAM_CODES = { redbull: 'RBR', ferrari: 'FER', mercedes: 'MER', alpine: 'ALP', mclaren: 'MCL', alfaromeo: 'ALF',
-    astonmartin: 'AMR', haas: 'HAA', alphatauri: 'AT', williams: 'WIL', 'redbull-suzuka': 'RBR' };
+export const TEAM_CODES = { mclaren: 'MCL', ferrari: 'FER', redbull: 'RBR', mercedes: 'MER', astonmartin: 'AMR', alpine: 'ALP',
+    williams: 'WIL', racingbulls: 'RB', audi: 'AUD', haas: 'HAA', cadillac: 'CAD' };
 export const BOX_M = { len: 7, wide: 3.4 };
 export const COMPOUND_COLORS = { S: '#e10600', M: '#ffd12e', H: '#f2f2f2' };
 const RUNOFF_M = 2, WALL_OFFSET = 80, GARAGE_BACK_M = 2.5, CANOPY_DEEP_M = 1.5, SPAN_PAD_M = 9, ENTRY_PICK_M = 500;

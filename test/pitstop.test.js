@@ -436,7 +436,7 @@ for (const id of Track.TRACK_IDS) {
 
 test('one stop per lap: boxes before and past the start line both get a service on consecutive laps', () => {
     const t = Track.load('monza');
-    for (const team of ['redbull', 'alfaromeo']) { // Monza: redbull's box is before the line, alfaromeo's past it
+    for (const team of ['mclaren', 'racingbulls']) { // Monza: the first garage's box is before the line, the sixth's past it
         const g = start(t, [lp('a', team)], { ...RACE, maxLaps: 5 }), p = g.players.a;
         p.lap = 1;
         for (let n = 1; n <= 2; n++) {

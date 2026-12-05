@@ -466,7 +466,7 @@ test('pit wall: a car on the track can\'t cut into the pit lane beside the garag
 });
 
 test('garage cars still drive out of the pit lane', () => {
-    const g = new Game(io, [lp('a', 'redbull-suzuka')], monza, QUALI, () => {}, 'quali');
+    const g = new Game(io, [lp('a', 'cadillac')], monza, QUALI, () => {}, 'quali');
     const p = g.players.a, s0 = pitS(p);
     p.box = null; p.stop = null; // no box: pit assist off (this test drives the lane itself); off its 'wait' too
     p.input = FULL;
@@ -1632,4 +1632,14 @@ test('a car stopped with no input holds still: parks within 2 s and keeps its he
     const a0 = a.angle;
     tick({ throttle: 0, brake: 0, steer: 0 }, 600);
     assert.ok(Math.abs(a.angle - a0) < 1e-4, `heading moved ${(a.angle - a0).toFixed(5)} rad in 10 s at rest`);
+});
+
+// Seat 1 / seat 2 of a team (render: which of the team's two cars, so its number and livery): dense per team, in race
+// order, the same order the garage boxes use
+test('seats: dense per team in race order, a lone driver is seat 0', () => {
+    const seats = Game.seatOf([lp('a', 'mclaren'), lp('b', 'ferrari'), lp('c', 'mclaren'), lp('d', 'audi')]);
+    assert.deepStrictEqual([...seats], [['a', 0], ['b', 0], ['c', 1], ['d', 0]]);
+    const g = new Game(io, [lp('x', 'haas'), lp('y', 'haas')], monza, RACE, () => {});
+    assert.strictEqual(g.players.x.seat, 0);
+    assert.strictEqual(g.players.y.seat, 1);
 });

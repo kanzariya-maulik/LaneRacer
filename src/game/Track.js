@@ -15,8 +15,8 @@ const BuildData = require('../../public/js/sim/build.js'); // shared with the br
 const Walls = require('../../public/js/sim/walls.js');
 const BARRIER_FAR_M = 400; // barrierR / barrierL: no wall within this, square to the road, counts as this far
 const CP_RADIUS_MAX_M = 120; // a checkpoint reaches past the barriers beside it (escape roads), but no further than this
-// 2022 constructors' order, then the Suzuka special in its own garage
-const GARAGE_ORDER = ['redbull', 'ferrari', 'mercedes', 'alpine', 'mclaren', 'alfaromeo', 'astonmartin', 'haas', 'alphatauri', 'williams', 'redbull-suzuka'];
+// 2025 constructors' order, then Cadillac (new for 2026)
+const GARAGE_ORDER = ['mclaren', 'mercedes', 'redbull', 'ferrari', 'williams', 'racingbulls', 'astonmartin', 'haas', 'audi', 'alpine', 'cadillac'];
 const GARAGE_PITCH_M = 18;
 const BOX_GAP_M = 9;
 const PIT_CLEAR_M = 0;          // the lane's edge may meet the real road edge (the apron between them is drawn as asphalt)

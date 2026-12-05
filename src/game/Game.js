@@ -62,7 +62,7 @@ const FORMATION_BOT_PARK_M = 250, FORMATION_BOT_DEC = 5; // bots: from this far 
 const STOP_CODE = { guide: 1, service: 2, hold: 3, lane: 4, out: 5, wait: 6 }, HELD_CODE = 7; // 7: a throttle held from the formation lap (drive)
 
 const FLAGS = { inPit: 1, limiter: 2, drs: 4, drsAvailable: 8, finished: 16, lapValid: 32, ghost: 64, attack: 128 };
-const META_FIELDS = ['lap', 'checkpoint', 'rank', 'gap', 'lapsDown', 'lastLap', 'bestLap', 'lapStart', 'bestLapSectors', 'lastValid', 'penalty', 'compound', 'nextCompound', 'stops', 'compoundsUsed', 'wearPerM', 'lastStop', 'segBest', 'qualiOut', 'boxCall', 'isBot', 'form', 'grid', 'dmg', 'vscDelta', 'blueFor', 'retired', 'dnf'];
+const META_FIELDS = ['lap', 'checkpoint', 'rank', 'gap', 'lapsDown', 'lastLap', 'bestLap', 'lapStart', 'bestLapSectors', 'lastValid', 'penalty', 'compound', 'nextCompound', 'stops', 'compoundsUsed', 'wearPerM', 'lastStop', 'segBest', 'qualiOut', 'boxCall', 'isBot', 'seat', 'form', 'grid', 'dmg', 'vscDelta', 'blueFor', 'retired', 'dnf'];
 const META_EVERY = 6; // ticks: info updates at 10 Hz
 // The newest packet seq sent by any session in this server run: the next session numbers on from it, so a late packet
 // from a restarted session is always older than the new one's (browsers drop packets older than the newest they've had)
@@ -133,13 +133,14 @@ class Game {
         this.players = {};
         this.index = {}; this.seq = Math.ceil(lastSeq / TICK_RATE) * TICK_RATE; this.sentMeta = {}; // on from the last session (see lastSeq)
         const boxes = track.pit ? Game.garageSlots(players, track) : null;
+        const seats = Game.seatOf(players);
         players.forEach((p, index) => {
             this.index[p.id] = index;
             const slot = mode === 'quali' && boxes ? boxes[index] : track.startPositions[index % track.startPositions.length];
             this.players[p.id] = {
                 id: p.id,
                 username: p.username,
-                teamId: p.teamId,
+                teamId: p.teamId, seat: seats.get(p.id),
                 isBot: !!p.isBot, ai: p.ai || null, color: p.color,
                 assist: p.assist || 'off',
                 x: slot.x, y: slot.y, angle: slot.angle,
@@ -225,6 +226,13 @@ class Game {
     static tyreWearPerM(settings, track, compound) {
         if (settings.tyreWear === false) return 0;
         return Tyres.wearPerM(compound, track.cum[track.path.length] / track.scale, settings.maxLaps || 1);
+    }
+
+    // Each driver's seat in their team (0, 1: which of its two cars, so its number and livery), dense per team in race
+    // order, the order garageSlots gives the boxes
+    static seatOf(players) {
+        const used = {};
+        return new Map(players.map((p) => [p.id, (used[p.teamId] = (used[p.teamId] ?? -1) + 1)]));
     }
 
     // Each driver's box in their team's garage; unknown teams use the first garage
