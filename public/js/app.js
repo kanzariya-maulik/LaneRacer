@@ -31,7 +31,6 @@ const setTime = document.getElementById('setting-time');
 const setHelp = document.getElementById('setting-help');
 const setHelpBrake = document.getElementById('setting-help-brake');
 const setHelpSteer = document.getElementById('setting-help-steer');
-const settingsView = document.getElementById('settings-view');
 const MAX_RACERS = 22; // src/lobby.js: grid slots per track
 const graphicsSelect = document.getElementById('graphics-select');
 try { graphicsSelect.value = localStorage.getItem('lanrace.quality') || 'auto'; } catch (e) { /* storage blocked: Auto */ }
@@ -178,6 +177,7 @@ function renderNameField() {
     const me = isJoined && clientState.players[clientState.me];
     inputUser.disabled = !canEditProfile();
     btnJoin.textContent = isJoined ? 'Save' : 'Join';
+    document.getElementById('hint-enter').textContent = isJoined ? 'Save name' : 'Join';
     btnJoin.classList.toggle('hidden', isJoined && (!me || !canEditProfile() || inputUser.value.trim() === me.username || !inputUser.value.trim()));
 }
 inputUser.addEventListener('input', renderNameField);
@@ -205,8 +205,10 @@ function renderTeamGrid() {
         text.append(Object.assign(document.createElement('span'), { className: 'team-name', textContent: t.name }),
             Object.assign(document.createElement('span'), { className: 'team-car', textContent: t.car }));
         const seats = Object.assign(document.createElement('span'), { className: 'team-seats' });
-        for (let k = 0; k < t.maxPlayers; k++) seats.append(Object.assign(document.createElement('i'), { className: k < n ? 'taken' : '' }));
-        card.append(Object.assign(document.createElement('span'), { className: 'team-chip' }), text, seats);
+        for (let k = 0; k < t.maxPlayers; k++) seats.append(Object.assign(document.createElement('i'), { className: k < n ? 'taken' : '', textContent: t.drivers?.[k]?.number ?? k + 1 }));
+        const livery = Object.assign(document.createElement('img'), { className: 'team-livery', src: `liveries/${t.id}-thumb.png`, alt: '', loading: 'lazy', decoding: 'async' });
+        livery.addEventListener('error', () => livery.remove()); // no thumbnail: the colour chip alone
+        card.append(Object.assign(document.createElement('span'), { className: 'team-chip' }), livery, text, seats);
         card.addEventListener('click', () => pickTeam(t.id));
         return card;
     }));
@@ -243,6 +245,14 @@ function renderHero() {
     }
     const n = t ? teamCounts()[t.id] || 0 : 0;
     document.getElementById('hero-sub').textContent = t ? `${t.car} · ${n} / ${t.maxPlayers} seats taken` : `${teams.length || 11} teams · 2 seats each`;
+    // The team's two cars: number, and who on the grid has taken a seat (in joining order)
+    const mates = t ? Object.values(clientState.players).filter((p) => p.teamId === t.id) : [];
+    document.getElementById('hero-seats').replaceChildren(...(t?.drivers || []).slice(0, t?.maxPlayers).map((d, k) => {
+        const card = Object.assign(document.createElement('div'), { className: 'seat-card' + (mates[k] ? ' taken' : '') });
+        card.append(Object.assign(document.createElement('b'), { textContent: d.number }),
+            Object.assign(document.createElement('span'), { textContent: mates[k] ? mates[k].username : 'Open seat' }));
+        return card;
+    }));
     const me = isJoined && clientState.players[clientState.me];
     document.getElementById('me-team').textContent = t ? `${t.name} · ${t.car}` : '';
     heroTeam.classList.toggle('long', !!t && t.name.length > 16); // one line, even for the Suzuka special
@@ -444,8 +454,14 @@ window.updateLobbyUI = () => {
         playersList.appendChild(li);
     }
     document.getElementById('driver-count').textContent = `${entries.length} / ${MAX_RACERS}`;
+    renderGridFill();
 
-    hostSettings.classList.toggle('hidden', !amHost);
+    // Everyone sees the race setup; only the host's controls work
+    hostSettings.querySelectorAll('select, input').forEach((f) => { f.disabled = !amHost; });
+    hostSettings.classList.toggle('locked', !amHost);
+    renderCircuits();
+    const host = clientState.players[clientState.hostId];
+    document.getElementById('setup-who').textContent = amHost ? 'You set the race' : host ? `${host.username} sets the race` : '';
     btnStart.classList.toggle('hidden', !amHost || !isJoined);
     btnReady.classList.toggle('hidden', amHost || !isJoined);
     // Who the start waits for: everyone racing but the host must be ready
@@ -453,8 +469,6 @@ window.updateLobbyUI = () => {
     document.getElementById('ready-note').innerHTML = !isJoined ? '' : amHost
         ? (racers.length ? `<b>${ready} / ${racers.length}</b> drivers ready` : 'Just you on the grid: start when you like')
         : (clientState.players[myId]?.isReady ? 'Waiting for the host to start' : 'Ready up when you are set');
-    settingsView.classList.toggle('hidden', amHost); // the host edits; everyone else reads
-    document.getElementById('track-plate').classList.toggle('hidden', amHost);
 
     const me = clientState.players[myId];
     const spOverlay = document.getElementById('spectator-overlay');
@@ -496,27 +510,102 @@ window.updateSettingsUI = () => {
     document.querySelectorAll('.help-fixed-only').forEach((el) => el.classList.toggle('hidden', help.mode !== 'fixed'));
     renderHelp();
     document.querySelectorAll('.collisions-only').forEach((el) => el.classList.toggle('hidden', clientState.settings.collisions === false));
+    document.querySelectorAll('.ai-only').forEach((el) => el.classList.toggle('hidden', !clientState.settings.aiDrivers));
+    renderGridFill();
 
     // Header chips and the read-only view non-hosts see
     const s = clientState.settings;
     const track = setTrack.selectedOptions[0]?.textContent || s.trackId;
     const quali = { full: 'Full · Q1 / Q2 / Q3', short: 'Short', oneshot: 'One-shot', off: 'Off' }[s.qualiFormat ?? (s.qualifying ? 'short' : 'off')];
     const time = s.timeOfDay === 'night' ? 'Night' : 'Day';
-    const rows = [['Track', track], ['Time', time], ['Laps', s.maxLaps], ['Qualifying', quali], ['Collisions', s.collisions === false ? 'Off' : (s.contactPenalties === false ? 'On, no penalties' : 'On, penalties') + (s.damage === false ? ', no damage' : ', damage') + (s.ghostStart !== false ? ', ghost start' : '')], ['Tyre wear', s.tyreWear === false ? 'Off' : 'On'], ['Formation lap', s.formationLap === false ? 'Off' : 'On'],
-        ['Driver help', help.mode === 'fixed' ? `Same for all: braking ${{ 0: 'Off', 50: 'Low', 100: 'High' }[help.brake]}, steering ${help.steer ? 'On' : 'Off'}` : 'Each driver chooses']];
-    const plate = document.getElementById('track-plate');
-    plate.replaceChildren(Object.assign(document.createElement('b'), { textContent: track }),
-        Object.assign(document.createElement('span'), { textContent: `${time} · ${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'}` }));
-    settingsView.replaceChildren(...rows.filter(([k]) => !['Track', 'Time', 'Laps'].includes(k)).map(([k, v]) => {
-        const d = document.createElement('div');
-        if (String(v).length > 18) d.className = 'wide';
-        d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v }));
-        return d;
-    }));
+    renderCircuits();
+    document.getElementById('circuit-name').textContent = track;
+    document.getElementById('circuit-meta').textContent = `${time} · ${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'} · ${quali === 'Off' ? 'no qualifying' : `qualifying ${quali}`}`;
     document.getElementById('session-summary').replaceChildren(...[track, time, `${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'}`,
         quali === 'Off' ? 'Quali off' : `Quali: ${quali}`, `Collisions ${s.collisions === false ? 'off' : 'on'}`]
         .map((text) => Object.assign(document.createElement('span'), { textContent: text })));
 };
+
+// The Grid tab's picture of the 22 slots: drivers on the LAN, the AI that fills in (as socketManager.js fillGrid sizes it), open
+function renderGridFill() {
+    const s = clientState.settings, humans = Object.values(clientState.players || {}).filter((p) => !p.isSpectating).length;
+    const ai = s.aiDrivers ? Math.max(0, Math.min(MAX_RACERS, humans + (s.aiCount ?? 21)) - humans) : 0, open = Math.max(0, MAX_RACERS - humans - ai);
+    document.getElementById('grid-fill-bar').replaceChildren(...Array.from({ length: MAX_RACERS }, (_, k) =>
+        Object.assign(document.createElement('i'), { className: k < humans ? 'human' : k < humans + ai ? 'ai' : '' })));
+    const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
+    document.getElementById('grid-fill-text').innerHTML = `<b>${n(humans, 'driver', 'drivers')}</b> · <span class="ai">${n(ai, 'AI car', 'AI cars')}</span> · ${n(open, 'slot', 'slots')} open`;
+}
+
+// The race setup's tabs (Left / Right between them, as a tab list)
+const tabs = [...document.querySelectorAll('.setup-tabs [role="tab"]')];
+function showTab(tab) {
+    for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', on);
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    }
+}
+tabs.forEach((t, i) => {
+    t.addEventListener('click', () => showTab(t));
+    t.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+        e.preventDefault();
+        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+        showTab(next); next.focus();
+    });
+});
+
+// The circuit picker: one card per circuit with its drawn outline (server.js /circuits.json); a card sets the track field
+const circuitGrid = document.getElementById('circuit-grid');
+let circuits = {};
+function renderCircuits() {
+    if (!circuitGrid.children.length) {
+        circuitGrid.replaceChildren(...[...setTrack.options].map((o) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'circuit-card';
+            b.dataset.track = o.value;
+            b.setAttribute('role', 'radio');
+            const pts = circuits[o.value];
+            const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+            svg.setAttribute('viewBox', '-6 -6 112 112');
+            svg.setAttribute('aria-hidden', 'true');
+            if (pts) {
+                const path = document.createElementNS(NS, 'path');
+                path.setAttribute('d', `${pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x} ${y}`).join('')}Z`);
+                svg.append(path);
+            }
+            b.append(svg, Object.assign(document.createElement('span'), { textContent: o.dataset.short || o.textContent }));
+            b.title = o.textContent;
+            b.addEventListener('click', () => {
+                if (setTrack.disabled || setTrack.value === o.value) return;
+                setTrack.value = o.value;
+                setTrack.dispatchEvent(new Event('change'));
+                renderCircuits();
+            });
+            return b;
+        }));
+    }
+    for (const b of circuitGrid.children) {
+        const on = b.dataset.track === setTrack.value;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on);
+        b.disabled = setTrack.disabled && !on;
+        b.tabIndex = on ? 0 : -1; // one stop in the tab order; the arrows move along the cards
+    }
+}
+circuitGrid.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step || setTrack.disabled) return;
+    e.preventDefault();
+    const cards = [...circuitGrid.children], i = cards.findIndex((b) => b.dataset.track === setTrack.value), next = cards[(i + step + cards.length) % cards.length];
+    next.click();
+    next.focus();
+});
+fetch('circuits.json').then((r) => r.json()).then((c) => { circuits = c; circuitGrid.replaceChildren(); renderCircuits(); }).catch(() => {});
+
+window.menuControls.enhance(screenLobby);
 window.updateSettingsUI();
 
 // fromPlayer: a player's message (the server tags it): never drawn as SYSTEM, whatever lookalike name it carries

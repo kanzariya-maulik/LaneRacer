@@ -6,8 +6,7 @@
 // seam. docs/superpowers/specs/2026-12-05-2026-grid-own-models-design.md
 //   node scripts/cars/liveries26.mjs [key ...]      (keys like mclaren-1; default all)
 //   node scripts/cars/liveries26.mjs --verify [key]   re-reads the written own sheet: every block equals the source
-//   node scripts/cars/liveries26.mjs --thumbs        the thumbnails alone, from the written sheets
-// Also each team's 320 x 120 lobby thumbnail (public/liveries/<team>-thumb.png): its seat-1 car's body panel (its colours).
+// The lobby's team thumbnails are the painted car in profile: scripts/cars/thumbs26.py (Blender), from these sheets.
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -103,12 +102,6 @@ async function write(key, file) {
     console.log(`[liveries26] ${key}`);
 }
 
-async function thumbnail(team, key) {
-    const b = ATLAS.islands.filter((i) => i.panel === 'body').sort((p, q) => q.srcRect[2] * q.srcRect[3] - p.srcRect[2] * p.srcRect[3])[0];
-    await sharp(path.join(OUT, `${key}_own.webp`)).extract({ left: b.dstXY[0], top: b.dstXY[1], width: b.srcRect[2], height: b.srcRect[3] })
-        .resize(320, 120, { fit: 'cover' }).png().toFile(path.join(ROOT, 'public/liveries', `${team}-thumb.png`));
-}
-
 // The written own sheet (lossless) holds every block's source pixels exactly
 async function verify(key, file) {
     const { data } = await sharp(path.join(OUT, `${key}_own.webp`)).raw().toBuffer({ resolveWithObject: true });
@@ -129,13 +122,9 @@ async function verify(key, file) {
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-    const all = sources(), args = process.argv.slice(2), check = args[0] === '--verify', thumbs = args[0] === '--thumbs', keys = args.filter((a) => !a.startsWith('--'));
-    if (!thumbs) for (const key of keys.length ? keys : [...all.keys()]) {
+    const all = sources(), args = process.argv.slice(2), check = args[0] === '--verify', keys = args.filter((a) => !a.startsWith('--'));
+    for (const key of keys.length ? keys : [...all.keys()]) {
         if (!all.has(key)) throw new Error(`no source for ${key}`);
         await (check ? verify(key, all.get(key)) : write(key, all.get(key)));
-    }
-    if (!check) for (const t of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/teams.json'), 'utf8'))) {
-        const key = `${t.id}-${t.drivers[0].number}`;
-        if (fs.existsSync(path.join(OUT, `${key}_own.webp`))) await thumbnail(t.id, key);
     }
 }

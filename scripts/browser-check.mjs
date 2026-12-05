@@ -67,6 +67,7 @@ try {
         await evalJs(`document.getElementById('username').value = 'Check'; document.getElementById('btn-join').click(); true`);
         await until(`!document.getElementById('host-settings').classList.contains('hidden')`);
         await shot('paddock');
+        for (const t of ['session', 'grid', 'rules']) { await evalJs(`document.getElementById('tab-${t}')?.click(); true`); await shot(`paddock-${t}`); }
         await evalJs(`document.getElementById('btn-settings').click(); true`);
         await shot('settings');
         console.log(JSON.stringify({ lobby: 'ok', errors, warnings: warnings.slice(0, 5) }));

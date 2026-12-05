@@ -530,13 +530,14 @@ export function renderShowroom(ctx, dt, view = (typeof window !== 'undefined' &&
     const f = SHOW_FRAME[view.step] || SHOW_FRAME.garage, k = 1 - Math.exp(-dt * 3.2);
     const moving = Math.abs(f.x - show.x) + Math.abs(f.y - show.y) + Math.abs(f.dist - show.dist) + Math.abs(f.h - show.h) > 0.002;
     show.x += (f.x - show.x) * k; show.y += (f.y - show.y) * k; show.dist += (f.dist - show.dist) * k; show.h += (f.h - show.h) * k;
-    if (!still) show.yaw += dt * 0.16;
+    const hold = still || view.step === 'paddock'; // the race lobby's setup panel covers it: framed once, then held
+    if (!hold) show.yaw += dt * 0.16;
     if (show.car) Quaternion.RotationAxisToRef(UP, show.yaw, show.car.root.rotationQuaternion);
     show.flash = Math.max(0, show.flash - dt * 1.6);
     show.ring.material.alpha = 0.55 + 0.45 * show.flash;
     const engine = sctx.scene.getEngine(), w = engine.getRenderWidth(), h = engine.getRenderHeight();
     if (w !== show.w || h !== show.hgt) { show.w = w; show.hgt = h; show.dirty = true; }
-    if (still && !show.dirty && !moving && show.flash === 0) return; // Low: nothing changed, the last frame stays up
+    if (hold && !show.dirty && !moving && show.flash === 0) return; // Low, or behind the race setup: nothing changed, the last frame stays up
     show.dirty = false;
     const cam = show.cam;
     cam.position.set(Math.cos(0.42) * show.dist, show.h, Math.sin(0.42) * show.dist);

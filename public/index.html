@@ -64,6 +64,7 @@
                     <span id="hero-team" class="hero-team">Pick your team</span>
                     <span id="hero-sub" class="hero-sub">11 teams · 2 seats each</span>
                 </div>
+                <div id="hero-seats" class="hero-seats" aria-label="Seats"></div>
                 <div class="hero-join">
                     <label class="lb-field"><span>Driver name</span><input type="text" id="username" placeholder="Your name" maxlength="15" autocomplete="off"></label>
                     <button id="btn-join" class="btn primary">Join</button>
@@ -71,139 +72,157 @@
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
                 </div>
             </div>
-            <div class="key-hints" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> Team</span><span><kbd>Enter</kbd> Join</span></div>
+            <div class="prompt-bar" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> Team</span><span><kbd>Enter</kbd> <span id="hint-enter">Join</span></span></div>
         </section>
 
-        <!-- Step 2: the race lobby -->
+        <!-- Step 2: the race lobby: the grid, the race setup (everyone sees it, the host changes it), chat -->
         <section class="paddock" aria-label="Race lobby">
             <div class="lb-panel grid-panel">
                 <h2 class="lb-h">Starting grid <span id="driver-count" class="lb-h-meta"></span></h2>
                 <ol id="players-list"></ol>
             </div>
             <div class="paddock-center">
-                <div class="me-plate">
-                    <span id="me-name" class="me-name"></span>
-                    <span id="me-team" class="me-team"></span>
-                </div>
-                <div class="cta">
-                    <p id="ready-note" class="ready-note"></p>
-                    <button id="btn-start" class="btn primary cta-btn hidden">Start race</button>
-                    <button id="btn-ready" class="btn primary cta-btn hidden">Ready up</button>
-                </div>
-            </div>
-            <div class="paddock-side">
-                <div class="lb-panel race-panel">
-                    <h2 class="sr-only">Race settings</h2>
-                    <div id="track-plate" class="track-plate"></div>
-                    <dl id="settings-view" class="settings-view"></dl>
-                    <div id="player-controls" class="hidden">
-                        <div id="host-settings" class="hidden">
-                            <div class="host-grid">
-                                <label class="span-2">Track
-                                    <select id="setting-track">
+                <div id="player-controls" class="lb-panel setup-panel hidden">
+                    <div class="setup-head">
+                        <h2 class="sr-only">Race setup</h2>
+                        <div class="setup-tabs" role="tablist" aria-label="Race setup">
+                            <button type="button" role="tab" id="tab-circuit" aria-controls="page-circuit" aria-selected="true">Circuit</button>
+                            <button type="button" role="tab" id="tab-session" aria-controls="page-session" aria-selected="false" tabindex="-1">Session</button>
+                            <button type="button" role="tab" id="tab-grid" aria-controls="page-grid" aria-selected="false" tabindex="-1">Grid</button>
+                            <button type="button" role="tab" id="tab-rules" aria-controls="page-rules" aria-selected="false" tabindex="-1">Rules</button>
+                        </div>
+                        <span id="setup-who" class="setup-who"></span>
+                    </div>
+                    <div id="host-settings" class="setup-body">
+                        <div class="setup-page" id="page-circuit" role="tabpanel" aria-labelledby="tab-circuit">
+                            <div class="circuit-head"><b id="circuit-name"></b><span id="circuit-meta"></span></div>
+                            <div id="circuit-grid" class="circuit-grid" role="radiogroup" aria-label="Circuit"></div>
+                            <label>Track
+                                    <select id="setting-track" data-mc="none" class="mc-native" aria-hidden="true" tabindex="-1">
                                         <option value="monza">Monza</option>
-                                        <option value="spa">Spa-Francorchamps</option>
+                                        <option value="spa" data-short="Spa">Spa-Francorchamps</option>
                                         <option value="silverstone">Silverstone</option>
                                         <option value="suzuka">Suzuka</option>
-                                        <option value="sakhir">Bahrain (Sakhir)</option>
+                                        <option value="sakhir" data-short="Bahrain">Bahrain (Sakhir)</option>
                                         <option value="interlagos">Interlagos</option>
-                                        <option value="cota">Circuit of the Americas</option>
+                                        <option value="cota" data-short="COTA">Circuit of the Americas</option>
                                         <option value="zandvoort">Zandvoort</option>
                                         <option value="spielberg">Red Bull Ring</option>
                                         <option value="montreal">Montreal</option>
                                         <option value="hungaroring">Hungaroring</option>
                                         <option value="monaco">Monaco</option>
                                         <option value="imola">Imola</option>
-                                        <option value="buddh">Buddh International</option>
+                                        <option value="buddh" data-short="Buddh">Buddh International</option>
                                     </select>
                                 </label>
-                                <label>Time
-                                    <select id="setting-time" title="Night: the circuit's own night sky, under race floodlights">
-                                        <option value="day" selected>Day</option>
-                                        <option value="night">Night</option>
-                                    </select>
-                                </label>
-                                <label>Laps
-                                    <input type="number" id="setting-laps" min="1" max="100" value="3">
-                                </label>
-                                <label class="span-2">Qualifying
-                                    <select id="setting-quali">
-                                        <option value="full" selected>Full (Q1 · Q2 · Q3)</option>
-                                        <option value="short">Short</option>
-                                        <option value="oneshot">One-shot</option>
-                                        <option value="off">Off</option>
-                                    </select>
-                                </label>
-                                <label>AI drivers
-                                    <select id="setting-ai" title="Add AI drivers to the grid">
-                                        <option value="0" selected>Off</option>
-                                        <option value="1">On</option>
-                                    </select>
-                                </label>
-                                <label>AI cars
-                                    <input type="number" id="setting-ai-count" min="1" max="21" step="1" value="21" title="How many AI drivers join (the grid holds 22 cars)">
-                                </label>
-                                <label>AI level
-                                    <select id="setting-ai-level">
-                                        <option value="easy">Easy</option>
-                                        <option value="medium" selected>Medium</option>
-                                        <option value="hard">Hard</option>
-                                        <option value="pro">Pro</option>
-                                    </select>
-                                </label>
-                                <label>Tyre wear
-                                    <select id="setting-tyres" title="Soft lasts ~40 % of the race, medium ~65 %, hard ~90 %; in races of 5+ laps, finishers must use two compounds">
-                                        <option value="1" selected>On</option>
-                                        <option value="0">Off</option>
-                                    </select>
-                                </label>
-                                <label>Collisions
-                                    <select id="setting-collisions">
-                                        <option value="1" selected>On</option>
-                                        <option value="0">Off (ghost cars)</option>
-                                    </select>
-                                </label>
-                                <label class="collisions-only">Contact penalties
-                                    <select id="setting-penalties" title="+5 s for hitting another car, +10 s if it goes off or spins">
-                                        <option value="1" selected>On</option>
-                                        <option value="0">Off</option>
-                                    </select>
-                                </label>
-                                <label class="collisions-only">Damage
-                                    <select id="setting-damage" title="Hits break wings, bend suspension, puncture tyres; a big one retires the car (Safety Car, VSC, red flag)">
-                                        <option value="1" selected>On</option>
-                                        <option value="0">Off</option>
-                                    </select>
-                                </label>
-                                <label class="collisions-only">Start
-                                    <select id="setting-ghost" title="Cars pass through each other until the end of sector 1 on lap 1: no turn-1 pile-ups">
-                                        <option value="1" selected>Ghost first corners</option>
-                                        <option value="0">Contact from lights out</option>
-                                    </select>
-                                </label>
-                                <label>Formation lap
-                                    <select id="setting-formation" title="One untimed lap before the lights: every screen finishes loading, then everyone parks on their grid slot">
-                                        <option value="1" selected>On</option>
-                                        <option value="0">Off</option>
-                                    </select>
-                                </label>
-                                <label>Driver help
-                                    <select id="setting-help" title="Same for all: every car drives with the help levels you pick">
-                                        <option value="choose" selected>Each driver chooses</option>
-                                        <option value="fixed">Same for all</option>
-                                    </select>
-                                </label>
-                                <label class="help-fixed-only hidden">Braking help
-                                    <select id="setting-help-brake"><option value="0">Off</option><option value="50">Low</option><option value="100" selected>High</option></select>
-                                </label>
-                                <label class="help-fixed-only hidden">Steering help
-                                    <select id="setting-help-steer"><option value="0">Off</option><option value="100" selected>On</option></select>
-                                </label>
+                        </div>
+                        <div class="setup-page" id="page-session" role="tabpanel" aria-labelledby="tab-session" hidden>
+                            <label>Time
+                                <select id="setting-time" title="Night: the circuit's own night sky, under race floodlights">
+                                <option value="day" selected>Day</option>
+                                <option value="night">Night</option>
+                                </select>
+                            </label>
+                            <label>Laps
+                                <input type="number" id="setting-laps" data-unit="laps" min="1" max="100" value="3">
+                            </label>
+                            <label>Qualifying
+                                <select id="setting-quali">
+                                <option value="full" selected>Full (Q1 · Q2 · Q3)</option>
+                                <option value="short">Short</option>
+                                <option value="oneshot">One-shot</option>
+                                <option value="off">Off</option>
+                                </select>
+                            </label>
+                            <label>Formation lap
+                                <select id="setting-formation" title="One untimed lap before the lights: every screen finishes loading, then everyone parks on their grid slot">
+                                <option value="1" selected>On</option>
+                                <option value="0">Off</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="setup-page" id="page-grid" role="tabpanel" aria-labelledby="tab-grid" hidden>
+                            <div class="grid-fill">
+                                <div id="grid-fill-bar" class="grid-fill-bar" aria-hidden="true"></div>
+                                <p id="grid-fill-text" class="grid-fill-text"></p>
                             </div>
+                            <label>AI drivers
+                                <select id="setting-ai" title="Add AI drivers to the grid">
+                                <option value="1">On</option>
+                                <option value="0" selected>Off</option>
+                                </select>
+                            </label>
+                            <label class="ai-only">AI cars
+                                <input type="number" id="setting-ai-count" data-unit="cars" min="1" max="21" step="1" value="21" title="How many AI drivers join (the grid holds 22 cars)">
+                            </label>
+                            <label class="ai-only">AI level
+                                <select id="setting-ai-level" data-meter>
+                                <option value="easy">Easy</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="hard">Hard</option>
+                                <option value="pro">Pro</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="setup-page" id="page-rules" role="tabpanel" aria-labelledby="tab-rules" hidden>
+                            <label>Tyre wear
+                                <select id="setting-tyres" title="Soft lasts ~40 % of the race, medium ~65 %, hard ~90 %; in races of 5+ laps, finishers must use two compounds">
+                                <option value="1" selected>On</option>
+                                <option value="0">Off</option>
+                                </select>
+                            </label>
+                            <label>Collisions
+                                <select id="setting-collisions">
+                                <option value="1" selected>On</option>
+                                <option value="0" data-short="Off · ghosts">Off (ghost cars)</option>
+                                </select>
+                            </label>
+                            <label class="collisions-only">Contact penalties
+                                <select id="setting-penalties" title="+5 s for hitting another car, +10 s if it goes off or spins">
+                                <option value="1" selected>On</option>
+                                <option value="0">Off</option>
+                                </select>
+                            </label>
+                            <label class="collisions-only">Damage
+                                <select id="setting-damage" title="Hits break wings, bend suspension, puncture tyres; a big one retires the car (Safety Car, VSC, red flag)">
+                                <option value="1" selected>On</option>
+                                <option value="0">Off</option>
+                                </select>
+                            </label>
+                            <label class="collisions-only">Start
+                                <select id="setting-ghost" title="Cars pass through each other until the end of sector 1 on lap 1: no turn-1 pile-ups">
+                                <option value="1" selected data-short="Ghost turn 1">Ghost first corners</option>
+                                <option value="0" data-short="Contact at once">Contact from lights out</option>
+                                </select>
+                            </label>
+                            <label>Driver help
+                                <select id="setting-help" title="Same for all: every car drives with the help levels you pick">
+                                <option value="choose" selected data-short="Each chooses">Each driver chooses</option>
+                                <option value="fixed">Same for all</option>
+                                </select>
+                            </label>
+                            <label class="help-fixed-only hidden">Braking help
+                                <select id="setting-help-brake"><option value="0">Off</option><option value="50">Low</option><option value="100" selected>High</option></select>
+                            </label>
+                            <label class="help-fixed-only hidden">Steering help
+                                <select id="setting-help-steer"><option value="100" selected>On</option><option value="0">Off</option></select>
+                            </label>
                         </div>
                     </div>
                 </div>
-
+                <div class="cta-bar">
+                    <div class="me-plate">
+                        <span id="me-name" class="me-name"></span>
+                        <span id="me-team" class="me-team"></span>
+                    </div>
+                    <div class="cta">
+                        <p id="ready-note" class="ready-note"></p>
+                        <button id="btn-start" class="btn primary cta-btn hidden">Start race</button>
+                        <button id="btn-ready" class="btn primary cta-btn hidden">Ready up</button>
+                    </div>
+                </div>
+            </div>
+            <div class="paddock-side">
                 <div class="lb-panel chat-panel">
                     <h2 class="lb-h">Chat</h2>
                     <div id="chat-messages" aria-live="polite"></div>
@@ -229,7 +248,7 @@
                     </div>
                     <div class="lb-row"><span class="assist-label">Steering help</span>
                         <div class="seg" id="help-steer" role="group" aria-label="Steering help">
-                            <button type="button" data-v="0">Off</button><button type="button" data-v="100">On</button>
+                            <button type="button" data-v="100">On</button><button type="button" data-v="0">Off</button>
                         </div>
                     </div>
                     <div class="lb-row"><span class="assist-label">Coach</span>
@@ -263,8 +282,8 @@
                     </label>
                     <label class="lb-row">Other cars
                         <select id="others-select">
-                            <option value="present" selected>Where they really are</option>
-                            <option value="smooth">Smoothest (slightly behind)</option>
+                            <option value="present" selected data-short="Real position">Where they really are</option>
+                            <option value="smooth" data-short="Smoothest">Smoothest (slightly behind)</option>
                         </select>
                         <small>"Where they really are" matches the hitbox</small>
                     </label>
@@ -481,6 +500,7 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="js/socket.js"></script>
+    <script src="js/menuControls.js"></script>
     <script src="js/app.js"></script>
     <script type="module" src="dist/game3d.js"></script>
 </body>

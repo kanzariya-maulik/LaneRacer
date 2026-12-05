@@ -19,6 +19,11 @@ app.use('/vendor/havok', express.static(path.join(__dirname, 'node_modules', '@b
 // models, twgsl and glslang for WebGPU (render/stage.js)
 app.use('/vendor/@babylonjs', express.static(path.join(__dirname, 'node_modules', '@babylonjs')));
 
+// The lobby's circuit picker: every offered circuit's outline, read once at start (src/circuitOutlines.js)
+const { circuitOutlines } = require('./src/circuitOutlines');
+const CIRCUITS = circuitOutlines(require('fs').readdirSync(path.join(__dirname, 'data', 'tracks')).filter((f) => /^[a-z]+\.json$/.test(f) && f !== 'circuits.json').map((f) => f.slice(0, -5)));
+app.get('/circuits.json', (req, res) => res.json(CIRCUITS));
+
 // Set up socket logic
 setupSocketManager(io);
 
