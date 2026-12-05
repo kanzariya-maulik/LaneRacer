@@ -191,6 +191,40 @@ test('cars: the steering wheel turns with steer, the same sign as the front whee
     R.dropCar(car);
 });
 
+// Poses at 60 Hz: speed in m/s (world units at ctx.sc 6), its change over the frames is what the lights read
+const drive = (car, speeds, extra = {}, neutral = false) => speeds.map((v) => R.lightState(car, { x: 0, y: 0, h: 0, angle: 0, speed: v * 6, ...extra }, 1 / 60, neutral));
+const frames = (from, to, n) => Array.from({ length: n }, (_, i) => from + ((to - from) * (i + 1)) / n);
+
+test('lights: off cruising, flash braking, a short tail after, on with the limiter', () => {
+    const car = R.makeCar(ctx, 'l', 'testteam', { name: 'L' });
+    assert.ok(car.lights.length, 'the rear light meshes');
+    assert.deepStrictEqual([...new Set(drive(car, Array(30).fill(80)))], ['off'], 'cruising at 80 m/s');
+    assert.strictEqual(drive(car, frames(80, 60, 30)).at(-1), 'flash', 'braking at 40 m/s2: harvesting');
+    assert.strictEqual(drive(car, Array(12).fill(60)).at(-1), 'flash', '0.2 s after: the tail');
+    assert.strictEqual(drive(car, Array(18).fill(60)).at(-1), 'off', '0.5 s after: off');
+    assert.strictEqual(drive(car, frames(60, 59.97, 30)).at(-1), 'off', 'a gentle 0.06 m/s2 easing: off');
+    assert.strictEqual(drive(car, Array(5).fill(22), { limiter: true }).at(-1), 'on', 'pit limiter: steady');
+    assert.strictEqual(drive(car, Array(5).fill(0), { inPit: true }).at(-1), 'on', 'in the pit: steady');
+    R.dropCar(car);
+});
+
+test('lights: a Safety Car keeps them steady even under braking', () => {
+    const car = R.makeCar(ctx, 'v', 'testteam', { name: 'V' });
+    assert.deepStrictEqual([...new Set(drive(car, frames(50, 30, 30), {}, true))], ['on']);
+    R.dropCar(car);
+});
+
+test('lights: every flashing car shares one material', () => {
+    const a = R.makeCar(ctx, 'fa', 'testteam', { name: 'A' }), b = R.makeCar(ctx, 'fb', 'testteam', { name: 'B' });
+    for (const v of frames(80, 60, 30)) for (const c of [a, b]) R.updateCar(ctx, c, { x: 0, y: 0, h: 0, angle: 0, speed: v * 6 }, 1 / 60);
+    const m = a.lights[0].material;
+    assert.ok(m && m.name === 'light flash', `flashing: ${m?.name}`);
+    assert.ok([...a.lights, ...b.lights].every((l) => l.material === m), 'one material for every flashing light');
+    for (let i = 0; i < 40; i++) R.updateCar(ctx, a, { x: 0, y: 0, h: 0, angle: 0, speed: 360 }, 1 / 60);
+    assert.ok(a.lights.every((l) => l.material.name === 'light off') && b.lights[0].material === m, 'one car off, the other still flashing');
+    R.dropCar(a); R.dropCar(b);
+});
+
 test('cars: wheels roll forward and steer right with + steer', () => {
     const car = R.makeCar(ctx, 'w', 'testteam', { name: 'W' });
     R.updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 6, steer: 0.2 }, 0.1);

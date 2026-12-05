@@ -564,7 +564,8 @@ function dropCar(id) {
     delete cars[id];
 }
 
-const carPoseIn = { x: 0, y: 0, h: 0, q: null, angle: 0, speed: 0, steer: 0, susp: null, lift: 0 };
+const carPoseIn = { x: 0, y: 0, h: 0, q: null, angle: 0, speed: 0, steer: 0, susp: null, lift: 0, limiter: false, inPit: false };
+const NEUTRAL_MODES = ['vsc', 'vscEnding', 'sc', 'scIn']; // race control: the rear lights stay on steady
 function updateCars(dt) {
     const gs = clientState.gameState, rubber = world?.rubber;
     if (rubber) { // rubber grows with the laps all cars have driven this session; skid marks uploaded at most twice a second
@@ -575,13 +576,14 @@ function updateCars(dt) {
     }
     // its car's model arrived, or its driver moved seat (a team-mate left: the other livery): rebuilt
     for (const id in cars) if (!gs[id] || (quiet() && (isStale(carCtx, cars[id]) || cars[id].seat !== (gs[id].seat || 0)))) dropCar(id);
+    carCtx.neutral = NEUTRAL_MODES.includes(clientState.rc?.mode);
     for (const id in gs) {
         const s = gs[id];
         if (s.x === undefined) continue; // no pose yet
         const car = cars[id] ||= makeCar(id);
         if (!car) { delete cars[id]; continue; }
         const P = carPoseIn;
-        P.x = s.x; P.y = s.y; P.angle = s.angle; P.speed = s.speed; P.steer = s.steer || 0; P.susp = s.susp || null; P.drs = !!s.drs;
+        P.x = s.x; P.y = s.y; P.angle = s.angle; P.speed = s.speed; P.steer = s.steer || 0; P.susp = s.susp || null; P.drs = !!s.drs; P.limiter = !!s.limiter; P.inPit = !!s.inPit;
         // the body from the physics (the fast packet, the predictor); without it, standing on the road
         P.h = Number.isFinite(s.h) ? s.h : s.inPit ? pitY(s.x, s.y) : roadY(s.x, s.y, s.angle);
         P.q = s.q?.length === 4 ? s.q : null;

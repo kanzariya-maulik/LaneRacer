@@ -15,10 +15,11 @@
 //       driver: the helmet's node (hide it for the cockpit view); asset: the glTF markers (eye, wheelPos, head, wheels:
 //       car frame, as views.js eyeFor / wheelPosFor read them) or null for the procedural car
 //   updateCar(ctx, car, pose, dt)
-//       pose = { x, y, h, q, angle, speed, steer, susp, lift, drs }: x, y, h world units (h: the body origin's height,
+//       pose = { x, y, h, q, angle, speed, steer, susp, lift, drs, limiter, inPit }: x, y, h world units (h: the body origin's height,
 //       on the ground at rest); q the body's quaternion [x, y, z, w] (sim/hk.js read(); without it: level, heading
 //       angle); speed world units/s; steer front wheel angle (rad, + right); susp four compressions (m, -1 = in the air)
-//       FL FR RL RR; lift: extra height (world units, the pit jacks); drs: the wing flaps open. With ctx.ground(x, y, angle)
+//       FL FR RL RR; lift: extra height (world units, the pit jacks); drs: the wing flaps open; limiter, inPit: the rear lights
+//       steady (so does ctx.neutral: the Safety Car or VSC out). With ctx.ground(x, y, angle)
 //       (the road's height, world units) cars without springs in their pose still spark when they bottom
 //   setGhost(car, on)          see-through (start ghosting, quali): mesh.visibility, the team's materials untouched
 //   setCompound(ctx, car, c)   'S' | 'M' | 'H': the tyres' sidewall band colour
@@ -70,6 +71,10 @@ const CORNERS = ['FL', 'FR', 'RL', 'RR'];  // sim/hk.js wheel order
 // openRad) in a quarter second, and snaps back as fast
 const DRS_RATE = 4, AERO_PIVOT = /^Aero_(RearTop|RearMid|FrontUpper_[LR]|FrontLower_[LR])$/; // the pivots, not their meshes
 const STEER_TURN = (Math.PI / 2) / CAR_PHYSICS.MAX_STEER; // the steering wheel a quarter turn at full front-wheel lock (views.js wheelAngle)
+// 2026 rear lights (the rain light and the endplate lights): no brake lights; they flash while the car harvests energy
+// (braking or lifting: slowing faster than HARVEST_DECEL m/s2, plus a short tail) and stay on steady on the pit limiter,
+// in the pit and under the Safety Car / VSC. Every flashing car blinks together (one shared material)
+const HARVEST_DECEL = 4, HARVEST_TAIL_S = 0.4, LIGHT_HZ = 4;
 const UPGRADE_M = 15; // your own car this close to the camera (chase, onboard, the showroom): its team's sharpest livery
 // Where the skid blocks spark, in the car frame (x forward from mid-wheelbase, y up): the plank's front and rear
 const SPARK_AT = [[0.363, 0.016], [-1.331, 0.016]];
@@ -104,7 +109,7 @@ export function makeCar(ctx, id, teamId, { seat = 0, name = null, color = '#8888
     root.rotationQuaternion = Quaternion.Identity();
     const key = carKey(teamId, seat), asset = carAsset(scene, key) || null;
     const car = { id, teamId, seat, key, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], spins: [], tyreNodes: [], tyres: [], bands: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]],
-        near: null, far: null, flaps: [], steeringWheel: null, drs: 0, sparkAt: [], sparks: null, glow: null };
+        near: null, far: null, flaps: [], steeringWheel: null, drs: 0, lights: [], light: null, lastSpeed: null, harvest: 0, sc, sparkAt: [], sparks: null, glow: null };
     // your own car (no tag) and the showroom's: the full model even on Low, the sharpest livery on High / Ultra
     car.model = asset ? realBody(ctx, car, level, !name) : proceduralBody(ctx, car, level);
     car.model.parent = root;
@@ -152,6 +157,7 @@ function realBody(ctx, car, level, own) {
         for (const m of root.getChildMeshes(false)) {
             if (m.material?.name === 'Livery_Primary') m.material = livery;
             if (m.material?.name === 'Tyre_Band') car.bands.push(m);
+            if (m.material?.name === 'Light_Rear') car.lights.push(m);
             if (m.getTotalVertices() > 0) car.meshes.push(m);
         }
         CORNERS.forEach((c, i) => {
@@ -264,6 +270,11 @@ export function updateCar(ctx, car, pose, dt) {
         car.drs += Math.sign(want - car.drs) * Math.min(Math.abs(want - car.drs), dt * DRS_RATE);
         for (const f of car.flaps) f.node.rotation.x = -f.openRad * car.drs;
     }
+    if (car.lights.length) {
+        const state = lightState(car, pose, dt, !!ctx.neutral), mats = lightMaterials(r.getScene(), car.lights[0].material);
+        if (state === 'flash') mats.flash.emissiveColor = Math.floor((performance.now() / 1000) * LIGHT_HZ * 2) % 2 ? mats.lit : Color3.Black();
+        if (state !== car.light) { car.light = state; for (const m of car.lights) m.material = mats[state]; }
+    }
     if (car.steeringWheel) { // about the column, + steer (right) clockwise to the driver: a - turn, as the front wheels' -y
         const w = car.steeringWheel;
         Quaternion.RotationAxisToRef(w.axis, -(pose.steer || 0) * STEER_TURN, turnQ).multiplyToRef(w.rest, w.node.rotationQuaternion ||= new Quaternion());
@@ -282,6 +293,25 @@ export function updateCar(ctx, car, pose, dt) {
         car.tag.setEnabled(!!cam && fade > 0);
         car.tag.visibility = fade;
     }
+}
+
+// The rear lights' state from this pose and the last: 'on' (neutralised, the limiter, the pit), 'flash' (harvesting),
+// 'off'. Exported for tests
+export function lightState(car, pose, dt, neutral) {
+    const v = (pose.speed || 0) / (car.sc || 1), decel = car.lastSpeed === null || !(dt > 0) ? 0 : (car.lastSpeed - v) / dt;
+    car.lastSpeed = v;
+    car.harvest = decel > HARVEST_DECEL ? HARVEST_TAIL_S : Math.max(0, car.harvest - dt);
+    if (neutral || pose.limiter || pose.inPit) return 'on';
+    return car.harvest > 0 ? 'flash' : 'off';
+}
+// The three light materials, once per scene, from the body's Light_Rear (its emissive red is the lit colour)
+function lightMaterials(scene, base) {
+    const c = cache(scene);
+    if (!c.lights) {
+        const make = (k, on) => { const m = base.clone(`light ${k}`); m.emissiveColor = on ? base.emissiveColor.clone() : Color3.Black(); return m; };
+        c.lights = { off: make('off', false), on: make('on', true), flash: make('flash', true), lit: base.emissiveColor.clone() };
+    }
+    return c.lights;
 }
 
 // The skid blocks' sprays and (not on Low) the road's glow at night (render/carFx.js)
