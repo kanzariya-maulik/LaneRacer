@@ -26,3 +26,7 @@ public/dist/
 # Livery sources: third-party renders and logos, not redistributed
 scripts/cars/liveries2023/
 scripts/cars/logos/
+
+# The owner's 2026 car sources (~900 MB): built into public/models by scripts/cars/build26.py
+/cars/
+/Mclaren 2026 *.glb
