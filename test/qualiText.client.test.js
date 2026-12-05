@@ -25,6 +25,7 @@ test('lap banners', () => {
 test('box banner names the tyres', () => {
     assert.strictEqual(T.boxBanner('this', 'S'), 'BOX THIS LAP — SOFTS');
     assert.strictEqual(T.boxBanner('next', 'H'), 'BOX NEXT LAP — HARDS');
+    assert.ok(T.boxBanner('this', 'S', 'monaco').endsWith(' SOFTS (C5)'), 'the circuit\'s compound');
 });
 
 test('quali clock time left: counts down live, holds while paused (frozen), carries on after', () => {

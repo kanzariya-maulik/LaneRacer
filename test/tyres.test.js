@@ -43,3 +43,28 @@ test('calibrated: a clean lap wears each circuit at its typical rate (±15 %)', 
     assert.strictEqual(per.length, 14);
     for (const v of per) assert.ok(Math.abs(v / T.LOAD_TYPICAL - 1) < 0.15, `${v} vs ${T.LOAD_TYPICAL}`);
 });
+
+// Per-circuit compounds: each circuit's Hard, Medium and Soft are three of Pirelli's C1 (hardest) to C5 (softest), as
+// nominated for 2026 (sim/tyres.js CIRCUIT_TYRES); the roles keep their grip and life everywhere
+test('circuit tyres: every circuit with data has a 2026 trio, hardest first, inside C1..C5', () => {
+    const fs = require('fs'), path = require('path');
+    const ids = fs.readdirSync(path.join(__dirname, '../data/tracks')).filter((f) => /^[a-z]+\.json$/.test(f) && f !== 'circuits.json').map((f) => f.slice(0, -5));
+    for (const id of ids) {
+        const t = T.CIRCUIT_TYRES[id];
+        assert.ok(t && t.length === 3, `${id}: a trio`);
+        assert.ok(t[0] >= 1 && t[2] <= 5 && t[0] < t[1] && t[1] < t[2], `${id}: ${t}`);
+    }
+    assert.deepStrictEqual(T.CIRCUIT_TYRES.silverstone, [1, 2, 3], 'Silverstone: the hardest trio');
+    assert.deepStrictEqual(T.CIRCUIT_TYRES.monaco, [3, 4, 5], 'Monaco: the softest');
+    assert.deepStrictEqual(T.CIRCUIT_TYRES.spa, [2, 3, 4]);
+});
+
+test('circuit tyres: names carry the C number where the circuit is known', () => {
+    assert.strictEqual(T.cOf('S', 'monaco'), 'C5');
+    assert.strictEqual(T.cOf('H', 'silverstone'), 'C1');
+    assert.strictEqual(T.cOf('M', 'nowhere'), '');
+    assert.strictEqual(T.tyreName('M', 'monza'), 'MEDIUM C4');
+    assert.strictEqual(T.tyreName('H', 'spa'), 'HARD C2');
+    assert.strictEqual(T.tyreName('S'), 'SOFT', 'no circuit: the role alone');
+    assert.strictEqual(T.gripOf('S', 0), 1.06, 'the role keeps its grip on every circuit');
+});

@@ -78,6 +78,8 @@ test('cardText: next set, auto, confirmations', () => {
     assert.deepStrictEqual(L.cardText({ compound: 'M', next: 'S', fitted: false }), { next: 'NEXT: S', confirm: '✓ SOFT ON NEXT STOP' });
     assert.deepStrictEqual(L.cardText({ compound: 'M', next: null, fitted: false }), { next: 'NEXT: H (auto)', confirm: null });
     assert.deepStrictEqual(L.cardText({ compound: 'H', next: null, fitted: false }), { next: 'NEXT: M (auto)', confirm: null });
+    assert.deepStrictEqual(L.cardText({ compound: 'M', next: 'S', fitted: false, trackId: 'silverstone' }), { next: 'NEXT: S', confirm: '✓ SOFT C3 ON NEXT STOP' });
+    assert.deepStrictEqual(L.cardText({ compound: 'H', next: null, fitted: true, trackId: 'monza' }), { next: 'NEXT: M (auto)', confirm: '✓ HARD C3 FITTED' });
     assert.deepStrictEqual(L.cardText({ compound: 'S', next: null, fitted: true }), { next: 'NEXT: M (auto)', confirm: '✓ SOFT FITTED' });
 });
 

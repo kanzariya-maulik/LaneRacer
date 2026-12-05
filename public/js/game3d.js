@@ -27,7 +27,10 @@ import { Predictor, STEP_S } from './predict.js';
 import { stewardText, rcBoard } from './steward.js';
 import { createRaceControl } from './render/raceControl.js';
 import { clockText, lapBanner, fmtLap, boxBanner, clockLeftMs } from './qualiText.js';
-import { nextHarder } from './sim/tyres.js';
+import { nextHarder, tyreName, cOf } from './sim/tyres.js';
+window.lanraceTyres = { cOf }; // the lobby (app.js, a plain script) names the circuit's compounds with it
+window.updateSettingsUI?.();
+const trackId = () => clientState.settings?.trackId;
 import { Gearbox, shiftLights, REV_LIMIT } from './audio/gearbox.js';
 import { estimateLoad } from './audio/mix.js';
 import { loading } from './loading.js';
@@ -190,7 +193,7 @@ function pickTyre(c) {
     lastPick = c;
     if (clientState.gameState?.[clientState.me]?.boxCall) { boxPick = c; boxConfirmAt = performance.now(); } // confirm the call with the new set
     socket.emit('tyre_next', c);
-    window.showBanner?.(`TYRES: ${{ S: 'SOFT', M: 'MEDIUM', H: 'HARD' }[c]}`, true);
+    window.showBanner?.(`TYRES: ${tyreName(c, trackId())}`, true);
 }
 const tcBtns = [...document.querySelectorAll('#tc-pick .tc-btn')];
 document.getElementById('tc-box').addEventListener('click', (e) => { e.currentTarget.blur(); callBox(); });
@@ -1245,14 +1248,15 @@ function updateHUD(withTower = true) {
     const pickKey = `${comp}${next}${open}${fitted}${lastPick}${spectator}${wearPct}${me?.boxCall}${clientState.status}`;
     if (pickKey !== hudPick) {
         hudPick = pickKey;
-        const t = cardText({ compound: comp, next, fitted });
+        const t = cardText({ compound: comp, next, fitted, trackId: trackId() });
+        for (const b of tcBtns) { const c = b.querySelector('.tc-c'), v = cOf(b.dataset.c, trackId()); if (c.textContent !== v) c.textContent = v; } // the circuit's compound
         // The wear ring lives in the tyre widget; in a race this card holds the BOX button (B), and opens the tyre pick for a stop
         $('tyre-card').classList.toggle('hidden', spectator || !(open || me?.boxCall || clientState.status === 'RACE'));
         $('tc-tyre').className = `tc-tyre dl-orb tyre-${comp}${wearPct < 20 ? ' worn' : ''}`;
         $('tc-tyre').style.setProperty('--wear', wearPct);
         $('tc-tyre').firstElementChild.textContent = comp;
         $('tc-wear').textContent = `${wearPct}%`;
-        const compName = { S: 'SOFT', M: 'MEDIUM', H: 'HARD' }[comp] || comp, life = wearPct < 25 ? 'low' : wearPct < 55 ? 'mid' : '';
+        const compName = tyreName(comp, trackId()), life = wearPct < 25 ? 'low' : wearPct < 55 ? 'mid' : '';
         $('tw-name').textContent = compName;
         $('dl-tyre').style.strokeDashoffset = 100 - wearPct;
         $('dl-tyre').setAttribute('class', `dl-fill ${life}`);
@@ -1277,7 +1281,7 @@ function updateHUD(withTower = true) {
     const bc = racing ? me?.boxCall || null : null, nowB = performance.now();
     if (bc && !hudBox) { window.showBanner?.('BOX, BOX — CHOOSE TYRES', true); Sound.event('drs'); boxConfirmAt = nowB + 3000; boxPick = null; }
     else if (!bc && hudBox && !['lane', 'guide', 'service'].includes(predictor?.car?.stop?.phase)) { window.showBanner?.('BOX CANCELLED'); boxConfirmAt = 0; }
-    if (bc && boxConfirmAt && nowB >= boxConfirmAt) { boxConfirmAt = 0; window.showBanner?.(boxBanner(bc, boxPick || me.nextCompound || nextHarder(me.compound)), true); }
+    if (bc && boxConfirmAt && nowB >= boxConfirmAt) { boxConfirmAt = 0; window.showBanner?.(boxBanner(bc, boxPick || me.nextCompound || nextHarder(me.compound), trackId()), true); }
     hudBox = bc;
     // Two-compound rule: a banner each lap from half distance until the stop is called (Game.finishCar: +22 s otherwise)
     const warn = racing && me ? stopWarning({ status: clientState.status, maxLaps: clientState.settings.maxLaps, tyreWear: clientState.settings.tyreWear,

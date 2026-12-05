@@ -1,4 +1,4 @@
-import { nextHarder, stopRule } from './sim/tyres.js';
+import { nextHarder, stopRule, tyreName } from './sim/tyres.js';
 // Pit lane layout for drawing (game3d.js buildPit) and the pit crews. Pure — no three.js, no DOM — so node
 // tests cover every circuit. World units (metres × track.scale); t = a built track, t.pit from Track.build; the garages are
 // on the -pit.trackSide side of the lane.
@@ -113,10 +113,9 @@ export function wallStands(t) {
     return out;
 }
 
-const NAMES = { S: 'SOFT', M: 'MEDIUM', H: 'HARD' };
 // The tyre card's two lines: what the next stop fits, and a confirmation once something is chosen or fitted
-export function cardText({ compound, next, fitted }) {
+export function cardText({ compound, next, fitted, trackId }) {
     const n = next ? `NEXT: ${next}` : `NEXT: ${nextHarder(compound)} (auto)`;
-    const confirm = fitted ? `✓ ${NAMES[compound]} FITTED` : next ? `✓ ${NAMES[next]} ON NEXT STOP` : null;
+    const confirm = fitted ? `✓ ${tyreName(compound, trackId)} FITTED` : next ? `✓ ${tyreName(next, trackId)} ON NEXT STOP` : null;
     return { next: n, confirm };
 }

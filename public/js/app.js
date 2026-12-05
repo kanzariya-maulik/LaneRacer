@@ -520,7 +520,11 @@ window.updateSettingsUI = () => {
     const time = s.timeOfDay === 'night' ? 'Night' : 'Day';
     renderCircuits();
     document.getElementById('circuit-name').textContent = track;
-    document.getElementById('circuit-meta').textContent = `${time} · ${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'} · ${quali === 'Off' ? 'no qualifying' : `qualifying ${quali}`}`;
+    // the circuit's three compounds (sim/tyres.js CIRCUIT_TYRES, through game3d.js once it has loaded)
+    const cOf = window.lanraceTyres?.cOf || (() => ''), trio = ['H', 'M', 'S'].map((c) => cOf(c, s.trackId)).filter(Boolean);
+    document.getElementById('circuit-meta').textContent = [time, `${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'}`, quali === 'Off' ? 'no qualifying' : `qualifying ${quali}`, trio.length ? `tyres ${trio.join(' / ')}` : ''].filter(Boolean).join(' · ');
+    for (const o of compoundSelect.options) o.textContent = [{ S: 'Soft', M: 'Medium', H: 'Hard' }[o.value], cOf(o.value, s.trackId)].filter(Boolean).join(' ');
+    window.menuControls.refresh();
     document.getElementById('session-summary').replaceChildren(...[track, time, `${s.maxLaps} ${s.maxLaps === 1 ? 'lap' : 'laps'}`,
         quali === 'Off' ? 'Quali off' : `Quali: ${quali}`, `Collisions ${s.collisions === false ? 'off' : 'on'}`]
         .map((text) => Object.assign(document.createElement('span'), { textContent: text })));

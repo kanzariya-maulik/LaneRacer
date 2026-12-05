@@ -157,6 +157,7 @@ body.touch #tyre-card { bottom: 180px; }
     background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 0.3em; font-size: 0.85em; font-weight: 700; letter-spacing: 0.1em; cursor: pointer;
     transition: background 0.2s var(--ease), border-color 0.2s var(--ease); }
 .tc-btn::before { content: ''; position: absolute; left: 0.6em; top: 0.55em; bottom: 0.55em; width: 0.32em; background: var(--c); transform: skewX(-14deg); }
+.tc-c { font-style: normal; font-weight: 700; letter-spacing: 0.06em; color: var(--lc-slate, #7d8691); }
 .tc-btn:hover { background: rgba(255, 255, 255, 0.1); border-color: var(--line-strong); }
 .tc-btn:focus-visible, #tc-box:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .tc-btn b { color: var(--muted); font-stretch: 85%; }
@@ -499,6 +500,7 @@ body.touch #hud:has(#hud-host) { --br: calc(var(--pad) + 4em); } /* and left of 
 .dl-pod.left { left: 0.75em; } .dl-pod.right { right: 0.75em; top: 0.94em; }
 .dl-pod b { margin-top: 0.1em; font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
 .dl-pod.left b { font-size: 1.5em; } .dl-pod.left .lc-lbl:last-child { margin-top: 0.4em; }
+#tw-name { letter-spacing: 0.06em; white-space: nowrap; } /* the compound with its C number fits the pod */
 .dl-pod.right b { font-size: 1.75em; line-height: 0.95; letter-spacing: -0.03em; }
 .dl-rpm { margin-top: 0.3em; font-size: 0.625em; font-weight: 700; color: var(--lc-fog); white-space: nowrap; } /* (LibreCorsa's 10 px readout) */
 .dl-rpm .lc-lbl { font-size: 1em; letter-spacing: 0.1em; }
