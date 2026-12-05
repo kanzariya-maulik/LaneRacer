@@ -553,24 +553,49 @@ body.view-cockpit #car-status { display: none; }
 #cs-compound { width: 1.4em; height: 1.4em; font-size: 0.8em; }
 
 /* Boot (index.html #boot, game3d.js boot()): from the first paint until the garage car is drawn. The race loading's
-   language in LanRace's colours: ink black, the brand, a five-light gantry filling red stage by stage, a meter, the stage;
-   all green when the garage is in, then a fade */
-#boot { --red: #e10600; position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 40%, #14171d, #0a0c10 70%);
-    color: #f4f5f7; transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1); font-family: 'Saira', 'Outfit', sans-serif;
+   language at full strength: ink black, carbon contour rings, the brand, the percentage over the five-pod gantry lighting
+   red pod by pod, a meter with the stage; on the right the brand mark, large, filling red as the stages pass (--p, 0..1).
+   All green when the garage is in, then a fade */
+#boot {
+    --void: #0a0c10; --chalk: #f4f5f7; --fog: #a3acb7; --slate: #7d8691; --line: #23262c; --carbon: #111318; --titanium: #1a1d23;
+    --red: #e10600; --green: #19c37d; --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    position: fixed; inset: 0; z-index: 70; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 2.5rem;
+    padding: clamp(28px, 4.4vh, 48px) clamp(2rem, 6vw, 6rem); box-sizing: border-box; overflow: hidden; color: var(--chalk);
+    background: repeating-radial-gradient(circle at 74% 50%, transparent 0 calc(3.4vmin - 1px), var(--carbon) calc(3.4vmin - 1px) 3.4vmin), var(--void);
+    font-family: 'Saira', 'Outfit', system-ui, sans-serif; font-variant-numeric: tabular-nums; transition: opacity 0.5s var(--ease);
     animation: btGiveUp 0.5s 25s forwards; } /* the game's script never ran (a failed download): the page underneath anyway */
 @keyframes btGiveUp { to { opacity: 0; visibility: hidden; } }
 #boot.out { opacity: 0; pointer-events: none; }
-.bt-wrap { display: flex; flex-direction: column; align-items: center; gap: 1.6rem; width: min(360px, 80vw); }
-.bt-brand { font-size: 2rem; }
-.bt-gantry { display: flex; gap: 0.6rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: #050608; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-.bt-gantry i { width: 22px; height: 22px; border-radius: 50%; background: #1a1d23; box-shadow: inset 0 1px 2px #0a0c10; transition: background 0.2s, box-shadow 0.2s; }
-.bt-gantry i.on { background: #e10600; box-shadow: 0 0 16px #e10600; }
-#boot.ready .bt-gantry i { background: #19c37d; box-shadow: 0 0 14px #19c37d; }
-.bt-track { width: 100%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
-#bt-bar { display: block; height: 100%; background: #e10600; transform: scaleX(0.2); transform-origin: left; transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s; }
-#boot.ready #bt-bar { background: #19c37d; }
-#bt-stage { margin: 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: #a3acb7; }
-@media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-gantry i { transition: none; } }
+.bt-wrap { position: relative; max-width: 560px; min-width: 0; display: flex; flex-direction: column; gap: clamp(20px, 3.6vh, 36px); }
+.bt-brand { font-size: 1.6rem; }
+.bt-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
+#bt-pct { font-size: clamp(72px, 12vw, 168px); font-weight: 800; font-style: italic; letter-spacing: -0.02em; line-height: 0.9; }
+.bt-gantry { display: flex; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 8px; border: 1px solid var(--line); background: var(--carbon); }
+.bt-pod { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.375rem; border-radius: 6px; background: var(--void); }
+.bt-pod i { width: 22px; height: 22px; border-radius: 50%; background: var(--titanium); box-shadow: inset 0 1px 2px var(--void); transition: background 0.2s, box-shadow 0.2s; }
+.bt-pod.on i { background: var(--red); box-shadow: 0 0 16px var(--red); }
+#boot.ready .bt-pod i { background: var(--green); box-shadow: 0 0 14px var(--green); }
+.bt-meter { display: flex; flex-direction: column; gap: 0.5rem; }
+.bt-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+#bt-stage { margin: 0; font-size: 0.95rem; font-weight: 600; }
+#bt-count { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; color: var(--slate); }
+.bt-track { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+#bt-bar { position: relative; display: block; height: 100%; overflow: hidden; background: var(--red); transform: scaleX(var(--p)); transform-origin: left; transition: transform 0.6s var(--ease), background 0.2s; }
+#bt-bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); animation: btSweep 1.4s var(--ease) infinite; } /* still working inside a stage */
+@keyframes btSweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+#boot.ready #bt-bar { background: var(--green); }
+#boot.ready #bt-bar::after { animation: none; opacity: 0; }
+.bt-mark { position: relative; justify-self: center; width: min(100%, 640px, 70vh); }
+.bt-mark svg { display: block; width: 100%; height: auto; overflow: visible; }
+.bt-mark > svg path { fill: var(--carbon); stroke: var(--line); stroke-width: 0.15; }
+.bt-fill { position: absolute; inset: 0; clip-path: polygon(0 0, calc(27% + 70% * var(--p)) 0, calc(3% + 70% * var(--p)) 100%, 0 100%); /* cut on the mark's own slant */ transition: clip-path 0.6s var(--ease); }
+.bt-fill path { fill: var(--red); }
+#boot.ready .bt-fill path { fill: var(--green); transition: fill 0.2s; }
+@media (max-width: 1023px) {
+    #boot { grid-template-columns: 1fr; align-content: center; }
+    .bt-mark { display: none; } /* the brand above already carries the mark */
+}
+@media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-fill, .bt-pod i { transition: none; } #bt-bar::after { animation: none; opacity: 0; } }
 /* Race control: the FIA-style board (stays up while it applies) and its messages */
 #rc-board { position: absolute; top: calc(var(--pad) + 0.5em); left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; align-items: center;
     padding: 0.35em 1.4em; border-radius: 0.25em; box-shadow: var(--lift); background: var(--tone, #f5c400); color: #111; }

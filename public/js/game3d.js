@@ -690,16 +690,20 @@ function boot(n, stage) {
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready') || n <= bootAt) return;
     bootAt = n;
-    el.querySelectorAll('.bt-gantry i').forEach((i, k) => i.classList.toggle('on', k < n));
-    document.getElementById('bt-bar').style.transform = `scaleX(${n / 5})`;
+    bootShow(el, n, stage);
+}
+function bootShow(el, n, stage) { // the pods, the percentage, the meter and the big mark's fill (--p)
+    el.querySelectorAll('.bt-pod').forEach((p, k) => p.classList.toggle('on', k < n));
+    el.style.setProperty('--p', n / 5);
+    document.getElementById('bt-pct').textContent = `${n * 20}%`;
+    document.getElementById('bt-count').textContent = `${n} / 5`;
     document.getElementById('bt-stage').textContent = stage;
 }
 function bootDone() {
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready')) return;
     el.classList.add('ready');
-    document.getElementById('bt-bar').style.transform = 'scaleX(1)';
-    document.getElementById('bt-stage').textContent = 'Ready';
+    bootShow(el, 5, 'Ready');
     setTimeout(() => el.classList.add('out'), 350);
     setTimeout(() => el.remove(), 900);
 }
