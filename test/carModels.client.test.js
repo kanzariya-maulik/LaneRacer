@@ -14,8 +14,6 @@ const FRAME = { wheelW: { front: 0.337, rear: 0.407 }, frontZ: 1.67, rearZ: -1.5
 const OPEN = { Aero_RearTop: 0.52, Aero_RearMid: 0.26, Aero_FrontUpper_L: 0.24, Aero_FrontUpper_R: 0.24, Aero_FrontLower_L: 0.17, Aero_FrontLower_R: 0.17 }; // build26.mjs OPEN_RAD
 const AERO = Object.keys(OPEN);
 function fakeBody(drop = null) { // drop: a node name left out (as a broken export would)
-    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
-    const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
     const nodes = [{ name: 'Car26', children: [], extras: FRAME }, { name: 'Body_Static', mesh: 0 }, { name: 'Lights', mesh: 2 }];
     nodes[0].children.push(1, 2);
     const add = (n, mesh = 0) => { const i = nodes.length; nodes.push({ ...n, children: [i + 1] }, { name: `${n.name}Mesh`, mesh }); nodes[0].children.push(i); };
@@ -26,10 +24,16 @@ function fakeBody(drop = null) { // drop: a node name left out (as a broken expo
         nodes.push({ name: `Corner_${c}`, translation: [x, 0.3537, z], children: [i + 1] }, { name: `Spin_${c}`, children: [i + 2] }, { name: `TyreBand_${c}`, mesh: 1 });
         nodes[0].children.push(i);
     }
+    return glb(nodes, ['Livery_Primary', 'Tyre_Band', 'Light_Rear']);
+}
+// A GLB of one-triangle meshes, one per material (mesh i uses material i)
+function glb(nodes, materials) {
+    const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
+    const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
     const json = Buffer.from(JSON.stringify({
         asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes,
-        meshes: [0, 1, 2].map((material) => ({ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material }] })),
-        materials: [{ name: 'Livery_Primary' }, { name: 'Tyre_Band' }, { name: 'Light_Rear' }],
+        meshes: materials.map((_, material) => ({ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material }] })),
+        materials: materials.map((name) => ({ name })),
         buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 6 }],
         accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
     }));
@@ -47,6 +51,7 @@ const sheets = (key, levels = ['far', 'near']) => { for (const l of levels) { fi
 before(async () => {
     files.set('models/car26.glb', fakeBody());
     files.set('models/car26_lod1.glb', fakeBody());
+    files.set('models/helmet.glb', glb([{ name: 'Helmet', children: [1, 2] }, { name: 'helmet', mesh: 0 }, { name: 'shoulders', mesh: 1 }], ['helmet_paint', 'suit']));
     globalThis.fetch = async (url) => {
         fetched.push(String(url));
         const b = files.get(String(url));
@@ -77,6 +82,7 @@ test('carModels: one shared body, a sheet per car (team + seat), frame from the 
     assert.notStrictEqual(a.paint.near, b.paint.near, 'each car its own paint');
     assert.notStrictEqual(a.paint.near.albedoTexture, b.paint.near.albedoTexture, 'each car its own sheet');
     assert.ok(a.paint.near.metallicTexture, 'metal / roughness sheet on');
+    assert.strictEqual(a.paint.near.environmentIntensity, 0.6, 'the sky softened in the gloss (black panels read black, not navy)');
     assert.strictEqual(a.teamId, 'mclaren');
     assert.strictEqual(fetched.filter((u) => u === C.BODY_URL).length, 1, 'the body downloaded once');
     for (const u of [C.liveryUrl('mclaren-81', 'near'), C.liveryUrl('mclaren-81', 'far'), C.mrUrl('mclaren-81', 'near'), C.mrUrl('mclaren-81', 'far')]) assert.ok(fetched.slice(n).includes(u), u);
@@ -93,6 +99,7 @@ test('carModels: a car whose sheet is missing drives in plain paint, its team-ma
     assert.ok(b, 'missing sheet: still the real body');
     assert.strictEqual(b.paint.near.albedoTexture, null, 'no sheet');
     assert.ok(b.paint.near.albedoColor.r > b.paint.near.albedoColor.g, 'plain paint in the team colour (Ferrari red)');
+    assert.ok(b.paint.near.metallic === 0 && b.paint.near.roughness === 0.4, 'satin, not the factors of 1 the sheet multiplies (dark metal)');
 });
 
 test('carModels: a lone driver downloads only seat 1\'s sheet', () => {
@@ -110,7 +117,7 @@ test('carsReady: every grid car in (or known missing) and the helmet settled', a
     assert.strictEqual(R.carsReady(c2, ['testteam-1']), false, 'nothing asked for yet');
     await C.loadCar(s2, 'testteam-1');
     assert.strictEqual(R.carsReady(c2, ['testteam-1']), false, 'the parts still to come');
-    assert.strictEqual(await C.loadParts(s2), null, 'no helmet.glb here');
+    assert.ok(await C.loadParts(s2), 'the helmet');
     assert.strictEqual(R.carsReady(c2, ['testteam-1']), true);
     s2.dispose();
 });
@@ -137,6 +144,23 @@ test('cars: the body sits on its own frame: wheelbase centred, ground at 0', asy
     assert.ok(Math.abs(root.position.y + 0.02) < 1e-9, `the body's ground (y 0.02) at 0: y ${root.position.y}`);
     assert.ok(car.radius.every((r) => r === FRAME.wheelR));
     R.dropCar(car);
+});
+
+test('cars: the driver\'s helmet sits at the head marker, wherever the car is', async () => {
+    const { Scene } = await import('@babylonjs/core/scene.js');
+    const s2 = new Scene(scene.getEngine()), c2 = { ...ctx, scene: s2 };
+    try {
+        await Promise.all([C.loadParts(s2), C.loadCar(s2, 'testteam-1')]);
+        const car = R.makeCar(c2, 'h', 'testteam', { name: 'H' });
+        R.updateCar(c2, car, { x: 120, y: -40, h: 3, angle: 1, speed: 0 }, 0.1);
+        assert.ok(car.driver, 'a driver');
+        const helmet = car.driver.getChildMeshes().find((m) => m.name === 'helmet');
+        car.model.computeWorldMatrix(true); helmet.computeWorldMatrix(true);
+        const V = car.root.position.constructor, at = V.TransformCoordinates(helmet.getAbsolutePosition(), car.model.getWorldMatrix().clone().invert());
+        const [x, y, z] = FRAME.head; // car frame (x forward, y left, z up) -> model (x, z up, -y)
+        assert.ok(Math.abs(at.x - x) < 1e-3 && Math.abs(at.y - z) < 1e-3 && Math.abs(at.z + y) < 1e-3, `helmet at ${at.x.toFixed(3)}, ${at.y.toFixed(3)}, ${at.z.toFixed(3)} (car frame), head ${FRAME.head}`);
+        R.dropCar(car);
+    } finally { s2.dispose(); }
 });
 
 test('cars: Low draws only the far level for other cars, the full one for your own', () => {

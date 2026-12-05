@@ -59,3 +59,9 @@ test('wheel pivots and sizes: 720 mm tyres, 305 mm front and 405 mm rear, where 
     assert.deepStrictEqual(Shape.WHEELS.wheel_FL, [1.60, 0.80, 0.305]);
     assert.deepStrictEqual(Shape.WHEELS.wheel_RR, [-1.85, -0.78, 0.405]);
 });
+
+test('the loading screen credits the car the game draws (models.json car26), not the dropped 2023 body', () => {
+    const html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8'), car = require('../scripts/cars/models.json').car26;
+    assert.ok(!/Redgrund/.test(html), 'no 2023 car credit');
+    assert.ok(html.includes(`F1 cars by <b>${car.author}</b>`), `credits ${car.author}`);
+});

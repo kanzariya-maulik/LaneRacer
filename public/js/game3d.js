@@ -592,10 +592,9 @@ function updateCars(dt) {
         updateCar(carCtx, car, P, dt);
         if (rubber) skidMarks(rubber.layer, car, s, dt);
         // the cockpit eye is inside the helmet; T-cam looks over its top, as on TV
-        // (and the cockpit draws its own steering wheel, with the gear and speed display: the model's one hides)
-        const inside = car === onboardCar && activeView === 'cockpit';
-        car.driver?.setEnabled(!inside);
-        car.steeringWheel?.node.setEnabled(!inside);
+        car.driver?.setEnabled(!(car === onboardCar && activeView === 'cockpit'));
+        // both onboard views draw their own steering wheel (with the gear and speed display): the model's one hides
+        car.steeringWheel?.node.setEnabled(!(car === onboardCar && onboard(activeView)));
         setGhost(car, !!s.ghost && id !== clientState.me);
     }
 }
@@ -1475,7 +1474,7 @@ const fpsHist = []; let capWarned = false; // steady 30 fps = browser frame cap,
 let autoMs = 0, autoFrames = 0, autoDone = false; // auto-pick: frame time while driving
 const stats = new URLSearchParams(location.search).has('stats') ? Object.assign(document.createElement('div'), { id: 'stats' }) : null;
 if (stats) document.body.appendChild(stats);
-if (stats) window.lanraceDebug = { stage, engine, scene, camera, freeCam: false, setScale: (s) => stage.setRenderScale(s), setEffects: (fx) => stage.buildPost(fx), rubber: { layer: () => world?.rubber?.layer, rubberLevel } }; // ?stats=1: profiling / looking around from the console
+if (stats) window.lanraceDebug = { stage, engine, scene, camera, freeCam: false, setScale: (s) => stage.setRenderScale(s), setEffects: (fx) => stage.buildPost(fx), rubber: { layer: () => world?.rubber?.layer, rubberLevel }, get cars() { return cars; } }; // ?stats=1: profiling / looking around from the console
 
 // Sound + gear HUD: gearboxes for your car and every other car (cheap), audio frame in metres (track plane)
 const ownBox = new Gearbox(), remoteBoxes = new Map(), soundOthers = [];

@@ -20,7 +20,7 @@ export const NEAR_M = arg('--near', 0.0005); // absolute error, metres
 const FAR_M = arg('--far', 0.02);
 // texture sizes of the printed parts: half a texel of drift costs the whole error budget
 const PRINTED = { Livery_Primary: 8192, Tyre_Band: 2048, '2026 Pirelli slick rubber': 2048 };
-const NORMAL_WEIGHT = 0.01; // metres per unit of normal: about 1 degree of shading change per 0.2 mm
+const NORMAL_WEIGHT = arg('--nw', 0.05); // metres per unit of normal (0.01 left blotchy shading on curved panels: Task 9 renders)
 const STATIC_IN_FAR = ['Aero_RearMid', 'Aero_FrontUpper_L', 'Aero_FrontUpper_R', 'Aero_FrontLower_L', 'Aero_FrontLower_R'];
 
 // Seams and open edges locked, normals and UVs in the error (absolute, metres)
@@ -44,6 +44,35 @@ export function simplifyLocked(p, error) {
     compactPrimitive(p);
 }
 
+// Far: draw calls, not triangles, set the cost of a full grid (every other car on Low). Every plain part's material
+// becomes its average colour in the vertex colours of one shared paint (Far_Paint), so each moving node draws its livery,
+// its paint and (the body) its lights; the tyre lettering overlay goes (unreadable past 45 m)
+const FAR_KEEP = new Set(['Livery_Primary', 'Light_Rear']);
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+async function averageColour(m) {
+    const f = m.getBaseColorFactor(), t = m.getBaseColorTexture();
+    const c = t ? (await sharp(Buffer.from(t.getImage())).stats()).channels.slice(0, 3).map((ch) => linear(ch.mean / 255)) : [1, 1, 1];
+    return c.map((v, i) => v * f[i]);
+}
+async function foldPaint(doc) {
+    const root = doc.getRoot(), buffer = root.listBuffers()[0], colours = new Map();
+    const paint = doc.createMaterial('Far_Paint').setRoughnessFactor(0.6).setMetallicFactor(0).setDoubleSided(true); // thin wings seen from behind
+    for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) {
+        const m = p.getMaterial(), name = m?.getName();
+        if (FAR_KEEP.has(name)) { // nothing samples a second UV set, and the lights are plain colour: strip so the pieces join
+            for (const k of p.listSemantics()) if (!['POSITION', 'NORMAL', ...(name === 'Livery_Primary' ? ['TEXCOORD_0'] : [])].includes(k)) p.setAttribute(k, null);
+            continue;
+        }
+        if (name === 'Tyre_Band') { p.dispose(); continue; }
+        if (!colours.has(m)) colours.set(m, m ? await averageColour(m) : [0.5, 0.5, 0.5]);
+        const c = colours.get(m), n = p.getAttribute('POSITION').getCount(), rgba = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) rgba.set([c[0], c[1], c[2], 1], i * 4);
+        p.setAttribute('COLOR_0', doc.createAccessor().setType('VEC4').setArray(rgba).setBuffer(buffer));
+        for (const k of p.listSemantics()) if (!['POSITION', 'NORMAL', 'COLOR_0'].includes(k)) p.setAttribute(k, null);
+        p.setMaterial(paint);
+    }
+}
+
 async function level(io, far) {
     const doc = await io.read(path.join(ROOT, 'scripts/build/cars26/body_full.glb'));
     const root = doc.getRoot(), node = (n) => root.listNodes().find((x) => x.getName() === n);
@@ -57,7 +86,8 @@ async function level(io, far) {
         node('SteeringWheel').dispose();
         for (const p of body.listPrimitives()) if (p.getMaterial()?.getName() === 'Reference titanium fasteners') p.dispose(); // bolts: unseen from 45 m
         for (const m of root.listMaterials()) m.setExtension('KHR_materials_clearcoat', null);
-        await doc.transform(prune({ keepAttributes: true }), dedup({ keepUniqueNames: true }), join({ keepNamed: true }));
+        await foldPaint(doc);
+        await doc.transform(prune({ keepAttributes: true }), dedup({ keepUniqueNames: true }));
     }
     const budget = far ? FAR_M : NEAR_M;
     for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) {
@@ -68,6 +98,7 @@ async function level(io, far) {
         } else simplifyLocked(p, budget);
         if (p.getIndices().getCount() === 0) p.dispose(); // a part smaller than the error (a bolt seen from 45 m) is gone
     }
+    if (far) await doc.transform(join({ keepNamed: true })); // after simplifying: each part kept its own error scale
     await doc.transform(
         prune({ keepAttributes: true }),
         textureCompress({ encoder: sharp, targetFormat: 'webp', quality: 92, resize: far ? [512, 512] : [2048, 2048] }),

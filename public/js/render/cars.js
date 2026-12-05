@@ -190,7 +190,8 @@ function driver(ctx, car, model) {
     node.parent = model;
     node.position.set(...toThree(car.asset.head));
     const made = car.parts.helmet.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true }), top = made.rootNodes[0];
-    for (const n of ['helmet', 'shoulders']) top.getDescendants(false, (d) => d.name === n)[0]?.setParent(node, true, true);
+    // their own transforms under the head marker (setParent kept their world place: the car's origin, inside the floor)
+    for (const n of ['helmet', 'shoulders']) { const m = top.getDescendants(false, (d) => d.name === n)[0]; if (m) m.parent = node; }
     top.dispose();
     c.paint ||= new Map();
     for (const m of node.getChildMeshes(false)) {

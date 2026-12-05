@@ -85,13 +85,14 @@ function paint(container, key, level, colour, mr) {
     const m = container.materials.find((x) => x.name === 'Livery_Primary').clone(`livery ${key} ${level}`), team = TEAMS.find((t) => t.id === teamOf(key));
     m.albedoTexture = colour;
     m.albedoColor = colour ? Color3.White() : Color3.FromHexString(team?.chatColor || '#888888').toLinearSpace();
-    setMr(m, mr);
+    if (mr) setMr(m, mr);
+    else Object.assign(m, { metallic: 0, roughness: 0.4 }); // the file's factors (1, 1) only scale the sheet: alone, dark metal
     if (m.clearCoat?.isEnabled && teamOf(key) === 'cadillac') m.clearCoat.roughness = 0.4;
+    m.environmentIntensity = 0.6; // the game's blue sky in the owner's gloss turned black panels navy (Task 9 renders)
     return m;
 }
 // glTF metal / roughness: roughness in green, metal in blue
 function setMr(m, tex) {
-    if (!tex) return;
     Object.assign(m, { metallicTexture: tex, useRoughnessFromMetallicTextureAlpha: false, useRoughnessFromMetallicTextureGreen: true, useMetallnessFromMetallicTextureBlue: true });
 }
 

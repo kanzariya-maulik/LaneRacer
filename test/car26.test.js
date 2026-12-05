@@ -90,7 +90,7 @@ test('car26: the far level keeps the corners, the rear top flap and the lights; 
     const near = readGlb(NEAR), far = readGlb(FAR), mats = (G) => new Set(G.json.materials.map((m) => m.name));
     for (const n of [...CORNERS.flatMap((c) => [`Corner_${c}`, `Spin_${c}`]), ...AERO, 'SteeringWheel']) assert.ok(near.nodes.has(n), `near: ${n}`);
     for (const n of [...CORNERS.flatMap((c) => [`Corner_${c}`, `Spin_${c}`]), 'Aero_RearTop']) assert.ok(far.nodes.has(n), `far: ${n}`);
-    for (const G of [near, far]) for (const m of ['Livery_Primary', 'Tyre_Band', 'Light_Rear']) assert.ok(mats(G).has(m), m);
+    for (const m of ['Livery_Primary', 'Tyre_Band', 'Light_Rear']) assert.ok(mats(near).has(m), m);
     assert.ok(!far.nodes.has('SteeringWheel'), 'far: no steering wheel');
 });
 
@@ -125,4 +125,14 @@ test('car26: the near simplification keeps every livery border edge (open edges 
         checked += before.size;
     }
     assert.ok(checked > 10000, `${checked} border edges checked`);
+});
+
+// The far level is what every other car draws on Low (and past 45 m on every level): its draw calls, not its triangles,
+// set the cost of a full grid. The old far body drew 12 pieces; the plain parts fold into one vertex-coloured paint
+test('car26: the far level draws few pieces: the livery, the lights and one vertex-coloured paint per moving part', () => {
+    const far = readGlb(FAR), drawn = far.json.nodes.filter((n) => n.mesh !== undefined).reduce((k, n) => k + far.json.meshes[n.mesh].primitives.length, 0);
+    assert.ok(drawn <= 12, `far: ${drawn} draws per car (the 2023 car: 12)`);
+    assert.deepStrictEqual(new Set(far.json.materials.map((m) => m.name)), new Set(['Livery_Primary', 'Light_Rear', 'Far_Paint']));
+    const paint = far.json.materials.findIndex((m) => m.name === 'Far_Paint');
+    assert.ok(far.json.meshes.flatMap((m) => m.primitives).filter((p) => p.material === paint).every((p) => p.attributes.COLOR_0 !== undefined), 'the paint is in the vertex colours');
 });
