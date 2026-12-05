@@ -39,15 +39,14 @@ function curvatureOf(track) {
     }));
 }
 
-// The braking safety net, the one help every player's car has: it never drives the corner for the driver. It acts only
-// when the speed the car carries is over `trigger` × the most the braking reach allows (the speed from which the tyres
-// can still make the next corner's limit), and then brakes, with `margin` of the braking grip. At or under that speed it
-// leaves the pedals alone: no lift, no easing mid-corner. A driver who never brakes still gets round (test/help.test.js)
-// but is slower than one who brakes at the limit.
-// Attacking (car.attack: a car just ahead, the driver beside it, set by the server): later braking, on more of the braking
-// grip, against the grip model's corner speeds (the inside line's).
-const NET = { trigger: 1.0, margin: 0.45 };
-const ATTACK_MARGIN = 0.6;
+// The braking safety net, the one help every player's car has. It never touches a driver who can still make the next
+// corner: it engages only when the braking the corner needs (to reach AIM x its limit speed) is over `trigger` of the
+// braking grip the tyres have now (`margin` of the grip is planned with: all of it). Then it brakes flat out and cuts the
+// throttle, never less brake than the driver's, and never lifts or eases otherwise. A driver who never brakes still gets
+// round (test/help.test.js) but is slower than one who brakes at the limit.
+// Attacking (car.attack: a car just ahead, the driver beside it, set by the server): later braking: it engages only when the corner
+// needs all of the braking grip
+const NET = { trigger: 0.9, margin: 1.0, aim: 1.0 }; // aim: the share of the corner's limit speed it brakes down to
 const LOOK_EXTRA_M = 30;
 const PTS = []; // brakeAssist's scratch points, reused (one call at a time)
 
@@ -56,13 +55,13 @@ function brakeAssist(car, input, track, near) {
     const { path, cum, scale } = track, model = track.helpLimit || track.lineLimit;
     const v = car.speed / scale;
     if (v < 5 || input.brake >= 1) return input;
-    const margin = car.attack ? ATTACK_MARGIN : NET.margin;
-    const tyre = car.tyreGrip ?? 1, mu = C.MU * tyre, corner = Math.sqrt(tyre);
+    const margin = NET.margin, trigger = car.attack ? 1 : NET.trigger; // attacking: engages only when the corner needs all the grip
+    const tyre = car.tyreGrip ?? 1, mu = C.MU * tyre, corner = NET.aim * Math.sqrt(tyre);
     const reach = (v * v) / (2 * margin * mu * C.G) + LOOK_EXTRA_M;
     const n = path.length, total = cum[n];
     const here = cum[near.i] + near.t * (cum[near.i + 1] - cum[near.i]);
     const pts = PTS, kappa = curvatureOf(track); // the points within the braking reach: { d (m ahead), s (target), full (limit), k (1/R) }
-    let used = 0;
+    let used = 0
     for (let k = 1; k <= n; k++) {
         const j = (near.i + k) % n;
         const d = ((((cum[j] - here) % total) + total) % total) / scale;
@@ -90,10 +89,10 @@ function brakeAssist(car, input, track, near) {
     }
     if (used && Number.isFinite(pts[0].E)) { // from here to the first: brake when the car carries more than the tyres (here:
         // already cornering, the car has that much less to brake with) let it shed by the first point, by the trigger
-        const N = pts[0], allowed = Math.sqrt(N.E * N.E + 2 * decel(N.E, N, car.latUse || 0) * Math.max(N.d, 1));
-        if (v > NET.trigger * allowed) return { throttle: 0, brake: 1, steer: input.steer };
+        const N = pts[0], need = (v * v - N.E * N.E) / (2 * Math.max(N.d, 1)), grip = decel(N.E, N, car.latUse || 0);
+        if (need > trigger * grip) return { throttle: 0, brake: 1, steer: input.steer }; // only ever more brake than the driver's
     }
     return input;
 }
 
-export { DOWN, MAX_SAFE, NET, ATTACK_MARGIN, safeSpeeds, brakeAssist };
+export { DOWN, MAX_SAFE, NET, safeSpeeds, brakeAssist };

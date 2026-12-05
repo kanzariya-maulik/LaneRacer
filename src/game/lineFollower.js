@@ -29,7 +29,6 @@ function driveLap(track, assist, { driver = 'limit', aim = 1.0, offsetM = 0, wor
         { maxLaps: flying ? 2 : 1, qualifying: false, tyreWear: worn }, () => {});
     g.frozen = false;
     const p = g.players.a;
-    if (driver === 'limit') p.helpOff = true; // the yardstick: a driver at the limit, without the safety net
     const d2 = (i) => (L[i].x - p.x) ** 2 + (L[i].y - p.y) ** 2;
     // Distance to the line itself (the segments either side of point i), not to its points: they're ~10 m apart
     const seg = (a, b) => { const ex = L[b].x - L[a].x, ey = L[b].y - L[a].y, u = Math.max(0, Math.min(1, ((p.x - L[a].x) * ex + (p.y - L[a].y) * ey) / Math.max(1e-9, ex * ex + ey * ey)));
