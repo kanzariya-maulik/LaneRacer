@@ -172,7 +172,11 @@ async function main() {
     const take = (name) => { const p = parts.get(name); if (!p) throw new Error(`source: no ${name}`); parts.delete(name); return p; };
 
     // Livery: one material for all ten panels, its UVs into the sheet
-    const livery = srcMaterials[4].clone().setName('Livery_Primary').setBaseColorTexture(null).setMetallicRoughnessTexture(null);
+    // its textures are each car's sheets, set at load (render/carModels.js); a white placeholder in the file keeps its
+    // UVs in use for every tool (prune drops texture coordinates no texture reads)
+    const placeholder = doc.createTexture('livery placeholder').setMimeType('image/png')
+        .setImage(await sharp({ create: { width: 4, height: 4, channels: 3, background: '#ffffff' } }).png().toBuffer());
+    const livery = srcMaterials[4].clone().setName('Livery_Primary').setBaseColorTexture(placeholder).setMetallicRoughnessTexture(null);
     const blocks = [], moves = []; // moves: per panel primitive, its islands' block offsets
     for (const prims of parts.values()) for (const p of prims) {
         const i = srcMaterials.indexOf(p.getMaterial());
@@ -307,7 +311,7 @@ async function main() {
     for (const n of root.listNodes()) if (n !== car && !car.listChildren().includes(n) && !n.listParents().some((p) => p.propertyType === 'Node')) n.dispose();
     car.setExtras(frame);
     scene.addChild(car);
-    await doc.transform(prune(), dedup({ keepUniqueNames: true }), join({ keepNamed: true }), prune());
+    await doc.transform(prune({ keepAttributes: true }), dedup({ keepUniqueNames: true }), join({ keepNamed: true }), prune({ keepAttributes: true }));
 
     fs.mkdirSync(STAGE, { recursive: true });
     await io.write(path.join(STAGE, 'body_full.glb'), doc);
