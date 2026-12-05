@@ -5,7 +5,6 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const TEAMS = require('../public/teams.json').map((t) => t.id);
 const models = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/cars/models.json'), 'utf8'));
 const LICENCES = ['CC Attribution', 'CC Attribution-NonCommercial', 'CC Attribution-NonCommercial-ShareAlike'];
 
@@ -20,36 +19,7 @@ test('models.json: the 2026 car is the owner\'s own work; the parts are free Ske
     }
 });
 
-// A built car (scripts/cars/build.py): markers, budgets, real proportions in the game's car frame. glTF is y up:
-// glTF (x, y, z) = car frame (x forward, z up, -y left) → car (x, -z, y)
 const { readGlb } = require('../scripts/cars/glb.cjs');
-const WHEEL_NAMES = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
-function checkCar(team) {
-    const file = path.join(ROOT, 'public/models/cars', `${team}.glb`);
-    assert.ok(fs.existsSync(file), `${team}.glb missing`);
-    const G = readGlb(file), car = (name) => { const t = G.nodes.get(name).translation; return [t[0], -t[2], t[1]]; };
-    for (const n of ['lod_near', 'lod_far', ...WHEEL_NAMES, 'eye', 'wheel_pos', 'head']) assert.ok(G.nodes.has(n), `${team}: node ${n}`);
-    assert.ok(G.triangles('lod_near') <= 60000, `${team}: near ${G.triangles('lod_near')} triangles`);
-    assert.ok(G.triangles('lod_far') <= 10000, `${team}: far ${G.triangles('lod_far')} triangles`);
-    const [FL, FR, RL, RR] = WHEEL_NAMES.map(car);
-    const base = (FL[0] + FR[0]) / 2 - (RL[0] + RR[0]) / 2, track = Math.abs(FL[1] - FR[1]);
-    assert.ok(base >= 3.3 && base <= 3.75, `${team}: wheelbase ${base.toFixed(2)} m`);
-    assert.ok(track >= 1.4 && track <= 1.75, `${team}: track ${track.toFixed(2)} m`);
-    for (const w of WHEEL_NAMES) {
-        const r = G.nodes.get(w).extras.radius;
-        assert.ok(r > 0.3 && r < 0.4, `${team}: ${w} radius ${r}`);
-        const wd = G.nodes.get(w).extras.width; // the whole tyre (a model can split it into sidewall halves)
-        assert.ok(wd > 0.25 && wd < 0.5, `${team}: ${w} width ${wd}`);
-        assert.ok(Math.abs(car(w)[2] - r) < 0.02, `${team}: ${w} centre ${car(w)[2].toFixed(3)} m high, radius ${r}`);
-    }
-    const b = G.bounds('lod_near'), len = b.max[0] - b.min[0];
-    assert.ok(len >= 4.9 && len <= 5.8, `${team}: ${len.toFixed(2)} m long`);
-    const eye = car('eye');
-    assert.ok(eye[0] < FL[0] && eye[2] > 0.7 && Math.abs(eye[1]) < 0.1, `${team}: eye at ${eye.map((v) => v.toFixed(2))}`);
-    assert.ok(G.bytes <= 8e6, `${team}: ${(G.bytes / 1e6).toFixed(1)} MB`);
-}
-
-for (const team of TEAMS) test(`${team}: markers, budgets and real proportions`, () => checkCar(team));
 
 test('every model together stays under 80 MB', () => {
     const size = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((s, e) => s + (e.isDirectory() ? size(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0);
@@ -87,39 +57,26 @@ test('credits.json lists exactly the models used, each with name, author, licenc
     }
 });
 
-// The shared car every team drives (downforce-web's MCL60 body, models/f1car.glb + its far LOD) and the team liveries
-// baked onto it (scripts/cars/bake_liveries.py)
-test('shared body: real size, its own wheels with the cover and nut outside on both sides, the DRS flap; light', () => {
-    for (const [file, maxTris, maxMb] of [['f1car.glb', 80000, 1.5], ['f1car_lod1.glb', 6000, 0.25]]) {
-        const G = readGlb(path.join(ROOT, 'public/models', file)), n = (k) => G.nodes.get(k);
-        assert.ok(G.bytes / 1e6 <= maxMb, `${file}: ${(G.bytes / 1e6).toFixed(2)} MB`);
-        assert.ok(G.triangles('F1Car') <= maxTris, `${file}: ${G.triangles('F1Car')} triangles`);
-        assert.ok((G.json.extensionsUsed || []).includes('EXT_meshopt_compression'), `${file}: meshopt`);
-        assert.ok(n('DRS_Flap') && n('DRS_FlapMesh'), `${file}: DRS flap`);
-        assert.ok(G.json.materials.some((m) => m.name === 'Livery_Primary'), `${file}: the livery material`);
-        for (const c of ['FL', 'FR', 'RL', 'RR']) {
-            const corner = n(`Corner_${c}`).translation, left = c.endsWith('L');
-            assert.ok(n(`Spin_${c}`), `${file}: Spin_${c}`);
-            assert.ok(Math.abs(Math.abs(corner[0]) - 0.806) < 0.01 && (corner[0] > 0) === left, `${file}: ${c} track (x is the driver's left)`);
-            assert.ok(Math.abs(corner[1] - (0.36 - 0.03 / 0.62)) < 0.01, `${file}: ${c} hub at the tyre radius over the ground`);
+// Every driver's livery sheets (scripts/cars/liveries26.mjs): colour and metal / roughness at the three levels the
+// game loads (render/carModels.js), named by the car's key (team and driver number, as carKey writes it)
+const TEAM_LIST = require('../public/teams.json');
+const SHEETS = { own: [8192, 4096], near: [2896, 1448], far: [1448, 724] };
+test('liveries26: every driver\'s sheets at their sizes (webp; the own colour sheet lossless)', async () => {
+    const sharp = require('sharp');
+    for (const t of TEAM_LIST) for (const d of t.drivers) for (const [level, [w, h]] of Object.entries(SHEETS)) {
+        const key = `${t.id}-${d.number}`;
+        for (const [file, size] of [[`${key}_${level}.webp`, [w, h]], [`${key}_mr_${level}.webp`, [w / 2, h / 2]]]) {
+            const f = path.join(ROOT, 'public/models/liveries26', file);
+            assert.ok(fs.existsSync(f), file);
+            const m = await sharp(f).metadata();
+            assert.deepStrictEqual([m.format, m.width, m.height], ['webp', ...size], file);
         }
-        const wb = n('Corner_FL').translation[2] - n('Corner_RL').translation[2];
-        assert.ok(Math.abs(wb - 3.596) < 0.01, `${file}: wheelbase ${wb}`);
+        if (level === 'own') assert.strictEqual(fs.readFileSync(path.join(ROOT, 'public/models/liveries26', `${key}_own.webp`)).toString('ascii', 12, 16), 'VP8L', `${key}: lossless`);
     }
-    const G = readGlb(path.join(ROOT, 'public/models/f1car.glb'));
-    for (const c of ['FL', 'FR', 'RL', 'RR']) { // the wheel nut sits outboard of the hub: the outer face out on both sides
-        const nut = G.json.nodes[G.nodes.get(`Nut_${c}`).index].translation[0];
-        assert.ok(c.endsWith('L') ? nut > 0.1 : nut < -0.1, `Nut_${c} outboard (${nut})`);
-    }
-    const b = G.bounds('Body_Static'), len = b.max[2] - b.min[2];
-    assert.ok(Math.abs(len - 5.6) < 0.1, `length ${len.toFixed(2)} m`);
 });
 
-test('liveries: every team baked at 4096, 2048 and 1024 px (webp)', () => {
-    for (const team of TEAMS) for (const px of [4096, 2048, 1024]) {
-        const f = path.join(ROOT, 'public/models/liveries', `${team}_${px}.webp`);
-        assert.ok(fs.existsSync(f), `${team}_${px}.webp`);
-        const b = fs.readFileSync(f);
-        assert.strictEqual(b.toString('ascii', 8, 12), 'WEBP', `${team}_${px}: webp`);
-    }
+test('the 2023 body, team models and liveries are gone', () => {
+    for (const f of ['f1car.glb', 'f1car_lod1.glb', 'cars', 'liveries']) assert.ok(!fs.existsSync(path.join(ROOT, 'public/models', f)), f);
+    const thumbs = fs.readdirSync(path.join(ROOT, 'public/liveries')).map((f) => f.replace('-thumb.png', '')).sort();
+    assert.deepStrictEqual(thumbs, TEAM_LIST.map((t) => t.id).sort(), 'a thumbnail per 2026 team, no others');
 });

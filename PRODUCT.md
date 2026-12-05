@@ -40,7 +40,7 @@ The host's laptop is the server; the lobby is the paddock where the group gather
 - Real F1 2023 team names, team colours and car names (RB19 etc.) are used as game content.
 
 ## Evidence on Hand
-- Team data: `public/teams.json`; car models: `public/models/cars/*.glb`; liveries: `public/liveries/`.
+- Team data: `public/teams.json`; car model: `public/models/car26.glb` (one shared 2026 body); liveries: `public/models/liveries26/` (a sheet per driver).
 - 14 circuits with real layouts (`setting-track` options in `public/index.html`).
 - No screenshots, trailers or marketing assets exist; nothing to fabricate.
 

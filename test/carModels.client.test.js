@@ -1,29 +1,34 @@
-// The real car (render/carModels.js, render/cars.js), headless under Babylon's NullEngine: the shared body is parsed once
-// per scene for every team (downloaded once a page), readiness waits for every grid
-// team and the parts, a team's cars share their materials (ghosting is per mesh), the DRS flap follows the car's DRS
-// state, and the tyre band its compound
+// The real car (render/carModels.js, render/cars.js), headless under Babylon's NullEngine: the shared 2026 body is parsed
+// once per scene for every car (downloaded once a page), each car painted with its own sheet (team and seat), readiness
+// waits for every grid car and the parts, a car's paint is shared by its copies (ghosting is per mesh), the rear flap
+// follows the car's DRS state, and the tyre band its compound
 const { test, before } = require('node:test');
 const assert = require('node:assert');
 let C, R, F, scene, ctx;
 const files = new Map(), fetched = [];
 
-// A minimal shared body as downforce-web's build writes it (glTF y up, z forward, x the driver's left): the body, four
-// corners with a spinning tyre band each, the DRS flap. One triangle per mesh; the same file serves as the far LOD
+// A minimal 2026 body as scripts/cars/build26.mjs writes it (glTF y up, z forward, x the driver's left): root Car26 with
+// its frame in extras, the static body, four corners with a spinning tyre band each, the six aero flaps, the steering
+// wheel and the rear light. One triangle per mesh; the same file serves as the far level
+const FRAME = { wheelW: { front: 0.337, rear: 0.407 }, frontZ: 1.67, rearZ: -1.57, groundY: 0.02, wheelR: 0.3537, eye: [0.44, 0, 0.74], head: [0.05, 0, 0.8], wheelPos: [0.44, 0, 0.52] };
+const AERO = ['Aero_RearTop', 'Aero_RearMid', 'Aero_FrontUpper_L', 'Aero_FrontUpper_R', 'Aero_FrontLower_L', 'Aero_FrontLower_R'];
 function fakeBody(drop = null) { // drop: a node name left out (as a broken export would)
     const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
     const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
-    const nodes = [{ name: 'F1Car', children: [] }, { name: 'Body_Static', mesh: 0 }, { name: drop === 'DRS_Flap' ? 'Gone' : 'DRS_Flap', translation: [0, 0.88, -1.98], children: [] }, { name: 'DRS_FlapMesh', mesh: 0 }];
+    const nodes = [{ name: 'Car26', children: [], extras: FRAME }, { name: 'Body_Static', mesh: 0 }, { name: 'Lights', mesh: 2 }];
     nodes[0].children.push(1, 2);
-    nodes[2].children.push(3);
-    for (const [c, x, z] of [['FL', 0.806, 2.161], ['FR', -0.806, 2.161], ['RL', 0.806, -1.435], ['RR', -0.806, -1.435]]) {
+    const add = (n, mesh = 0) => { const i = nodes.length; nodes.push({ ...n, children: [i + 1] }, { name: `${n.name}Mesh`, mesh }); nodes[0].children.push(i); };
+    for (const a of AERO) add({ name: drop === a ? 'Gone' : a, translation: [0, 1.04, -2.255], extras: { openRad: 0.5 } });
+    add({ name: 'SteeringWheel', translation: [0, 0.55, 0.7], extras: { axis: [0, 0.55, -0.835] } });
+    for (const [c, x, z] of [['FL', 0.8, 1.67], ['FR', -0.8, 1.67], ['RL', 0.8, -1.67], ['RR', -0.8, -1.67]]) {
         const i = nodes.length;
-        nodes.push({ name: `Corner_${c}`, translation: [x, 0.312, z], children: [i + 1] }, { name: `Spin_${c}`, children: [i + 2] }, { name: `TyreBand_${c}`, mesh: 1 });
+        nodes.push({ name: `Corner_${c}`, translation: [x, 0.3537, z], children: [i + 1] }, { name: `Spin_${c}`, children: [i + 2] }, { name: `TyreBand_${c}`, mesh: 1 });
         nodes[0].children.push(i);
     }
     const json = Buffer.from(JSON.stringify({
         asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes,
-        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }, { primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 1 }] }],
-        materials: [{ name: 'Livery_Primary' }, { name: 'Tyre_Band' }],
+        meshes: [0, 1, 2].map((material) => ({ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material }] })),
+        materials: [{ name: 'Livery_Primary' }, { name: 'Tyre_Band' }, { name: 'Light_Rear' }],
         buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 6 }],
         accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }],
     }));
@@ -35,10 +40,12 @@ function fakeBody(drop = null) { // drop: a node name left out (as a broken expo
     const glb = Buffer.concat([head, jh, J, bh, B]);
     return glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length);
 }
+const IMAGE = () => new Uint8Array([82, 73, 70, 70]).buffer; // any bytes: the NullEngine "decodes" them
+const sheets = (key, levels = ['far', 'near']) => { for (const l of levels) { files.set(C.liveryUrl(key, l), IMAGE()); files.set(C.mrUrl(key, l), IMAGE()); } };
 
 before(async () => {
-    files.set('models/f1car.glb', fakeBody());
-    files.set('models/f1car_lod1.glb', fakeBody());
+    files.set('models/car26.glb', fakeBody());
+    files.set('models/car26_lod1.glb', fakeBody());
     globalThis.fetch = async (url) => {
         fetched.push(String(url));
         const b = files.get(String(url));
@@ -57,32 +64,61 @@ before(async () => {
     ctx = { scene, stage: null, sc: 6, Q: LEVELS.high, level: 'high', night: false };
 });
 
-test('carModels: one shared body for every team, markers in the car frame, the files a race downloads', async () => {
+test('carModels: one shared body, a sheet per car (team + seat), frame from the file', async () => {
+    assert.strictEqual(C.carKey('mclaren', 0), 'mclaren-1', 'seat 1: the team\'s first driver\'s number (teams.json)');
+    assert.strictEqual(C.carKey('mclaren', 1), 'mclaren-81');
+    assert.strictEqual(C.carKey('ferrari'), 'ferrari-16', 'no seat: seat 1');
+    sheets('mclaren-1'); sheets('mclaren-81');
     const n = fetched.length;
-    const a = await C.loadTeamCar(scene, 'testteam'), b = await C.loadTeamCar(scene, 'other');
-    assert.ok(a && b, 'a missing livery keeps the body in plain paint');
-    assert.strictEqual(a.container, b.container, 'one body for both teams');
-    assert.notStrictEqual(a.paint.near, b.paint.near, 'each team its own paint');
+    const a = await C.loadCar(scene, 'mclaren-1'), b = await C.loadCar(scene, 'mclaren-81');
+    assert.ok(a && b);
+    assert.strictEqual(a.container, b.container, 'one body for both cars');
+    assert.notStrictEqual(a.paint.near, b.paint.near, 'each car its own paint');
+    assert.notStrictEqual(a.paint.near.albedoTexture, b.paint.near.albedoTexture, 'each car its own sheet');
+    assert.ok(a.paint.near.metallicTexture, 'metal / roughness sheet on');
+    assert.strictEqual(a.teamId, 'mclaren');
     assert.strictEqual(fetched.filter((u) => u === C.BODY_URL).length, 1, 'the body downloaded once');
-    assert.ok(fetched.slice(n).includes(C.liveryUrl('testteam', 2048)) && fetched.slice(n).includes(C.liveryUrl('testteam', 1024)));
-    assert.ok(a.eye[2] > 0.6 && a.head && a.wheelPos, 'eye over the cockpit rim (x forward, y left, z up)');
-    assert.deepStrictEqual(C.carFiles(['x']), [C.BODY_URL, C.LOD_URL, C.HELMET_URL, C.liveryUrl('x', 1024), C.liveryUrl('x', 2048)]);
+    for (const u of [C.liveryUrl('mclaren-81', 'near'), C.liveryUrl('mclaren-81', 'far'), C.mrUrl('mclaren-81', 'near'), C.mrUrl('mclaren-81', 'far')]) assert.ok(fetched.slice(n).includes(u), u);
+    assert.strictEqual(a.frame.frontZ, 1.67, 'frame from the root\'s extras');
+    assert.strictEqual(a.frame.wheelR, 0.3537);
+    assert.deepStrictEqual([a.eye, a.head, a.wheelPos], [FRAME.eye, FRAME.head, FRAME.wheelPos], 'markers from the file');
+    assert.deepStrictEqual(C.carFiles(['mclaren-1']), [C.BODY_URL, C.LOD_URL, C.HELMET_URL, C.liveryUrl('mclaren-1', 'far'), C.liveryUrl('mclaren-1', 'near'), C.mrUrl('mclaren-1', 'far'), C.mrUrl('mclaren-1', 'near')]);
 });
 
-test('carsReady: every grid team in (or known missing) and the helmet settled', async () => {
+test('carModels: a car whose sheet is missing drives in plain paint, its team-mate keeps theirs', async () => {
+    sheets('ferrari-16');
+    const a = await C.loadCar(scene, 'ferrari-16'), b = await C.loadCar(scene, 'ferrari-44');
+    assert.ok(a.paint.near.albedoTexture && a.paint.far.albedoTexture, 'team-mate: their sheet');
+    assert.ok(b, 'missing sheet: still the real body');
+    assert.strictEqual(b.paint.near.albedoTexture, null, 'no sheet');
+    assert.ok(b.paint.near.albedoColor.r > b.paint.near.albedoColor.g, 'plain paint in the team colour (Ferrari red)');
+});
+
+test('carModels: a lone driver downloads only seat 1\'s sheet', () => {
+    const keys = C.gridKeys({ p1: { teamId: 'redbull', seat: 0 }, x: { teamId: null } });
+    assert.deepStrictEqual(keys, ['redbull-3']);
+    const urls = C.carFiles(keys);
+    assert.ok(urls.includes(C.liveryUrl('redbull-3', 'near')));
+    assert.ok(!urls.some((u) => u.includes('redbull-6')), 'not the team-mate\'s');
+    assert.deepStrictEqual(C.gridKeys({ a: { teamId: 'redbull', seat: 1 }, b: { teamId: 'redbull', seat: 0 }, c: { teamId: 'redbull', seat: 1 } }), ['redbull-6', 'redbull-3'], 'each car once');
+});
+
+test('carsReady: every grid car in (or known missing) and the helmet settled', async () => {
     const s2 = new scene.constructor(scene.getEngine());
     const c2 = { ...ctx, scene: s2 };
-    assert.strictEqual(R.carsReady(c2, ['testteam']), false, 'nothing asked for yet');
-    await C.loadTeamCar(s2, 'testteam');
-    assert.strictEqual(R.carsReady(c2, ['testteam']), false, 'the parts still to come');
+    assert.strictEqual(R.carsReady(c2, ['testteam-1']), false, 'nothing asked for yet');
+    await C.loadCar(s2, 'testteam-1');
+    assert.strictEqual(R.carsReady(c2, ['testteam-1']), false, 'the parts still to come');
     assert.strictEqual(await C.loadParts(s2), null, 'no helmet.glb here');
-    assert.strictEqual(R.carsReady(c2, ['testteam']), true);
+    assert.strictEqual(R.carsReady(c2, ['testteam-1']), true);
     s2.dispose();
 });
 
-test('cars: a team\'s cars share materials; a ghost is see-through per mesh, the other car stays solid', async () => {
-    const a = R.makeCar(ctx, 'a', 'testteam', { name: 'A' }), b = R.makeCar(ctx, 'b', 'testteam', { name: 'B' });
-    assert.ok(a.asset && a.meshes.length >= 1 && a.near && a.far, 'near model and far LOD');
+test('cars: a car\'s copies share materials; a ghost is see-through per mesh, the other car stays solid', async () => {
+    await C.loadCar(scene, C.carKey('testteam', 0));
+    const a = R.makeCar(ctx, 'a', 'testteam', { name: 'A' }), b = R.makeCar(ctx, 'b', 'testteam', { name: 'B', seat: 0 });
+    assert.strictEqual(a.key, 'testteam-1');
+    assert.ok(a.asset && a.meshes.length >= 1 && a.near && a.far, 'near model and far level');
     assert.deepStrictEqual(a.meshes.map((m) => m.material), b.meshes.map((m) => m.material), 'shared, not cloned per car');
     assert.ok(a.meshes.some((m) => m.material === a.asset.paint.near) && a.meshes.some((m) => m.material === a.asset.paint.far));
     R.setGhost(a, true);
@@ -93,7 +129,16 @@ test('cars: a team\'s cars share materials; a ghost is see-through per mesh, the
     R.dropCar(a); R.dropCar(b);
 });
 
-test('cars: Low draws only the far LOD for other cars, the full one for your own', () => {
+test('cars: the body sits on its own frame: wheelbase centred, ground at 0', async () => {
+    const car = R.makeCar(ctx, 'f', 'testteam', {});
+    const root = car.near.getChildren()[0];
+    assert.ok(Math.abs(root.position.x + 0.05) < 1e-9, `mid-wheelbase (z 0.05 in this body) at the origin: x ${root.position.x}`);
+    assert.ok(Math.abs(root.position.y + 0.02) < 1e-9, `the body's ground (y 0.02) at 0: y ${root.position.y}`);
+    assert.ok(car.radius.every((r) => r === FRAME.wheelR));
+    R.dropCar(car);
+});
+
+test('cars: Low draws only the far level for other cars, the full one for your own', () => {
     const low = { ...ctx, level: 'low', Q: { ...ctx.Q, shadows: 0 } };
     const other = R.makeCar(low, 'o', 'testteam', { name: 'O' }), own = R.makeCar(low, 'me', 'testteam');
     assert.ok(!other.near && other.far, 'other: far only');
@@ -102,11 +147,11 @@ test('cars: Low draws only the far LOD for other cars, the full one for your own
     R.dropCar(other); R.dropCar(own);
 });
 
-test('cars: the DRS flap opens in a quarter second with the car\'s DRS and closes again; the band shows the compound', () => {
+test('cars: the rear flap opens in a quarter second with the car\'s DRS and closes again; the band shows the compound', () => {
     const car = R.makeCar(ctx, 'd', 'testteam', { name: 'D' });
     const pose = { x: 0, y: 0, h: 0, angle: 0, speed: 0, drs: true };
     R.updateCar(ctx, car, pose, 0.1);
-    assert.ok(car.flaps.every((f) => f.rotation.x < -0.15 && f.rotation.x > -0.5), 'opening');
+    assert.ok(car.flaps.length && car.flaps.every((f) => f.rotation.x < -0.15 && f.rotation.x > -0.5), 'opening');
     R.updateCar(ctx, car, pose, 0.2);
     assert.ok(car.flaps.every((f) => Math.abs(f.rotation.x + 0.5) < 1e-9), 'open');
     R.updateCar(ctx, car, { ...pose, drs: false }, 0.3);
@@ -154,36 +199,48 @@ test('carFx: sparks skitter along the road, never through it; one glow material'
     at.dispose();
 });
 
-test('carModels: a livery texture decodes the bytes fetched once (a data: name), never a second download by url', async () => {
-    for (const px of [1024, 2048]) files.set(C.liveryUrl('sharp', px), new Uint8Array([82, 73, 70, 70]).buffer);
-    const a = await C.loadTeamCar(scene, 'sharp');
+test('carModels: a livery sheet decodes the bytes fetched once (a data: name), never a second download by url', async () => {
+    sheets('sharp-1');
+    const a = await C.loadCar(scene, 'sharp-1');
     const tex = a.paint.near.albedoTexture;
     assert.ok(tex, 'the livery loaded');
     assert.ok(tex.url.startsWith('data:'), `named data:<url> so Babylon uses the buffer (got ${tex.url})`);
-    assert.strictEqual(fetched.filter((u) => u === C.liveryUrl('sharp', 2048)).length, 1, 'fetched once');
+    assert.strictEqual(fetched.filter((u) => u === C.liveryUrl('sharp-1', 'near')).length, 1, 'fetched once');
 });
 
-test('carModels: a body without a part the cars need (DRS_Flap) is refused: the procedural car, not a crash', async () => {
-    const keep = files.get('models/f1car.glb');
-    files.set('models/f1car.glb', fakeBody('DRS_Flap'));
+test('carModels: a body without Aero_RearTop is refused: the procedural car, not a crash', async () => {
+    const keep = files.get('models/car26.glb');
+    files.set('models/car26.glb', fakeBody('Aero_RearTop'));
     try {
         const fresh = await import('../public/js/render/carModels.js?missing-part'); // its own download cache
         const { Scene } = await import('@babylonjs/core/scene.js');
         const s2 = new Scene(scene.getEngine());
-        assert.strictEqual(await fresh.loadTeamCar(s2, 'testteam'), null);
-        assert.strictEqual(fresh.teamAsset(s2, 'testteam'), null, 'settled as failed');
-    } finally { files.set('models/f1car.glb', keep); }
+        assert.strictEqual(await fresh.loadCar(s2, 'testteam-1'), null);
+        assert.strictEqual(fresh.carAsset(s2, 'testteam-1'), null, 'settled as failed');
+    } finally { files.set('models/car26.glb', keep); }
 });
 
-test('upgradeLivery: no 4096 file still settles the car (sharp), the 2048 stays on', async () => {
-    const a = await C.loadTeamCar(scene, 'sharp'), before = a.paint.near.albedoTexture;
+test('upgradeLivery: the own sheet only where the GPU takes 8192 px; none there still settles the car (sharp)', async () => {
+    const caps = scene.getEngine().getCaps(), max = caps.maxTextureSize;
+    const a = await C.loadCar(scene, 'sharp-1'), before = a.paint.near.albedoTexture;
+    caps.maxTextureSize = 4096;
     C.upgradeLivery(scene, a);
     await a.upgrading;
     assert.strictEqual(a.sharp, true);
+    assert.ok(!fetched.includes(C.liveryUrl('sharp-1', 'own')), 'a 4096 px GPU never downloads it');
     assert.strictEqual(a.paint.near.albedoTexture, before);
     const again = a.upgrading;
     C.upgradeLivery(scene, a);
-    assert.strictEqual(a.upgrading, again, 'once per team and scene');
+    assert.strictEqual(a.upgrading, again, 'once per car and scene');
+    caps.maxTextureSize = 8192;
+    sheets('sharp-81', ['far', 'near', 'own']);
+    const b = await C.loadCar(scene, 'sharp-81'), mr = b.paint.near.metallicTexture;
+    C.upgradeLivery(scene, b);
+    await b.upgrading;
+    caps.maxTextureSize = max;
+    assert.strictEqual(b.sharp, true);
+    assert.ok(b.paint.near.albedoTexture.url.endsWith(C.liveryUrl('sharp-81', 'own')), 'own colour sheet on');
+    assert.notStrictEqual(b.paint.near.metallicTexture, mr, 'own metal / roughness sheet on');
 });
 
 test('showroomSharp: the boot screen waits for the garage car in its final livery', () => {

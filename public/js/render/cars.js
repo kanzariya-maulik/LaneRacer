@@ -6,9 +6,10 @@
 // ctx = { scene, stage, sc, Q, night }: stage (render/stage.js) for shadows; sc world units per metre; Q a quality level
 // (quality.js LEVELS[level], or ctx.level names it); ground(x, y, angle): the road height (world units), for sparks
 //
-//   makeCar(ctx, id, teamId, { name, color, compound = 'M', blob = !Q.shadows }) → car
+//   makeCar(ctx, id, teamId, { seat = 0, name, color, compound = 'M', blob = !Q.shadows }) → car
+//       seat: the driver's seat in the team (Game.seatOf), which picks the car's livery sheet (carModels.js carKey);
 //       name: the tag's text (none: no tag, e.g. your own car); color: the tag's team tick
-//       car = { id, teamId, root, model, wheels, meshes, driver, tag, asset, parts, ghost, compound }
+//       car = { id, teamId, seat, key, root, model, wheels, meshes, driver, tag, asset, parts, ghost, compound }
 //       root: world units, posed by updateCar; model: car metres (x forward, y up, z right), drawn at Physics.CAR_SCALE;
 //       driver: the helmet's node (hide it for the cockpit view); asset: the glTF markers (eye, wheelPos, head, wheels:
 //       car frame, as views.js eyeFor / wheelPosFor read them) or null for the procedural car
@@ -21,10 +22,10 @@
 //   setGhost(car, on)          see-through (start ghosting, quali): mesh.visibility, the team's materials untouched
 //   setCompound(ctx, car, c)   'S' | 'M' | 'H': the tyres' sidewall band colour
 //   dropCar(car)               dispose it (the shared geometry and team materials stay)
-//   isStale(ctx, car)          its team's model or the helmet arrived after it was built: drop and remake it
-//   preloadCars(ctx, teamIds)  parse the body, the teams' liveries and the parts into ctx.scene (fetchModel downloads
-//                              the bytes alone, without parsing: call it early, carFiles(teamIds) lists them)
-//   carsReady(ctx, teamIds)    every team's model in (or known missing) and the parts settled
+//   isStale(ctx, car)          its car's model or the helmet arrived after it was built: drop and remake it
+//   preloadCars(ctx, keys)     parse the body, the cars' sheets and the parts into ctx.scene (fetchModel downloads
+//                              the bytes alone, without parsing: call it early, carFiles(keys) lists them)
+//   carsReady(ctx, keys)       every car's model in (or known missing) and the parts settled (keys: carKey, gridKeys)
 //   compileCars(ctx, cars)     every car's shaders compiled, solid and ghost, then the scene ready (whenReadyAsync)
 //   buildShowroom(ctx) / showroomCar(ctx, teamId) / renderShowroom(ctx, dt, view = window.lobbyView): the lobby's
 //       backdrop, its own scene on ctx.stage.engine; renderShowroom draws a frame (Low: only when something changed)
@@ -50,24 +51,24 @@ import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js';
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent.js';
 import { bodyGeometry, wheelSources, liveryMaterial, WHEELS, WHEEL_RADIUS } from './carModel.js';
-import { loadTeamCar, loadParts, teamAsset, partsOf, upgradeLivery, bandMaterial, BODY, fetchModel, liveryUrl, LIVERY_PX } from './carModels.js';
+import { loadCar, loadParts, carAsset, carKey, partsOf, upgradeLivery, bandMaterial, fetchModel, liveryUrl } from './carModels.js';
 import { makeSparks, sparkGlow, sparkSpeed, bottoming, sparkIntensity, SPARK_RATE, SPARK_MS } from './carFx.js';
 import { frontSteer, toThree } from '../views.js';
 import { LEVELS } from '../quality.js';
 import { COMPOUND_COLORS } from '../pitLayout.js';
 import { CAR } from '../sim/hk.js';
 import Physics from '../sim/physics.js';
-export { fetchModel, carFiles } from './carModels.js';
+export { fetchModel, carFiles, carKey, gridKeys } from './carModels.js';
 export { buildSteeringWheel } from './carModel.js';
 
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers)
 const CAR_DETAIL = { low: 'low', medium: 'mid', high: 'high', ultra: 'high' }, CAR_LOD_M = 45; // lighter body past 45 m
 const CORNERS = ['FL', 'FR', 'RL', 'RR'];  // sim/hk.js wheel order
-// The DRS flap pitches up about its leading edge, fully open in a quarter second (downforce-web src/carVisual.ts)
+// The rear top flap opens with DRS, fully open in a quarter second (every flap at its own angle: Task 6)
 const DRS_FLAP_RAD = 0.5, DRS_RATE = 4;
 const UPGRADE_M = 15; // your own car this close to the camera (chase, onboard, the showroom): its team's sharpest livery
-// Where the skid blocks spark (downforce-web's SkidSpark_Front / _Rear, in the body's frame: y up, z forward)
-const SPARK_AT = [[0, -0.032, 0.726], [0, -0.032, -0.968]];
+// Where the skid blocks spark, in the car frame (x forward from mid-wheelbase, y up): the plank's front and rear
+const SPARK_AT = [[0.363, 0.016], [-1.331, 0.016]];
 const WHEEL_SEGS = { low: 24, mid: 36, high: 48 };
 const WHEELS_GONE_M = 300;                 // wheels unreadable this far: not drawn
 const TAG_FULL_M = 40, TAG_GONE_M = 120;   // name tags fade out between these camera distances
@@ -93,12 +94,12 @@ const cache = (scene) => {
 };
 
 // ---------- one car ----------
-export function makeCar(ctx, id, teamId, { name = null, color = '#888888', compound = 'M', blob = !ctx.Q?.shadows } = {}) {
+export function makeCar(ctx, id, teamId, { seat = 0, name = null, color = '#888888', compound = 'M', blob = !ctx.Q?.shadows } = {}) {
     const { scene, sc } = ctx, level = levelOf(ctx);
     const root = new TransformNode(`car ${id}`, scene);
     root.rotationQuaternion = Quaternion.Identity();
-    const asset = teamAsset(scene, teamId) || null;
-    const car = { id, teamId, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], spins: [], tyreNodes: [], tyres: [], bands: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]],
+    const key = carKey(teamId, seat), asset = carAsset(scene, key) || null;
+    const car = { id, teamId, seat, key, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], spins: [], tyreNodes: [], tyres: [], bands: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]],
         near: null, far: null, flaps: [], drs: 0, sparkAt: [], sparks: null, glow: null };
     // your own car (no tag) and the showroom's: the full model even on Low, the sharpest livery on High / Ultra
     car.model = asset ? realBody(ctx, car, level, !name) : proceduralBody(ctx, car, level);
@@ -122,7 +123,7 @@ function proceduralBody(ctx, car, level) {
     return model;
 }
 
-// The shared real car in the team's livery: the full model (near) and the far LOD, each instantiated from its container
+// The shared real car in the car's own livery: the full model (near) and the far LOD, each instantiated from its container
 // (geometry shared by every car), turned from the body's frame (z forward, x left) into the car frame (x forward, z
 // right) with its ground at 0 and the wheelbase's middle at the origin. The near model is drawn within CAR_LOD_M of the
 // camera, the far one beyond (Low: the far one only, except your own car). The wheels are the body's own (rim, cover and
@@ -130,7 +131,7 @@ function proceduralBody(ctx, car, level) {
 function realBody(ctx, car, level, own) {
     const { scene, sc } = ctx, a = car.asset, low = level === 'low';
     const model = new TransformNode('model', scene);
-    car.upgrade = own && !low; // the 4096 px livery once it is close to the camera (updateCar)
+    car.upgrade = own && !low; // the own 8192 px sheet once it is close to the camera (updateCar)
     const aniso = low ? 4 : 16; // the livery's lettering stays sharp along the car's flanks at grazing angles
     for (const p of [a.paint.near, a.paint.far]) if (p.albedoTexture && p.albedoTexture.anisotropicFilteringLevel < aniso) p.albedoTexture.anisotropicFilteringLevel = aniso;
     const sets = own || !low ? [['near', a.container], ['far', a.lod]] : [['far', a.lod]];
@@ -141,9 +142,8 @@ function realBody(ctx, car, level, own) {
         root.parent = top;
         root.rotationQuaternion = null;
         root.rotation.set(0, Math.PI / 2, 0); // (x, y, z) → (z, y, -x)
-        root.position.set(-BODY.MID_Z, BODY.GROUND, 0);
+        root.position.set(-a.frame.midZ, -a.frame.groundY, 0);
         const find = (n) => root.getDescendants(false, (d) => d.name === n)[0];
-        for (const n of ['F1DriverRigged', 'Steer']) find(n)?.dispose(); // downforce-web's driver rig: LanRace draws its own
         const livery = low ? a.paint.far : a.paint[k];
         for (const m of root.getChildMeshes(false)) {
             if (m.material?.name === 'Livery_Primary') m.material = livery;
@@ -153,18 +153,18 @@ function realBody(ctx, car, level, own) {
         CORNERS.forEach((c, i) => {
             const w = find(`Corner_${c}`), spin = find(`Spin_${c}`);
             for (const n of [w, spin]) { n.rotationQuaternion = null; n.rotation.setAll(0); } // Euler: simpler to steer and spin
-            car.wheels.push(w); car.spins.push(spin); car.rest.push(w.position.y); car.radius.push(BODY.WHEEL_R);
+            car.wheels.push(w); car.spins.push(spin); car.rest.push(w.position.y); car.radius.push(a.frame.wheelR);
         });
-        const flap = find('DRS_Flap');
+        const flap = find('Aero_RearTop');
         flap.rotationQuaternion = null;
         car.flaps.push(flap);
         car[k] = top;
     }
     car.far.setEnabled(!car.near);
-    for (const [i, [x, y, z]] of SPARK_AT.entries()) { // on the model (always enabled: an emitter's world matrix must update)
+    for (const [i, [x, y]] of SPARK_AT.entries()) { // on the model (always enabled: an emitter's world matrix must update)
         const n = new TransformNode(`spark ${i}`, scene);
         n.parent = model;
-        n.position.set(z - BODY.MID_Z, y + BODY.GROUND, -x);
+        n.position.set(x, y, 0);
         car.sparkAt.push(n);
     }
     if (car.parts && car.near) car.driver = driver(ctx, car, car.near);
@@ -295,7 +295,7 @@ export function dropCar(car) {
     car.root.dispose(false, false);
 }
 
-export const isStale = (ctx, car) => car.asset !== (teamAsset(ctx.scene, car.teamId) || null) || car.parts !== (partsOf(ctx.scene) || null);
+export const isStale = (ctx, car) => car.asset !== (carAsset(ctx.scene, car.key) || null) || car.parts !== (partsOf(ctx.scene) || null);
 
 // F1 broadcast tag: a dark plate, the team tick, the name in wide caps, sized to the name; drawn over everything (its own
 // rendering group) and always facing the camera
@@ -346,8 +346,8 @@ function blobShadow(scene, length, width, strength = 1) {
 }
 
 // ---------- models and readiness ----------
-export const preloadCars = (ctx, teamIds) => Promise.all([loadParts(ctx.scene), ...teamIds.map((id) => loadTeamCar(ctx.scene, id))]).then(() => {});
-export const carsReady = (ctx, teamIds) => partsOf(ctx.scene) !== undefined && teamIds.every((t) => teamAsset(ctx.scene, t) !== undefined);
+export const preloadCars = (ctx, keys) => Promise.all([loadParts(ctx.scene), ...keys.map((k) => loadCar(ctx.scene, k))]).then(() => {});
+export const carsReady = (ctx, keys) => partsOf(ctx.scene) !== undefined && keys.every((k) => carAsset(ctx.scene, k) !== undefined);
 
 // Nothing compiles mid-race: every car mesh's shader built, solid and see-through (setGhost), then whatever else the scene
 // still waits for (shadow maps, the track). Babylon compiles in parallel where the browser can, so nothing freezes meanwhile
@@ -449,7 +449,7 @@ export function buildShowroom(ctx) {
     return (ctx.show = { scene, cam, ring, rims, ctx: showCtx, car: null, teamId: undefined, parts: undefined, post: null, postKey: '', yaw: -0.6, x: 0.15, y: 0.1, dist: 9.6, h: 1.45, w: 0, hgt: 0, dirty: true, flash: 0 });
 }
 
-// The team's car on the turntable; the empty studio while its model loads (renderShowroom asks again), the procedural
+// The team's seat-1 car on the turntable; the empty studio while its model loads (renderShowroom asks again), the procedural
 // car when it has none
 export function showroomCar(ctx, teamId) {
     const show = ctx.show || buildShowroom(ctx), sctx = show.ctx;
@@ -457,9 +457,10 @@ export function showroomCar(ctx, teamId) {
     show.car = null;
     if (!teamId) return null;
     loadParts(sctx.scene);
-    if (teamAsset(sctx.scene, teamId) === undefined) {
-        loadTeamCar(sctx.scene, teamId);
-        if (levelOf(sctx) !== 'low') fetchModel(liveryUrl(teamId, LIVERY_PX.own)).catch(() => {}); // its 4096 px downloads meanwhile
+    const key = carKey(teamId);
+    if (carAsset(sctx.scene, key) === undefined) {
+        loadCar(sctx.scene, key);
+        if (levelOf(sctx) !== 'low') fetchModel(liveryUrl(key, 'own')).catch(() => {}); // its own sheet downloads meanwhile
         return null;
     }
     const car = (show.car = makeCar(sctx, 'showroom', teamId, { blob: false }));
@@ -467,13 +468,13 @@ export function showroomCar(ctx, teamId) {
     return car;
 }
 
-// The garage car drawn in its final livery (the 4096 px swapped in where it gets one, cars within UPGRADE_M): the boot
+// The garage car drawn in its final livery (the own sheet swapped in where it gets one, cars within UPGRADE_M): the boot
 // screen waits for this, not the race scene's copy, so the garage never sharpens after it has gone
 export const showroomSharp = (ctx) => { const c = ctx.show?.car; return !!c && !c.upgrade && (!c.asset?.upgrading || !!c.asset.sharp); };
 
 export function renderShowroom(ctx, dt, view = (typeof window !== 'undefined' && window.lobbyView) || {}) {
     const show = ctx.show || buildShowroom(ctx), sctx = show.ctx, team = view.team ?? null, still = levelOf(ctx) === 'low';
-    const parts = partsOf(sctx.scene) ?? null, want = team && teamAsset(sctx.scene, team) !== undefined;
+    const parts = partsOf(sctx.scene) ?? null, want = team && carAsset(sctx.scene, carKey(team)) !== undefined;
     if (team !== show.teamId || (want && !show.car) || (show.car && show.parts !== parts)) {
         show.teamId = team;
         showroomCar(ctx, team);

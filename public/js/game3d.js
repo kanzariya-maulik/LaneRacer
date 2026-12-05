@@ -4,8 +4,8 @@ import { Stage } from './render/stage.js';
 import { buildWorld as buildTrackWorld } from './render/world.js';
 import { boxRing as makeBoxRing, gridRing as makeGridRing, createCrews } from './render/pit.js';
 import { loadTrackTextures } from './render/trackMaterials.js';
-import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, showroomSharp, buildSteeringWheel, fetchModel, carFiles } from './render/cars.js';
-import { loadTeamCar, loadParts, teamAsset } from './render/carModels.js';
+import { makeCar as makeCarMesh, updateCar, dropCar as dropCarMesh, setGhost, setCompound, isStale, carsReady, compileCars, renderShowroom, showroomSharp, buildSteeringWheel, fetchModel, carFiles, carKey, gridKeys } from './render/cars.js';
+import { loadCar, loadParts, carAsset } from './render/carModels.js';
 import { VIEW_NAMES, VIEW_FOV, EYE_TILT, lookBackEye, LOOK_BACK_TILT, CHASE, nextView, viewOf, onboard, wheelAngle, toThree, eyeFor, wheelPosFor } from './views.js';
 import Physics from './sim/physics.js';
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers, cameras)
@@ -555,7 +555,7 @@ function makeCar(id) {
     const lp = driverOf(id);
     if (!lp) return null;
     // Your own car has no label: it would sit in the middle of the chase-cam view
-    return makeCarMesh(carCtx, id, lp.teamId, { name: id === clientState.me ? null : lp.username, color: lp.color, compound: clientState.gameState?.[id]?.compound || 'M' });
+    return makeCarMesh(carCtx, id, lp.teamId, { seat: clientState.gameState?.[id]?.seat || 0, name: id === clientState.me ? null : lp.username, color: lp.color, compound: clientState.gameState?.[id]?.compound || 'M' });
 }
 function dropCar(id) {
     if (cars[id] === onboardCar) onboardCar = null;
@@ -573,7 +573,8 @@ function updateCars(dt) {
         rubber.setLevel(rubberLevel(window.lanraceDebug?.rubber.laps ?? laps)); // ?stats=1: laps set by hand
         rubber.upload(performance.now());
     }
-    for (const id in cars) if (!gs[id] || (quiet() && isStale(carCtx, cars[id]))) dropCar(id); // its team's model arrived: rebuilt with it
+    // its car's model arrived, or its driver moved seat (a team-mate left: the other livery): rebuilt
+    for (const id in cars) if (!gs[id] || (quiet() && (isStale(carCtx, cars[id]) || cars[id].seat !== (gs[id].seat || 0)))) dropCar(id);
     for (const id in gs) {
         const s = gs[id];
         if (s.x === undefined) continue; // no pose yet
@@ -700,18 +701,20 @@ function bootDone() {
 }
 setTimeout(bootDone, BOOT_MAX_MS);
 boot(2, 'Building the garage');
-let teamIds = [], parsing = null;
+let teamIds = [], teamKeys = [], parsing = null; // every team, and its seat-1 car (the lobby's and the garage's)
 const asked = new Set();
 fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
+    teamKeys = teamIds.map((id) => carKey(id));
     boot(3, 'Fetching the cars');
-    for (const u of carFiles(teamIds)) fetchModel(u).catch(() => {}); // the shared body, liveries, helmet; no body: the procedural car
+    for (const u of carFiles(teamKeys)) fetchModel(u).catch(() => {}); // the shared body, seat-1 sheets, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving
-    if (!quiet() || parsing || !teamIds.length) return;
-    const team = [window.lobbyView?.team, ...teamIds].find((id) => id && !asked.has(id));
+    if (!quiet() || parsing || !teamKeys.length) return;
+    const garage = window.lobbyView?.team ? carKey(window.lobbyView.team) : null; // then the grid's cars (team-mates' sheets too), then every team's
+    const team = [garage, ...gridKeys(clientState.gameState), ...teamKeys].find((k) => k && !asked.has(k));
     if (!asked.has('parts')) { asked.add('parts'); parsing = loadParts(scene); boot(4, 'Building the car'); }
-    else if (team) { asked.add(team); parsing = loadTeamCar(scene, team); boot(5, 'Painting the livery'); }
+    else if (team) { asked.add(team); parsing = loadCar(scene, team); boot(5, 'Painting the livery'); }
     // no team picked yet: the first car parsed is enough (with one, the garage car's final livery ends it: renderShowroom)
     if (team && asked.size === 2 && !window.lobbyView?.team) parsing?.finally(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
     parsing?.finally(() => { parsing = null; });
@@ -723,14 +726,14 @@ let readyRun = 0;
 const nextFrame = () => new Promise(requestAnimationFrame);
 async function getReady() {
     const run = ++readyRun, alive = () => run === readyRun;
-    const gridTeams = () => Object.values(clientState.gameState || {}).map((p) => p.teamId).filter(Boolean);
+    const gridCars = () => gridKeys(clientState.gameState);
     const t0 = performance.now();
     loading.set('Loading the cars', 0.12);
     // the models parse one at a time while no one drives; then the cars are rebuilt with them on the next frames
-    while (alive() && performance.now() - t0 < 25000 && !(carsReady(carCtx, gridTeams())
+    while (alive() && performance.now() - t0 < 25000 && !(carsReady(carCtx, gridCars())
         && Object.keys(clientState.gameState || {}).every((id) => cars[id] && !isStale(carCtx, cars[id])))) {
-        const teams = [...new Set(gridTeams())], ready = teams.filter((id) => carsReady(carCtx, [id])).length;
-        loading.set(`Loading the cars · ${ready} of ${teams.length}`, 0.12 + 0.43 * (ready / (teams.length || 1)));
+        const keys = gridCars(), ready = keys.filter((k) => carsReady(carCtx, [k])).length;
+        loading.set(`Loading the cars · ${ready} of ${keys.length}`, 0.12 + 0.43 * (ready / (keys.length || 1)));
         await nextFrame();
     }
     if (!alive()) return;
@@ -798,10 +801,10 @@ function lobbyPrebuild(now) {
         buildWorld(t);
         const built = world, keep = () => clientState.status === 'LOBBY' && world === built; // the race (or another track) took over: stop
         const t0 = performance.now(); // the models still parsing: the teams not in yet compile in the race
-        while (performance.now() - t0 < 20000 && keep() && !carsReady(carCtx, teamIds)) await nextFrame();
+        while (performance.now() - t0 < 20000 && keep() && !carsReady(carCtx, teamKeys)) await nextFrame();
         if (!keep()) return;
         // one car per team, out of sight; dropped after (their team's materials and compiled shaders stay)
-        const temp = teamIds.filter((id) => teamAsset(scene, id)).map((id) => makeCarMesh(carCtx, `prebuild ${id}`, id));
+        const temp = teamIds.filter((id) => carAsset(scene, carKey(id))).map((id) => makeCarMesh(carCtx, `prebuild ${id}`, id));
         for (const c of temp) updateCar(carCtx, c, { x: 0, y: 0, h: -1e4, angle: 0, speed: 0 }, 0);
         try { await compileCars(carCtx, temp); } finally { for (const c of temp) dropCarMesh(c); }
     }).catch((e) => console.warn('lobby prebuild', e));

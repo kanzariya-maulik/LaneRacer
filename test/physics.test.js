@@ -101,22 +101,21 @@ test('crossWall: crossing reports the normal back toward the side the car came f
     assert.strictEqual(Physics.crossWall(50, 10, 50, -10, []), null, 'no wall');
 });
 
-// ---- car hitbox matches the cars drawn (public/models/cars GLBs, near LOD: x forward, z sideways), median of the grid ----
+// ---- car hitbox: the 2023 grid's median extents (front wing +3.11 m, rear wing -2.52 m, wheel to wheel +-1.0 m), kept for
+// the 2026 cars (racing rules unchanged); the 2026 body drawn (public/models/car26.glb) sits inside it ----
 async function carExtents() {
-    const fs = require('fs'), { readGlb } = require('../scripts/cars/glb.cjs'), dir = 'public/models/cars', fronts = [], rears = [], sides = [];
-    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.glb'))) {
-        const { min, max } = readGlb(`${dir}/${f}`).bounds('lod_near');
-        fronts.push(max[0]); rears.push(min[0]); sides.push(Math.max(-min[2], max[2]));
-    }
-    const med = (v) => v.sort((a, b) => a - b)[v.length >> 1], K = Physics.CAR_SCALE; // drawn (and collided) at this share
-    return { front: med(fronts) * K, rear: med(rears) * K, side: med(sides) * K };
+    const K = Physics.CAR_SCALE; // drawn (and collided) at this share
+    return { front: 3.11 * K, rear: -2.52 * K, side: 1.0 * K };
 }
 
-test('collision box matches the car model: front wing to rear wing, wheel to wheel', async () => {
+test('collision box: the 2023 extents, and the 2026 car drawn inside it', async () => {
     const e = await carExtents(), off = Physics.CAR_CENTER_OFFSET_M ?? 0, hl = Physics.CAR_HALF_LENGTH_M;
-    assert.ok(Math.abs(off + hl - e.front) < 0.03, `box front ${(off + hl).toFixed(2)} vs model ${e.front.toFixed(2)}`);
-    assert.ok(Math.abs(off - hl - e.rear) < 0.03, `box rear ${(off - hl).toFixed(2)} vs model ${e.rear.toFixed(2)}`);
-    assert.ok(Physics.CAR_HALF_WIDTH_M >= e.side - 0.005 && Physics.CAR_HALF_WIDTH_M <= e.side + 0.05, `width ${e.side}`);
+    assert.ok(Math.abs(off + hl - e.front) < 0.03 && Math.abs(off - hl - e.rear) < 0.03, `box ${(off - hl).toFixed(2)}..${(off + hl).toFixed(2)}`);
+    assert.ok(Math.abs(Physics.CAR_HALF_WIDTH_M - e.side) < 0.005, `width ${Physics.CAR_HALF_WIDTH_M}`);
+    const G = require('../scripts/cars/glb.cjs').readGlb('public/models/car26.glb'), f = G.nodes.get('Car26').extras, b = G.bounds('Car26');
+    const mid = (f.frontZ + f.rearZ) / 2, K = Physics.CAR_SCALE; // body frame: z forward, x the driver's left
+    assert.ok((b.max[2] - mid) * K <= off + hl && (b.min[2] - mid) * K >= off - hl, `car ${((b.min[2] - mid) * K).toFixed(2)}..${((b.max[2] - mid) * K).toFixed(2)}`);
+    assert.ok(Math.max(-b.min[0], b.max[0]) * K <= Physics.CAR_HALF_WIDTH_M, `car half width ${(Math.max(-b.min[0], b.max[0]) * K).toFixed(2)}`);
 });
 
 test('nose-to-tail: cars touch where the wings touch, not before', async () => {

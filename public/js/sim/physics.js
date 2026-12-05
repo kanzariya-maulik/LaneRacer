@@ -1,4 +1,4 @@
-// Collision box = the real 2023 cars (public/models/cars, median of the grid) from front wing tip (+3.11 m) to rear wing
+// Collision box = the real 2023 cars (median of that grid; kept for the 2026 cars, which fit inside it) from front wing tip (+3.11 m) to rear wing
 // (−2.52 m), wheel to wheel (±1.0 m). Its middle sits ahead of the car's origin (between the axles), so it is offset forward.
 // Every car is drawn and collides at CAR_SCALE of its real size: real-size cars looked too big beside the track and its
 // surroundings (game3d.js scales the models, wheels, drivers and cameras by the same factor)
