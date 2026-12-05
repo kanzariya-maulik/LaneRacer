@@ -1,7 +1,8 @@
 // The cars drawn: each a TransformNode hierarchy posed from the physics' rigid body, its body the shared real car in the
-// team's livery (render/carModels.js) or, without it, the procedural car (render/carModel.js); wheels on their
-// suspension, steered and spinning; the DRS flap opening; sparks when the plank touches (render/carFx.js); a name tag;
-// real shadows or, on Low, a blob under the car. Plus the lobby's showroom and readiness.
+// car's own livery (render/carModels.js) or, without it, the procedural car (render/carModel.js); wheels on their
+// suspension, steered and spinning; the wing flaps opening with DRS (2026 active aero) and the steering wheel turning;
+// sparks when the plank touches (render/carFx.js); a name tag; real shadows or, on Low, a blob under the car. Plus the
+// lobby's showroom and readiness.
 //
 // ctx = { scene, stage, sc, Q, night }: stage (render/stage.js) for shadows; sc world units per metre; Q a quality level
 // (quality.js LEVELS[level], or ctx.level names it); ground(x, y, angle): the road height (world units), for sparks
@@ -17,7 +18,7 @@
 //       pose = { x, y, h, q, angle, speed, steer, susp, lift, drs }: x, y, h world units (h: the body origin's height,
 //       on the ground at rest); q the body's quaternion [x, y, z, w] (sim/hk.js read(); without it: level, heading
 //       angle); speed world units/s; steer front wheel angle (rad, + right); susp four compressions (m, -1 = in the air)
-//       FL FR RL RR; lift: extra height (world units, the pit jacks); drs: the flap open. With ctx.ground(x, y, angle)
+//       FL FR RL RR; lift: extra height (world units, the pit jacks); drs: the wing flaps open. With ctx.ground(x, y, angle)
 //       (the road's height, world units) cars without springs in their pose still spark when they bottom
 //   setGhost(car, on)          see-through (start ghosting, quali): mesh.visibility, the team's materials untouched
 //   setCompound(ctx, car, c)   'S' | 'M' | 'H': the tyres' sidewall band colour
@@ -57,6 +58,7 @@ import { frontSteer, toThree } from '../views.js';
 import { LEVELS } from '../quality.js';
 import { COMPOUND_COLORS } from '../pitLayout.js';
 import { CAR } from '../sim/hk.js';
+import { C as CAR_PHYSICS } from '../sim/carphysics.js';
 import Physics from '../sim/physics.js';
 export { fetchModel, carFiles, carKey, gridKeys } from './carModels.js';
 export { buildSteeringWheel } from './carModel.js';
@@ -64,8 +66,10 @@ export { buildSteeringWheel } from './carModel.js';
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers)
 const CAR_DETAIL = { low: 'low', medium: 'mid', high: 'high', ultra: 'high' }, CAR_LOD_M = 45; // lighter body past 45 m
 const CORNERS = ['FL', 'FR', 'RL', 'RR'];  // sim/hk.js wheel order
-// The rear top flap opens with DRS, fully open in a quarter second (every flap at its own angle: Task 6)
-const DRS_FLAP_RAD = 0.5, DRS_RATE = 4;
+// 2026 active aero, driven by DRS (looks only): every wing flap flattens to its own angle (the body's Aero_* pivots, extras
+// openRad) in a quarter second, and snaps back as fast
+const DRS_RATE = 4, AERO_PIVOT = /^Aero_(RearTop|RearMid|FrontUpper_[LR]|FrontLower_[LR])$/; // the pivots, not their meshes
+const STEER_TURN = (Math.PI / 2) / CAR_PHYSICS.MAX_STEER; // the steering wheel a quarter turn at full front-wheel lock (views.js wheelAngle)
 const UPGRADE_M = 15; // your own car this close to the camera (chase, onboard, the showroom): its team's sharpest livery
 // Where the skid blocks spark, in the car frame (x forward from mid-wheelbase, y up): the plank's front and rear
 const SPARK_AT = [[0.363, 0.016], [-1.331, 0.016]];
@@ -100,7 +104,7 @@ export function makeCar(ctx, id, teamId, { seat = 0, name = null, color = '#8888
     root.rotationQuaternion = Quaternion.Identity();
     const key = carKey(teamId, seat), asset = carAsset(scene, key) || null;
     const car = { id, teamId, seat, key, root, asset, parts: partsOf(scene) || null, ghost: false, compound: null, wheels: [], spins: [], tyreNodes: [], tyres: [], bands: [], rest: [], radius: [], meshes: [], driver: null, tag: null, segs: WHEEL_SEGS[CAR_DETAIL[level]],
-        near: null, far: null, flaps: [], drs: 0, sparkAt: [], sparks: null, glow: null };
+        near: null, far: null, flaps: [], steeringWheel: null, drs: 0, sparkAt: [], sparks: null, glow: null };
     // your own car (no tag) and the showroom's: the full model even on Low, the sharpest livery on High / Ultra
     car.model = asset ? realBody(ctx, car, level, !name) : proceduralBody(ctx, car, level);
     car.model.parent = root;
@@ -155,9 +159,12 @@ function realBody(ctx, car, level, own) {
             for (const n of [w, spin]) { n.rotationQuaternion = null; n.rotation.setAll(0); } // Euler: simpler to steer and spin
             car.wheels.push(w); car.spins.push(spin); car.rest.push(w.position.y); car.radius.push(a.frame.wheelR);
         });
-        const flap = find('Aero_RearTop');
-        flap.rotationQuaternion = null;
-        car.flaps.push(flap);
+        for (const node of root.getDescendants(false, (d) => AERO_PIVOT.test(d.name))) { // the far level: the rear top only
+            node.rotationQuaternion = null;
+            car.flaps.push({ node, openRad: node.metadata?.gltf?.extras?.openRad || 0 });
+        }
+        const wheel = k === 'near' && find('SteeringWheel'), axis = wheel?.metadata?.gltf?.extras?.axis;
+        if (axis) car.steeringWheel = { node: wheel, axis: new Vector3(...axis).normalize(), rest: (wheel.rotationQuaternion || Quaternion.Identity()).clone() };
         car[k] = top;
     }
     car.far.setEnabled(!car.near);
@@ -230,7 +237,7 @@ export function setCompound(ctx, car, compound = 'M') {
     }
 }
 
-const yaw = new Quaternion(), UP = Vector3.Up();
+const yaw = new Quaternion(), turnQ = new Quaternion(), UP = Vector3.Up();
 export function updateCar(ctx, car, pose, dt) {
     const r = car.root, sc = ctx.sc;
     r.position.set(pose.x, (Number.isFinite(pose.h) ? pose.h : r.position.y) + (pose.lift || 0), pose.y);
@@ -252,10 +259,14 @@ export function updateCar(ctx, car, pose, dt) {
         const near = m < CAR_LOD_M;
         if (car.near.isEnabled() !== near) { car.near.setEnabled(near); car.far.setEnabled(!near); }
     }
-    if (car.flaps.length) { // DRS: the flap's trailing edge lifts (the body's frame: a pitch about x)
+    if (car.flaps.length) { // DRS: each flap flattens about its pivot (the body's frame: a pitch about x), eased, never past
         const want = pose.drs ? 1 : 0;
         car.drs += Math.sign(want - car.drs) * Math.min(Math.abs(want - car.drs), dt * DRS_RATE);
-        for (const f of car.flaps) f.rotation.x = -DRS_FLAP_RAD * car.drs;
+        for (const f of car.flaps) f.node.rotation.x = -f.openRad * car.drs;
+    }
+    if (car.steeringWheel) { // about the column, + steer (right) clockwise to the driver: a - turn, as the front wheels' -y
+        const w = car.steeringWheel;
+        Quaternion.RotationAxisToRef(w.axis, -(pose.steer || 0) * STEER_TURN, turnQ).multiplyToRef(w.rest, w.node.rotationQuaternion ||= new Quaternion());
     }
     if (car.sparkAt.length) {
         const speedMs = (pose.speed || 0) / sc; // world units/s → m/s

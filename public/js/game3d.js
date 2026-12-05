@@ -590,7 +590,10 @@ function updateCars(dt) {
         updateCar(carCtx, car, P, dt);
         if (rubber) skidMarks(rubber.layer, car, s, dt);
         // the cockpit eye is inside the helmet; T-cam looks over its top, as on TV
-        car.driver?.setEnabled(!(car === onboardCar && activeView === 'cockpit'));
+        // (and the cockpit draws its own steering wheel, with the gear and speed display: the model's one hides)
+        const inside = car === onboardCar && activeView === 'cockpit';
+        car.driver?.setEnabled(!inside);
+        car.steeringWheel?.node.setEnabled(!inside);
         setGhost(car, !!s.ghost && id !== clientState.me);
     }
 }

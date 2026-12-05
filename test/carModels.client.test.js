@@ -11,14 +11,15 @@ const files = new Map(), fetched = [];
 // its frame in extras, the static body, four corners with a spinning tyre band each, the six aero flaps, the steering
 // wheel and the rear light. One triangle per mesh; the same file serves as the far level
 const FRAME = { wheelW: { front: 0.337, rear: 0.407 }, frontZ: 1.67, rearZ: -1.57, groundY: 0.02, wheelR: 0.3537, eye: [0.44, 0, 0.74], head: [0.05, 0, 0.8], wheelPos: [0.44, 0, 0.52] };
-const AERO = ['Aero_RearTop', 'Aero_RearMid', 'Aero_FrontUpper_L', 'Aero_FrontUpper_R', 'Aero_FrontLower_L', 'Aero_FrontLower_R'];
+const OPEN = { Aero_RearTop: 0.52, Aero_RearMid: 0.26, Aero_FrontUpper_L: 0.24, Aero_FrontUpper_R: 0.24, Aero_FrontLower_L: 0.17, Aero_FrontLower_R: 0.17 }; // build26.mjs OPEN_RAD
+const AERO = Object.keys(OPEN);
 function fakeBody(drop = null) { // drop: a node name left out (as a broken export would)
     const pos = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 1]), idx = new Uint16Array([0, 1, 2, 0]); // index padded to 4 bytes
     const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
     const nodes = [{ name: 'Car26', children: [], extras: FRAME }, { name: 'Body_Static', mesh: 0 }, { name: 'Lights', mesh: 2 }];
     nodes[0].children.push(1, 2);
     const add = (n, mesh = 0) => { const i = nodes.length; nodes.push({ ...n, children: [i + 1] }, { name: `${n.name}Mesh`, mesh }); nodes[0].children.push(i); };
-    for (const a of AERO) add({ name: drop === a ? 'Gone' : a, translation: [0, 1.04, -2.255], extras: { openRad: 0.5 } });
+    for (const a of AERO) add({ name: drop === a ? 'Gone' : a, translation: [0, 1.04, -2.255], extras: { openRad: OPEN[a] } });
     add({ name: 'SteeringWheel', translation: [0, 0.55, 0.7], extras: { axis: [0, 0.55, -0.835] } });
     for (const [c, x, z] of [['FL', 0.8, 1.67], ['FR', -0.8, 1.67], ['RL', 0.8, -1.67], ['RR', -0.8, -1.67]]) {
         const i = nodes.length;
@@ -147,20 +148,46 @@ test('cars: Low draws only the far level for other cars, the full one for your o
     R.dropCar(other); R.dropCar(own);
 });
 
-test('cars: the rear flap opens in a quarter second with the car\'s DRS and closes again; the band shows the compound', () => {
+test('cars: every wing flap opens in a quarter second with DRS to its own angle and closes; the band shows the compound', () => {
     const car = R.makeCar(ctx, 'd', 'testteam', { name: 'D' });
-    const pose = { x: 0, y: 0, h: 0, angle: 0, speed: 0, drs: true };
+    const pose = { x: 0, y: 0, h: 0, angle: 0, speed: 0, drs: true }, near = car.flaps.filter((f) => car.near.getDescendants(false).includes(f.node));
+    assert.deepStrictEqual(near.map((f) => f.node.name).sort(), [...AERO].sort(), 'near: every flap');
+    assert.ok(car.flaps.some((f) => f.node.name === 'Aero_RearTop' && !near.includes(f)), 'far: its rear top flap too');
     R.updateCar(ctx, car, pose, 0.1);
-    assert.ok(car.flaps.length && car.flaps.every((f) => f.rotation.x < -0.15 && f.rotation.x > -0.5), 'opening');
-    R.updateCar(ctx, car, pose, 0.2);
-    assert.ok(car.flaps.every((f) => Math.abs(f.rotation.x + 0.5) < 1e-9), 'open');
-    R.updateCar(ctx, car, { ...pose, drs: false }, 0.3);
-    assert.ok(car.flaps.every((f) => f.rotation.x === 0), 'closed');
+    assert.ok(car.flaps.every((f) => f.node.rotation.x < 0 && f.node.rotation.x > -f.openRad), 'opening');
+    R.updateCar(ctx, car, pose, 0.15);
+    for (const f of car.flaps) assert.ok(Math.abs(f.node.rotation.x + f.openRad) < 1e-9, `${f.node.name} open at ${f.openRad}`);
+    const angle = (n) => car.flaps.find((f) => f.node.name === n).node.rotation.x;
+    assert.ok(angle('Aero_RearTop') < angle('Aero_FrontLower_L'), 'the rear top opens further than the front lower');
+    R.updateCar(ctx, car, { ...pose, drs: false }, 0.25);
+    assert.ok(car.flaps.every((f) => f.node.rotation.x === 0), 'closed');
     R.setCompound(ctx, car, 'S');
     const soft = car.bands[0].material;
     assert.ok(car.bands.every((m) => m.material === soft) && soft.albedoColor.r > soft.albedoColor.g, 'soft: red');
     R.setCompound(ctx, car, 'H');
     assert.notStrictEqual(car.bands[0].material, soft);
+    R.dropCar(car);
+});
+
+test('cars: DRS jitter never overshoots', () => {
+    const car = R.makeCar(ctx, 'j', 'testteam', { name: 'J' });
+    for (let i = 0; i < 120; i++) {
+        R.updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 0, drs: i % 2 === 0 }, 1 / 60);
+        for (const f of car.flaps) assert.ok(f.node.rotation.x <= 0 && f.node.rotation.x >= -f.openRad - 1e-12, `${f.node.name}: ${f.node.rotation.x} at step ${i}`);
+    }
+    R.dropCar(car);
+});
+
+test('cars: the steering wheel turns with steer, the same sign as the front wheels; the far level has none', () => {
+    const car = R.makeCar(ctx, 's', 'testteam', { name: 'S' });
+    assert.ok(car.steeringWheel && car.near.getDescendants(false).includes(car.steeringWheel.node), 'near: the steering wheel');
+    R.updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 0, steer: 0.2 }, 0.1);
+    const q = car.steeringWheel.node.rotationQuaternion, ax = car.steeringWheel.axis;
+    const turn = 2 * Math.atan2(q.x * ax.x + q.y * ax.y + q.z * ax.z, q.w); // signed angle about the column
+    assert.ok(car.wheels[0].rotation.y < 0 && turn < 0, `right: fronts ${car.wheels[0].rotation.y}, wheel ${turn}`);
+    assert.ok(Math.abs(turn) > 0.5 && Math.abs(turn) < Math.PI, `turns more than the front wheels: ${turn}`);
+    R.updateCar(ctx, car, { x: 0, y: 0, h: 0, angle: 0, speed: 0, steer: 0 }, 0.1);
+    assert.ok(Math.abs(car.steeringWheel.node.rotationQuaternion.w - 1) < 1e-9, 'centred');
     R.dropCar(car);
 });
 
