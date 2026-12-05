@@ -6,7 +6,7 @@ const Track = require('./Track');
 const RL = require('./RacingLine');
 const Game = require('./Game');
 const Physics = require('./Physics');
-const { parseAssist } = require('./CarPhysics');
+const { HELP } = require('./CarPhysics');
 const { pursue, pedals } = require('./limitControl');
 
 const OFF_LINE_FAIL_M = 4; // on the grip model's lines it strays 0.5-1.5 m (Suzuka 3.2): further, the car isn't driving the line any more
@@ -22,13 +22,14 @@ const trackOf = (t) => (typeof t === 'string' ? (tracks ||= Track.loadAll())[t] 
 function driveLap(track, assist, { driver = 'limit', aim = 1.0, offsetM = 0, worn = false, attack = false, flying = true, onFail = null } = {}) {
     const t = trackOf(track), sc = t.scale, rl = t.racingLine, n = t.path.length;
     const L = RL.linePoints(t.path, rl.offset.map((o) => o + offsetM * sc));
-    const k = RL.curvatures(L, sc), steerHelp = parseAssist(assist).steer;
+    const k = RL.curvatures(L, sc), steerHelp = HELP.steer;
     let i = 0, wide = 0; // wide: track-limits warnings (all wheels past the white line), as a player is judged
     const io = { emit: (e, d) => { if (e === 'track_limits' && d.kind === 'wide') { wide++; onFail?.(i); } }, volatile: { emit() {} } };
-    const g = new Game(io, [{ id: 'a', username: 'A', teamId: 'redbull', assist }], t,
+    const g = new Game(io, [{ id: 'a', username: 'A', teamId: 'redbull' }], t,
         { maxLaps: flying ? 2 : 1, qualifying: false, tyreWear: worn }, () => {});
     g.frozen = false;
     const p = g.players.a;
+    if (driver === 'limit') p.helpOff = true; // the yardstick: a driver at the limit, without the safety net
     const d2 = (i) => (L[i].x - p.x) ** 2 + (L[i].y - p.y) ** 2;
     // Distance to the line itself (the segments either side of point i), not to its points: they're ~10 m apart
     const seg = (a, b) => { const ex = L[b].x - L[a].x, ey = L[b].y - L[a].y, u = Math.max(0, Math.min(1, ((p.x - L[a].x) * ex + (p.y - L[a].y) * ey) / Math.max(1e-9, ex * ex + ey * ey)));

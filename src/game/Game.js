@@ -142,7 +142,6 @@ class Game {
                 username: p.username,
                 teamId: p.teamId, seat: seats.get(p.id),
                 isBot: !!p.isBot, ai: p.ai || null, color: p.color,
-                assist: p.assist || 'off',
                 x: slot.x, y: slot.y, angle: slot.angle,
                 vx: 0, vy: 0, speed: 0, steer: 0,
                 inPit: false, limiter: false, pitS: 0,

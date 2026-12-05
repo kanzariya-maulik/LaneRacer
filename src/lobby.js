@@ -1,6 +1,5 @@
 // Pure lobby rules — no sockets, so they can be unit tested.
 const TEAMS = require('../public/teams.json');
-const { snapAssist } = require('./game/CarPhysics');
 
 const MAX_RACERS = 22; // grid slots per track (src/game/Track.js GRID_SLOTS)
 
@@ -45,7 +44,6 @@ function sanitizeSettings(current, incoming, trackIds) {
     if (typeof incoming.aiDrivers === 'boolean') next.aiDrivers = incoming.aiDrivers;
     if (['easy', 'medium', 'hard', 'pro'].includes(incoming.aiLevel)) next.aiLevel = incoming.aiLevel;
     if (Number.isFinite(incoming.aiCount)) next.aiCount = clamp(Math.round(incoming.aiCount), 1, 21); // bots on the grid (22 cars max)
-    if (incoming.help !== undefined) next.help = sanitizeHelp(incoming.help, current.help || HELP_DEFAULT);
     return next;
 }
 
@@ -83,32 +81,7 @@ function sanitizeInputs(payload) {
         .map((i) => ({ seq: i.seq, ...sanitizeInput(i) }));
 }
 
-// Each player's own driving help, snapped to the levels (see carphysics.snapAssist).
-// Accepts the legacy 'full'/'off' strings or 'steerPct,brakePct'; anything else is full help.
-function sanitizeAssist(a) {
-    if (a === 'off') return { steer: 0, brake: 0 };
-    const parts = typeof a === 'string' ? a.split(',').map(Number) : [];
-    if (parts.length === 2 && parts.every(Number.isFinite)) return snapAssist(parts[0] / 100, parts[1] / 100);
-    return { steer: 1, brake: 1 }; // safe default: full help
-}
-
 // Start / next tyre compound: S, M or H (medium unless valid)
 const sanitizeCompound = (c) => (c === 'S' || c === 'M' || c === 'H' ? c : 'M');
 
-// Host setting: every driver chooses their own help, or every car drives with the host's levels
-const HELP_DEFAULT = { mode: 'choose', steer: 100, brake: 50 }; // braking help Low: High drove the corners for you
-function sanitizeHelp(h, current = HELP_DEFAULT) {
-    if (!h || typeof h !== 'object') return current;
-    const pct = (v, d) => (Number.isFinite(v) ? v : d);
-    const a = snapAssist(pct(h.steer, current.steer) / 100, pct(h.brake, current.brake) / 100);
-    const mode = h.mode === 'fixed' || h.mode === 'choose' ? h.mode : current.mode;
-    return { mode, steer: a.steer * 100, brake: a.brake * 100 };
-}
-
-// What a car drives with: the host's levels when fixed, otherwise the driver's own choice
-function effectiveAssist(settings, own) {
-    const h = settings?.help;
-    return h?.mode === 'fixed' ? snapAssist(h.steer / 100, h.brake / 100) : own;
-}
-
-module.exports = { uniqueName, sanitizeHelp, effectiveAssist, sanitizeCompound, TEAMS, MAX_RACERS, sanitizeUsername, sanitizeChat, sanitizeSettings, sanitizeInput, sanitizeInputs, sanitizeAssist, canJoinTeam, pickRacers };
+module.exports = { uniqueName, sanitizeCompound, TEAMS, MAX_RACERS, sanitizeUsername, sanitizeChat, sanitizeSettings, sanitizeInput, sanitizeInputs, canJoinTeam, pickRacers };

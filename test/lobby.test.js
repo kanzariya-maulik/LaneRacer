@@ -109,18 +109,6 @@ test('sanitizeSettings: day or night, nothing else', () => {
     assert.strictEqual(lobby.sanitizeSettings({ ...DEFAULTS, timeOfDay: 'night' }, { timeOfDay: 'dusk' }, TRACK_IDS).timeOfDay, 'night');
 });
 
-test('sanitizeAssist: levels snap (steer Off/On, brake Off/Low/High), anything else is full help', () => {
-    assert.deepStrictEqual(lobby.sanitizeAssist('off'),    { steer: 0, brake: 0 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('full'),   { steer: 1, brake: 1 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('turbo'),  { steer: 1, brake: 1 }); // unknown → full
-    assert.deepStrictEqual(lobby.sanitizeAssist('75,50'),  { steer: 1, brake: 0.5 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('0,100'),  { steer: 0, brake: 1 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('35,80'),  { steer: 0, brake: 1 });   // old slider values snap
-    assert.deepStrictEqual(lobby.sanitizeAssist('60,20'),  { steer: 1, brake: 0 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('50,25'),  { steer: 1, brake: 0.5 });
-    assert.deepStrictEqual(lobby.sanitizeAssist('x,y'),    { steer: 1, brake: 1 });
-});
-
 test('sanitizeSettings: out-laps 1–3 and timed quali laps 1–10, whole numbers, junk ignored', () => {
     const base = { trackId: 'monza', maxLaps: 3, qualifying: true, outLaps: 1, qualiLaps: 2 };
     const s = (inc) => lobby.sanitizeSettings(base, inc, ['monza']);
@@ -139,19 +127,10 @@ test('tyreWear setting and compound choice are sanitised', () => {
     assert.strictEqual(lobby.sanitizeCompound('Z'), 'M');
 });
 
-test('sanitizeSettings: driver help mode and levels, snapped; garbage keeps the current value', () => {
-    const cur = { ...DEFAULTS, help: { mode: 'choose', steer: 100, brake: 100 } };
-    assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: { mode: 'fixed', steer: 0, brake: 60 } }, TRACK_IDS).help, { mode: 'fixed', steer: 0, brake: 50 });
-    assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: { mode: 'evil', steer: 'x' } }, TRACK_IDS).help, { mode: 'choose', steer: 100, brake: 100 });
-    assert.deepStrictEqual(lobby.sanitizeSettings(cur, { help: 7 }, TRACK_IDS).help, cur.help);
-    assert.deepStrictEqual(lobby.sanitizeSettings(DEFAULTS, { help: { mode: 'fixed' } }, TRACK_IDS).help, { mode: 'fixed', steer: 100, brake: 50 }); // the default: braking help Low
-});
-
-test('effectiveAssist: the host\'s levels when fixed, otherwise the driver\'s own', () => {
-    const own = { steer: 0, brake: 0 };
-    assert.deepStrictEqual(lobby.effectiveAssist({ help: { mode: 'choose', steer: 100, brake: 100 } }, own), own);
-    assert.deepStrictEqual(lobby.effectiveAssist({ help: { mode: 'fixed', steer: 100, brake: 50 } }, own), { steer: 1, brake: 0.5 });
-    assert.deepStrictEqual(lobby.effectiveAssist({}, own), own);
+test('sanitizeSettings: an old client\'s help setting is dropped silently', () => {
+    const out = lobby.sanitizeSettings(DEFAULTS, { help: { mode: 'fixed', steer: 0, brake: 50 }, maxLaps: 4 }, TRACK_IDS);
+    assert.strictEqual(out.help, undefined);
+    assert.strictEqual(out.maxLaps, 4);
 });
 
 test('sanitizeSettings keeps formationLap booleans and ignores other types', () => {

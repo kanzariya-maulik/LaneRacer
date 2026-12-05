@@ -19,7 +19,7 @@ const state = {
     players: {},
     hostId: null,
     bots: [], // this session's AI drivers (never lobby players)
-    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, damage: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21, help: { mode: 'choose', steer: 100, brake: 50 } }
+    settings: { trackId: 'monza', maxLaps: 3, qualifying: true, qualiFormat: 'full', collisions: true, tyreWear: true, contactPenalties: true, damage: true, ghostStart: true, formationLap: true, timeOfDay: 'day', outLaps: 1, qualiLaps: 2, aiDrivers: false, aiLevel: 'medium', aiCount: 21 }
 };
 
 let gameInstance = null;
@@ -133,14 +133,11 @@ function setupSocketManager(io, transport = require('./webrtcManager')) {
             if (!check.ok) return socket.emit('join_error', check.reason);
 
             const isFirstPlayer = Object.keys(state.players).length === 0;
-            const own = lobby.sanitizeAssist(data.assist);
             state.players[socket.id] = {
                 id: socket.id,
                 username: lobby.uniqueName(lobby.sanitizeUsername(data.username), state.players, socket.id),
                 teamId: check.team.id,
                 color: check.team.chatColor,
-                ownAssist: own,                                     // the driver's own choice, kept while the host fixes help
-                assist: lobby.effectiveAssist(state.settings, own), // what the car drives with
                 compound: lobby.sanitizeCompound(data.compound),
                 isReady: false,
                 isSpectating: state.status !== 'LOBBY'
@@ -234,7 +231,6 @@ function setupSocketManager(io, transport = require('./webrtcManager')) {
             if (socket.id !== state.hostId || state.status !== 'LOBBY') return;
             state.settings = lobby.sanitizeSettings(state.settings, settings, Track.TRACK_IDS);
             io.emit('settings_updated', state.settings);
-            for (const p of Object.values(state.players)) p.assist = lobby.effectiveAssist(state.settings, p.ownAssist ?? p.assist);
             io.emit('lobby_state_sync', lobbySnapshot());
         });
 
@@ -271,16 +267,6 @@ function setupSocketManager(io, transport = require('./webrtcManager')) {
         });
 
         socket.on('tyre_next', (c) => gameInstance?.setNextCompound(socket.id, c));
-
-        socket.on('set_assist', (assist) => {
-            const player = state.players[socket.id];
-            if (!player) return;
-            player.ownAssist = lobby.sanitizeAssist(assist);
-            player.assist = lobby.effectiveAssist(state.settings, player.ownAssist); // fixed by the host: unchanged
-            const car = gameInstance?.players[socket.id];
-            if (car) car.assist = player.assist; // takes effect on the next tick
-            if (allow('lobby', 10, 5)) io.emit('lobby_state_sync', lobbySnapshot()); // (Q pressed fast mid-race: every press counts)
-        });
 
         socket.on('net_ping', (t, ack) => { if (typeof ack === 'function') ack(t); }); // RTT for the stats overlay (TCP link)
 

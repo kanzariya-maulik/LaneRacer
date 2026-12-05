@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { C, parseAssist } = require('../src/game/CarPhysics');
+const { C, HELP } = require('../src/game/CarPhysics');
 const { SimWorld } = require('../public/js/sim/hk.js');
 const GRASS = { mu: C.GRASS_MU, drag: C.GRASS_DRAG, driveG: C.GRASS_DRIVE_G };
 
@@ -226,11 +226,9 @@ test('step reports grip use and slip', () => {
     assert.ok(car.latUse > 0.5 && car.latUse <= 1);
 });
 
-test('parseAssist snaps to the help levels', () => {
-    assert.deepStrictEqual(parseAssist('35,80'), { steer: 0, brake: 1 });
-    assert.deepStrictEqual(parseAssist('100,50'), { steer: 1, brake: 0.5 });
-    assert.deepStrictEqual(parseAssist('off'), { steer: 0, brake: 0 });
-    assert.deepStrictEqual(parseAssist(null), { steer: 1, brake: 1 });
+test('the one built-in help: steering on, braking safety net on', () => {
+    assert.deepStrictEqual({ ...HELP }, { steer: 1, brake: 1 });
+    assert.ok(Object.isFrozen(HELP));
 });
 
 test('steering help gives no extra grip: at the grip limit both cars corner alike', () => {

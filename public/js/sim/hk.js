@@ -22,7 +22,7 @@ import { PhysicsMaterialCombineMode } from '@babylonjs/core/Physics/v2/physicsMa
 import { PhysicsRaycastResult } from '@babylonjs/core/Physics/physicsRaycastResult.js';
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent.js';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent.js';
-import { C, parseAssist } from './carphysics.js';
+import { C, HELP } from './carphysics.js';
 import { groundGrid } from './ground.js';
 import { PLOUGH_FULL_MS } from './surface.js';
 import { buildTrackGeometry } from '../trackMesh.js';
@@ -406,7 +406,7 @@ export class SimWorld {
     // This tick's controls: input after the helps, the surface under each wheel ({ mu, drag, driveG } or null = asphalt)
     drive(p, input, grounds) {
         const car = this.sync(p);
-        car.ctl = { input, grounds, assist: parseAssist(p.assist), grip: C.MU * (p.tyreGrip ?? 1), dragMul: p.dragMul ?? 1, fx: p.dmgFx || null }; // fx: damage costs (damage.js)
+        car.ctl = { input, grounds, assist: HELP, grip: C.MU * (p.tyreGrip ?? 1), dragMul: p.dragMul ?? 1, fx: p.dmgFx || null }; // fx: damage costs (damage.js)
         PARKED.grip = C.MU;
     }
 

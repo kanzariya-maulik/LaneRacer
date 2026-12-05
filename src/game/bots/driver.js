@@ -1,7 +1,7 @@
 // src/game/bots/driver.js
 // AI driver: a bot car's view of the track and traffic → { throttle, brake, steer, drs }, once per tick, before the shared
 // physics. Same car, same help (full), same rules as a human.
-const { C, parseAssist } = require('../CarPhysics');
+const { C, HELP } = require('../CarPhysics');
 const { pursue, pedals } = require('../limitControl');
 const RacingLine = require('../RacingLine');
 const Drive = require('../../../public/js/sim/drive.js');
@@ -328,7 +328,7 @@ function drive(p, ctx) {
     // so it drives them cleanly. The bot's own one (gain 4 on a rough lock, a throttle floor, braking blind to the turn)
     // ran wide out of corners at the calibrated speeds
     const A = offAt(h), B = offAt(j), tx = A.x + f * (B.x - A.x), ty = A.y + f * (B.y - A.y);
-    const { steer, arc, need } = pursue(p, tx, ty, sc, parseAssist(p.assist).steer);
+    const { steer, arc, need } = pursue(p, tx, ty, sc, HELP.steer);
     // The turn as the calibration's driver judges it: the pursuit arc too once more than OFF_LINE_M from the nearest line
     // point (it's what the limits were found with; the bot's own finer test let it throttle where that one didn't)
     const turn = Math.sqrt(d2(li)) / sc > OFF_LINE_M ? Math.max(lineCurv(t)[li], arc) : lineCurv(t)[li];

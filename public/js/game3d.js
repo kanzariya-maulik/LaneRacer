@@ -13,7 +13,7 @@ import { initHavok } from './sim/hk.js';
 import { effects as damageEffects } from './sim/damage.js';
 import { groundGrid } from './sim/ground.js';
 import { keyboardStep, gamepadInput, liftOffBrake } from './input.js';
-import { parseAssist } from './sim/carphysics.js';
+import { HELP } from './sim/carphysics.js';
 import { LEVELS, capLevel, scaleRange, resolveLevel, autoPick, shouldMeasure, stepDown, adaptStep, frameCapped, refreshHz } from './quality.js';
 import { heightAt, pathHeights } from './sim/elevation.js';
 import { LAYER_Y } from './trackMesh.js';
@@ -244,7 +244,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) relea
 function simStep(sample = true) {
     if (sample) {
         const pad = gamepadInput((navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean));
-        const car = predictor?.car, lift = car ? liftOffBrake(parseAssist(predictor.assist).brake >= 1 ? 1 : 0, (car.speed || 0) / predictor.track.scale) : 0;
+        const car = predictor?.car, lift = car ? liftOffBrake(HELP.brake >= 1 ? 1 : 0, (car.speed || 0) / predictor.track.scale) : 0;
         input = hostPanel ? { throttle: 0, brake: 0, steer: 0, drs: false } : pad || touchInput || keyboardStep(input, keys, STEP_S, lift); // menu open: hands off
     }
     const stamped = { seq: ++inputSeq, steer: input.steer, throttle: input.throttle, brake: input.brake, drs: !!input.drs };
@@ -1332,7 +1332,7 @@ function updateHUD(withTower = true) {
         const msg = coach.update({ t: now, i: coachIdx, x: cCar.x, y: cCar.y, angle: cCar.angle, speed: (cCar.speed || 0) / sc, brake: input.brake || 0,
             assistBrake: !!cCar.assistBrake, tow: cCar.tow || 0, inPit: !!me.inPit, ghostOverlap: !!me.ghost && near.some((o) => Math.hypot(o.x - cCar.x, o.y - cCar.y) < 5.5 * sc),
             wide: pastLine(t, coachIdx, cCar.x, cCar.y), lap: me.lap, mode: st2 === 'QUALIFYING' ? 'quali' : 'race', stewardAt: stewardAtS, contactAt: contactAtS, near,
-            drsAvailable: !!me.drsAvailable, inDrsZone: inDrsZone(t.drsZones || [], lapS), drsOpen: !!me.drs, helpLevel: parseAssist(predictor.assist).brake });
+            drsAvailable: !!me.drsAvailable, inDrsZone: inDrsZone(t.drsZones || [], lapS), drsOpen: !!me.drs, helpLevel: HELP.brake });
         if (msg) {
             const el = $('coach-line');
             el.textContent = msg.text;

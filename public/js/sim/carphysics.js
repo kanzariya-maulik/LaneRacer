@@ -32,25 +32,12 @@ const C = {
     WALL_KEEP: 0.4,        // share of speed kept after hitting the barrier
 };
 
-// Help levels: steering Off/On, braking Off/Low/High (fractions of 1; old slider values snap to the nearest level)
-function snapAssist(steer, brake) {
-    return { steer: steer >= 0.5 ? 1 : 0, brake: brake < 0.25 ? 0 : brake < 0.75 ? 0.5 : 1 };
-}
-
-// Parse an assist value into { steer: 0|1, brake: 0|0.5|1 }.
-// Accepts: legacy 'off'/'full' strings, the 'steerPct,brakePct' string, or a pre-parsed object (server-sanitised).
-function parseAssist(assist) {
-    if (assist && typeof assist === 'object') return assist;
-    if (assist === 'off') return { steer: 0, brake: 0 };
-    const parts = String(assist).split(',').map(Number);
-    if (parts.length === 2 && parts.every(Number.isFinite)) return snapAssist(parts[0] / 100, parts[1] / 100);
-    return { steer: 1, brake: 1 }; // 'full', null and anything unknown
-}
+// The one driving help every car drives with: steering help on, braking safety net on (assist.js NET)
+const HELP = Object.freeze({ steer: 1, brake: 1 });
 
 // ground: the surface's grip (surface.js GRIP: grass, gravel), or null on asphalt
-function step(car, input, dt, scale, ground = null, assist = 'off') {
+function step(car, input, dt, scale, ground = null) {
     const mu = ground ? ground.mu : C.MU * (car.tyreGrip ?? 1); // tyres.js: compound and wear
-    const { steer: assistSteer, brake: assistBrake } = parseAssist(assist);
     // k is the speed-dependent blend (1 = full assist below ASSIST_FULL_KMH, 0 = none above ASSIST_OFF_KMH)
 
     let vx = car.vx / scale, vy = car.vy / scale;
@@ -60,7 +47,7 @@ function step(car, input, dt, scale, ground = null, assist = 'off') {
     const roll = C.ROLL_G * C.G + (ground ? ground.drag * v : 0);
     const speedBlend = Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - v * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
     // k for steer assist, kb for brake assist — each scaled by the player's chosen strength
-    const k = assistSteer * speedBlend;
+    const k = HELP.steer * speedBlend;
     const downforce = 0.5 * C.RHO * C.CLA * v * v;
     // Road shape (drive.js sets these from the track): a compression presses the car down, a crest makes it go light
     const grade = car.grade || 0, load = Math.max(0, 1 + ((car.vcurv || 0) * v * v) / C.G);
@@ -119,4 +106,4 @@ function step(car, input, dt, scale, ground = null, assist = 'off') {
     car.speed = vf * scale;
 }
 
-export { C, step, parseAssist, snapAssist };
+export { C, step, HELP };

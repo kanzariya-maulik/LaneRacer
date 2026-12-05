@@ -209,52 +209,18 @@ test('empty grid at lights out does not leave the server stuck in RACE', (t) => 
     c.fire('disconnect');
 });
 
-test('assist is each player\'s own choice: picked at join, changed any time, applied to their car in a running session', () => {
-    const io = fakeIo();
-    setupSocketManager(io, noNet);
-    const a = io.connect('a');
-    a.fire('join_lobby', { username: 'A', teamId: 'ferrari', assist: 'off' });
-    const b = io.connect('b');
-    b.fire('join_lobby', { username: 'B', teamId: 'haas' });
-    let lob = io.events('lobby_state_sync').at(-1);
-    assert.deepStrictEqual([lob.players.a.assist, lob.players.b.assist], [{ steer: 0, brake: 0 }, { steer: 1, brake: 1 }]);
-    a.fire('update_settings', { trackId: 'monza', maxLaps: 1, qualifying: true });
-    a.fire('toggle_ready', true); b.fire('toggle_ready', true);
-    a.fire('start_game');
-    const init = io.events('game_init').at(-1);
-    assert.deepStrictEqual(init.players.a.assist, { steer: 0, brake: 0 });
-    b.fire('set_assist', 'off');
-    assert.deepStrictEqual(init.players.b.assist, { steer: 0, brake: 0 }, 'running car switches');
-    b.fire('set_assist', 'turbo');
-    assert.deepStrictEqual(init.players.b.assist, { steer: 1, brake: 1 }); // unknown → full
-    a.fire('disconnect');
-    b.fire('disconnect');
-});
-
-test('host "Same for all" help: every car gets the host\'s levels, set_assist can\'t change it, "Each driver chooses" restores own choices', () => {
+test('an old client\'s assist value is ignored: the car drives with the built-in help', () => {
     const io = fakeIo();
     setupSocketManager(io, noNet);
     const a = io.connect('a');
     a.fire('join_lobby', { username: 'A', teamId: 'ferrari', assist: '0,0' });
-    const b = io.connect('b');
-    b.fire('join_lobby', { username: 'B', teamId: 'haas', assist: '100,100' });
-    a.fire('update_settings', { trackId: 'monza', maxLaps: 1, qualifying: true, help: { mode: 'fixed', steer: 0, brake: 50 } });
-    let lob = io.events('lobby_state_sync').at(-1);
-    assert.deepStrictEqual([lob.players.a.assist, lob.players.b.assist], [{ steer: 0, brake: 0.5 }, { steer: 0, brake: 0.5 }]);
-    b.fire('set_assist', '100,100');
-    lob = io.events('lobby_state_sync').at(-1);
-    assert.deepStrictEqual(lob.players.b.assist, { steer: 0, brake: 0.5 }, 'set_assist changed a fixed car');
-    a.fire('update_settings', { help: { mode: 'choose' } });
-    lob = io.events('lobby_state_sync').at(-1);
-    assert.deepStrictEqual([lob.players.a.assist, lob.players.b.assist], [{ steer: 0, brake: 0 }, { steer: 1, brake: 1 }], 'own choices not restored');
-    a.fire('update_settings', { help: { mode: 'fixed', steer: 100, brake: 100 } });
-    const c = io.connect('c');
-    c.fire('join_lobby', { username: 'C', teamId: 'mclaren', assist: '0,0' });
-    a.fire('toggle_ready', true); b.fire('toggle_ready', true); c.fire('toggle_ready', true);
+    a.fire('update_settings', { trackId: 'monza', maxLaps: 1, qualifying: true, help: { mode: 'fixed', steer: 0, brake: 0 } });
+    assert.strictEqual(io.events('lobby_state_sync').at(-1).players.a.assist, undefined);
     a.fire('start_game');
     const init = io.events('game_init').at(-1);
-    for (const id of ['a', 'b', 'c']) assert.deepStrictEqual(init.players[id].assist, { steer: 1, brake: 1 }, `${id} not on the host's levels`);
-    for (const s of [a, b, c]) s.fire('disconnect');
+    assert.doesNotThrow(() => a.fire('set_assist', 'off'));
+    assert.strictEqual(init.players.a.assist, undefined, 'the car has no assist override');
+    a.fire('disconnect');
 });
 
 // Race under way: a (host) and b on the grid, lights out
@@ -510,7 +476,7 @@ test('chat and lobby changes from one connection are rate limited: a flood reach
     setupSocketManager(io, noNet);
     const a = join(io, 'a', 'ferrari'), b = join(io, 'b', 'haas');
     const chats = io.events('chat_msg').length, syncs = io.events('lobby_state_sync').length;
-    for (let k = 0; k < 200; k++) { a.fire('chat_msg', `spam ${k}`); a.fire('set_compound', k % 2 ? 'S' : 'H'); a.fire('update_profile', { username: `E${k}` }); a.fire('set_assist', 'off'); }
+    for (let k = 0; k < 200; k++) { a.fire('chat_msg', `spam ${k}`); a.fire('set_compound', k % 2 ? 'S' : 'H'); a.fire('update_profile', { username: `E${k}` }); }
     assert.ok(io.events('chat_msg').length - chats <= 5, `${io.events('chat_msg').length - chats} chats relayed`);
     assert.ok(io.events('lobby_state_sync').length - syncs <= 12, `${io.events('lobby_state_sync').length - syncs} lobby broadcasts`);
     t.mock.timers.tick(10000);
@@ -542,22 +508,6 @@ test('chat: player messages carry their sender, so the client never shows them a
     try {
         const own = io.events('chat_msg').find((m) => m.msg.startsWith('race restarted'));
         assert.strictEqual(own.from, 'a');
-    } finally { a.fire('disconnect'); }
-});
-
-test('assist: rapid changes all land on the car (only the lobby broadcast is rate limited)', (t) => {
-    t.mock.timers.enable({ apis: ['Date'] });
-    const io = fakeIo();
-    setupSocketManager(io, noNet);
-    const a = io.connect('a');
-    a.fire('join_lobby', { username: 'A', teamId: 'ferrari' });
-    a.fire('update_settings', { trackId: 'monza', maxLaps: 1, qualifying: true });
-    a.fire('start_game');
-    const init = io.events('game_init').at(-1);
-    try {
-        for (let k = 0; k < 30; k++) a.fire('set_assist', 'off');
-        a.fire('set_assist', 'full');
-        assert.deepStrictEqual(init.players.a.assist, { steer: 1, brake: 1 }, 'the car drives with the last level asked for');
     } finally { a.fire('disconnect'); }
 });
 

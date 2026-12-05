@@ -1,7 +1,7 @@
 // The car's own rules for one tick (assists, the pit guide, formation, tyre wear, the pit lane limiter) around its
 // motion, which is Havok's (hk.js: tyres, suspension, barriers, other cars). Shared: the server runs it for every car,
 // the browser runs it to predict its own car.
-import { C, parseAssist } from './carphysics.js';
+import { C, HELP } from './carphysics.js';
 import { SimWorld, CAR, steerLock } from './hk.js';
 import Physics from './physics.js';
 import { brakeAssist } from './assist.js';
@@ -54,7 +54,7 @@ function nearPitBox(pit, x, y) {
 }
 
 // The car's full lock at v m/s (hk.js steerLock): what a planned wheel angle is a share of
-const lockOf = (p, v) => steerLock(v, C.MU * (p.tyreGrip ?? 1), parseAssist(p.assist).steer);
+const lockOf = (p, v) => steerLock(v, C.MU * (p.tyreGrip ?? 1), HELP.steer);
 
 // Distance along the pit lane of a nearestOnPath result
 export const pitAlong = (pit, n) => pit.cum[n.i] + n.t * (pit.cum[n.i + 1] - pit.cum[n.i]);
@@ -194,7 +194,7 @@ export function guideToBox(p, t) {
     // On the mark, or would stop on it braking now (~15 m/s², straight on): stop
     const sd = (v * Math.abs(v)) / 30, sa = a + sd * Math.cos(h), sl = l + sd * Math.sin(h);
     if (d < GUIDE_ON_MARK_M || Math.hypot(sa, sl) < GUIDE_ON_MARK_M) return { steer: 0, throttle: v < -0.05 ? 1 : 0, brake: v > 0.05 ? 1 : 0, drs: false };
-    const lock = (1 + C.ASSIST_STEER * parseAssist(p.assist).steer) * C.MAX_STEER, kMax = (0.95 * Math.tan(lock)) / C.WHEELBASE;
+    const lock = (1 + C.ASSIST_STEER * HELP.steer) * C.MAX_STEER, kMax = (0.95 * Math.tan(lock)) / C.WHEELBASE;
     const limit = (t.pit.limitKmh || PIT_LIMIT_KMH) / 3.6;
     let plan; // { dir, k, len }: the stroke to drive now and how far it goes before the car stops
     if (v > GUIDE_FAST_MS) {
@@ -330,8 +330,7 @@ export function beginDrive(p, input, t, dt, world) {
     const road = slopeAt(t, p.x, p.y, p.angle, p.roadI);
     p.grade = road.grade; p.vcurv = road.vcurv;
     if (road.i !== undefined) p.roadI = road.i;
-    const level = parseAssist(p.assist).brake; // braking help: 0 off, 0.5 Low, 1 High (off in the pit lane)
-    const used = level > 0 && !p.inPit && !p.stop ? brakeAssist(p, input, t, before, level) : input;
+    const used = !p.isBot && !p.helpOff && !p.inPit && !p.stop ? brakeAssist(p, input, t, before) : input; // the safety net (off in the pit lane; bots brake for themselves; helpOff: the scripted limit driver, the yardstick the help is judged against)
     p.assistBrake = used.brake > (input.brake || 0) + 0.05; // the help braked for the driver (the coach doesn't tell them to brake later)
     p.usedThrottle = used.throttle; // what the car got after the help (engine sound follows the help's lift)
     p.usedBrake = used.brake || 0; // and the brake it got: the dash shows the pedals the car really used
