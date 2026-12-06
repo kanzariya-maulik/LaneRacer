@@ -81,11 +81,16 @@ export function actionOfKey(settings, code) {
 const CAP = { Space: 'SPACE', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: 'BKSP', Enter: 'ENTER', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`' };
 export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'MENU'];
 export const keyCap = (code) => (code == null ? '-' : CAP[code] ?? code.replace(/^(Key|Digit|Numpad)/, ''));
+// How a prompt names an action: its first key (else the second) and its gamepad button, e.g. 'SPACE / Y'; 'unbound' if neither.
+export function keyName(settings, id) {
+    const k = settings.keys[id].find((c) => c != null), b = settings.pad[id];
+    return [k != null && keyCap(k), b != null && padCap(b)].filter(Boolean).join(' / ') || 'unbound';
+}
 export const padCap = (b) => (b == null ? '-' : PAD_NAMES[b] ?? `B${b}`);
 
 // What the Controls page lists: one row per action in ACTIONS order, two key slots and one pad slot, as key-cap text.
 export function rows(settings) {
-    return ACTIONS.map(({ id, label }) => ({ id, label, keys: settings.keys[id].map(keyCap), pad: padCap(settings.pad[id]) }));
+    return ACTIONS.map(({ id, label }) => ({ id, label, keys: settings.keys[id].map(keyCap), pad: id === 'left' || id === 'right' ? 'STICK' : padCap(settings.pad[id]) })); // steering comes from the chosen stick, not a button
 }
 
 // A key pressed while slot `target` ({ id, kind, slot }) waits for a binding: Esc cancels, Backspace clears (key or pad slot), other keys bind a key slot.

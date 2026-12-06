@@ -195,7 +195,7 @@ function doAction(id) {
     else if (id === 'mute') window.showBanner?.(Sound.toggleMute() ? 'SOUND: MUTED' : 'SOUND: ON', true);
     else if (id === 'finish' && clientState.gameState?.[clientState.me]?.finished && !isSpectator()) {
         ownView = !ownView;
-        window.showBanner?.(ownView ? 'YOUR CAR · F TO WATCH' : 'WATCHING', true);
+        window.showBanner?.(ownView ? `YOUR CAR · ${Controls.keyName(controls, 'finish')} TO WATCH` : 'WATCHING', true);
     } else if (id === 'tyreS' || id === 'tyreM' || id === 'tyreH') pickTyre(id[4]);
 }
 function onKey(e, down) {
@@ -442,7 +442,7 @@ function buildRacingLine(t) {
     drsIdx = null;
     lineMode = lineChoice(); // each session starts from the lobby choice
     const rl = t.racingLine;
-    coach = createCoach(rl ? cornersOf(rl, t) : [], t, rl || { offset: [], speed: [], phase: [] }, { intro: coachOn && coachIntro });
+    coach = createCoach(rl ? cornersOf(rl, t) : [], t, rl || { offset: [], speed: [], phase: [] }, { intro: coachOn && coachIntro, keys: { drs: Controls.keyName(controls, 'drs'), coach: Controls.keyName(controls, 'coach') } });
     if (coachOn) coachIntro = false;
     coachIdx = null;
     if (!line) return;
@@ -1308,7 +1308,7 @@ function updateHUD(withTower = true) {
         const t = clientState.trackData, total = t.cum[t.path.length];
         drsIdx = trackIndex(t.path, me.x, me.y, drsIdx, t.width);
         const lapS = (((t.cum[drsIdx] - (t.startS || 0)) % total) + total) % total;
-        hint = drsHint({ mode: clientState.status === 'QUALIFYING' ? 'quali' : 'race', inPit: me.inPit, drs: me.drs, drsAvailable: me.drsAvailable, lap: me.lap, inZone: inDrsZone(t.drsZones || [], lapS) });
+        hint = drsHint({ mode: clientState.status === 'QUALIFYING' ? 'quali' : 'race', inPit: me.inPit, drs: me.drs, drsAvailable: me.drsAvailable, lap: me.lap, inZone: inDrsZone(t.drsZones || [], lapS), drsKey: Controls.keyName(controls, 'drs') });
     }
     $('drs-hint').textContent = hint;
     const cCar = predictor?.car, st2 = clientState.status;
@@ -1694,7 +1694,7 @@ window.initGameVisuals = () => {
     $('fl-card').classList.add('hidden');
     $('race-results').classList.add('hidden'); // next session: last race's classification goes
     const meP = clientState.gameState?.[clientState.me], st = clientState.settings || {};
-    loading.show(clientState.trackData, { laps: st.maxLaps, night: st.timeOfDay === 'night', quali: clientState.status === 'QUALIFYING', team: teamInfo[meP?.teamId]?.chatColor });
+    loading.show(clientState.trackData, { keys: (id) => Controls.keyName(controls, id), laps: st.maxLaps, night: st.timeOfDay === 'night', quali: clientState.status === 'QUALIFYING', team: teamInfo[meP?.teamId]?.chatColor });
     buildWorld(clientState.trackData);
     getReady(); // the world is drawn at once (under the start lights); the server waits until this browser is really ready
     simStep(false); // resend what's held when a new session starts

@@ -55,6 +55,7 @@ test('drsHint explains why DRS is off', () => {
     assert.strictEqual(T.drsHint({ ...base, inPit: true }), 'PIT LANE');
     assert.strictEqual(T.drsHint({ ...base, drs: true }), 'OPEN');
     assert.strictEqual(T.drsHint({ ...base, drsAvailable: true }), 'PRESS SPACE / Y');
+    assert.strictEqual(T.drsHint({ ...base, drsAvailable: true, drsKey: 'X / A' }), 'PRESS X / A', 'follows a rebound DRS key');
     assert.strictEqual(T.drsHint({ ...base, lap: 0 }), 'FROM LAP 2');
     assert.strictEqual(T.drsHint({ ...base, inZone: true }), 'NEED < 1.0 s');
     assert.strictEqual(T.drsHint(base), 'IN DRS ZONES');

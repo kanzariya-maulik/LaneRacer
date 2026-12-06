@@ -97,7 +97,7 @@ test('back-to-back corners both rated', () => {
 
 test('intro once when asked', () => {
     const c = fresh({ intro: true });
-    assert.deepStrictEqual(texts(run(c)).slice(0, 1), ['Coach on — C to turn off']);
+    assert.deepStrictEqual(texts(run(c)).slice(0, 1), ['Coach on: C to turn off']);
 });
 
 for (const id of Track.TRACK_IDS) {
@@ -122,7 +122,7 @@ test('a brake tap early in the window does not count as the brake point', () => 
 test('intro survives the steward hold', () => {
     const c = fresh({ intro: true });
     assert.strictEqual(c.update({ ...base, t: 1, i: 100, x: 100, y: 0, speed: 80, brake: 0, assistBrake: false, wide: false, stewardAt: 0 }), null);
-    assert.strictEqual(c.update({ ...base, t: 5, i: 102, x: 102, y: 0, speed: 80, brake: 0, assistBrake: false, wide: false, stewardAt: 0 }).text, 'Coach on — C to turn off');
+    assert.strictEqual(c.update({ ...base, t: 5, i: 102, x: 102, y: 0, speed: 80, brake: 0, assistBrake: false, wide: false, stewardAt: 0 }).text, 'Coach on: C to turn off');
 });
 
 test('a corner across the lap end is rated', () => {
@@ -180,6 +180,7 @@ test('DRS tip in the zone when available and closed', () => {
     const { t, rl, cs } = corner1(1);
     assert.strictEqual(C.createCoach(cs, t, rl).update(frameAt(100, { drsAvailable: true, inDrsZone: true })).text, 'DRS: press Space');
     assert.strictEqual(C.createCoach(cs, t, rl).update(frameAt(100, { drsAvailable: true, inDrsZone: true, drsOpen: true })), null);
+    assert.strictEqual(C.createCoach(cs, t, rl, { keys: { drs: 'X / A' } }).update(frameAt(100, { drsAvailable: true, inDrsZone: true })).text, 'DRS: press X / A', 'a rebound DRS key');
 });
 
 test('steward card holds tips back 4 s', () => {

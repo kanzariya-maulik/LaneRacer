@@ -50,6 +50,7 @@ export function pastLine(t, i, x, y) {
 export function createCoach(corners, t, rl, opts = {}) {
     const L = lapM(t), at = (i) => t.cum[i] / t.scale, rel = (s, from) => (((s - from) % L) + L) % L;
     const startM = (t.startS || 0) / t.scale, firstK = corners.reduce((m, c, k) => (rel(c.brakeS, startM) < rel(corners[m].brakeS, startM) ? k : m), 0); // the first corner after the start line
+    const keys = { drs: 'Space', coach: 'C', ...opts.keys }; // how the player's bindings read (controls.js keyName)
     const st = { last: -Infinity, lastV: -Infinity, tips: {}, rep: corners.map(() => ({ text: '', n: 0 })), cur: null, intro: !!opts.intro, lap: null, towSince: null };
     const inWindow = (c, s) => rel(s, c.brakeS - WINDOW_M) <= rel(c.endS + WIDE_AFTER_M, c.brakeS - WINDOW_M);
     const say = (f, text, tone, verdict) => { // a verdict waits only for the last verdict, so a tip never costs a corner its report
@@ -127,14 +128,14 @@ export function createCoach(corners, t, rl, opts = {}) {
                 if (m) return m; // capped: fall through to the DRS check
             }
         }
-        if (f.drsAvailable && f.inDrsZone && !f.drsOpen) return tip(f, 'drs', 'DRS: press Space');
+        if (f.drsAvailable && f.inDrsZone && !f.drsOpen) return tip(f, 'drs', `DRS: press ${keys.drs}`);
         return null;
     }
 
     return {
         update(f) {
             st.lap = f.lap;
-            if (st.intro) { const m = say(f, 'Coach on — C to turn off', 'tip'); if (m) st.intro = false; st.towSince = null; return m; }
+            if (st.intro) { const m = say(f, `Coach on: ${keys.coach} to turn off`, 'tip'); if (m) st.intro = false; st.towSince = null; return m; }
             if (f.inPit) { st.cur = null; st.towSince = null; return null; }
             const s = at(f.i);
             let v = null;

@@ -5,13 +5,14 @@
 // start, so the screen also leaves by itself after READY_HOLD_MS: no one misses the lights.
 // show(track, info) at game_init; set(stage, share) on the way (0..1, never back); done() when every pipeline is drawn.
 
-const TIPS = [
-    'W or Up to accelerate, S or Down to brake. Hold S at a standstill to reverse.',
-    'Press Space on a straight to open DRS when the light shows green.',
-    'Hold E to look behind.',
-    'Press B to call your pit stop, then pick tyres with 1, 2 or 3.',
-    'V switches the camera between chase, T-cam and cockpit.',
-    'T switches the timing tower between the gap to the car ahead and the gap to the leader.',
+// key(id): how the player's binding for an action reads (controls.js keyName)
+export const tipsFor = (key) => [
+    `${key('accelerate')} to accelerate, ${key('brake')} to brake. Hold ${key('brake')} at a standstill to reverse.`,
+    `Press ${key('drs')} on a straight to open DRS when the light shows green.`,
+    `Hold ${key('behind')} to look behind.`,
+    `Press ${key('box')} to call your pit stop, then pick tyres with ${key('tyreS')}, ${key('tyreM')} or ${key('tyreH')}.`,
+    `${key('view')} switches the camera between chase, T-cam and cockpit.`,
+    `${key('tower')} switches the timing tower between the gap to the car ahead and the gap to the leader.`,
     'Run all four wheels over the grass at a corner and that lap does not count.',
     'With tyre wear on, longer races need two different compounds, or 22 s go on your time.',
 ];
@@ -106,7 +107,7 @@ function onPointer() { leave(); }
 
 export const loading = {
     // A new session: the circuit, its name and the kind of race, from 0
-    show(t, { laps, night, quali, turns } = {}) {
+    show(t, { laps, night, quali, turns, keys = (id) => id } = {}) {
         const N = nodes();
         cancelAnimationFrame(raf); clearInterval(tipTimer); clearTimeout(holdTimer); clearTimeout(fadeTimer); // a fade still running would hide this session
         removeEventListener('keydown', onKey, true); removeEventListener('pointerdown', onPointer, true);
@@ -122,6 +123,7 @@ export const loading = {
         const km = t?.cum && t.scale ? `${(t.cum[t.path.length] / t.scale / 1000).toFixed(2)} km` : null;
         N.sub.textContent = [km, turns ? `${turns} turns` : null, quali ? 'Qualifying' : laps ? `${laps} ${laps === 1 ? 'lap' : 'laps'}` : null, night ? 'Night' : 'Day'].filter(Boolean).join(' · ');
         drawTrack(t);
+        const TIPS = tipsFor(keys);
         tipIdx = Math.floor(Math.random() * TIPS.length);
         N.tip.textContent = TIPS[tipIdx];
         tipTimer = setInterval(() => { tipIdx = (tipIdx + 1) % TIPS.length; N.tip.textContent = TIPS[tipIdx]; }, TIP_MS);

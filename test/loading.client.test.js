@@ -30,3 +30,9 @@ test('a new session shown while the last one fades out keeps its loading screen'
         delete globalThis.document;
     }
 });
+
+test('tips name the player\'s bindings', async () => {
+    const { tipsFor } = await import('../public/js/loading.js');
+    const tips = tipsFor((id) => ({ drs: 'X / A', box: 'P' })[id] || id.toUpperCase());
+    assert.ok(tips.some((t) => t.includes('Press X / A on a straight')) && tips.some((t) => t.startsWith('Press P to call')));
+});

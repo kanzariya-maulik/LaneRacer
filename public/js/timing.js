@@ -46,10 +46,10 @@ export function inDrsZone(zones, lapS) {
 }
 
 // Why DRS is off (or how to open it), shown under the badge. Race: from lap 2, within 1.0 s at detection. Quali: free in the zones.
-export function drsHint({ mode, inPit, drs, drsAvailable, lap, inZone }) {
+export function drsHint({ mode, inPit, drs, drsAvailable, lap, inZone, drsKey = 'SPACE / Y' }) {
     if (inPit) return 'PIT LANE';
     if (drs) return 'OPEN';
-    if (drsAvailable) return 'PRESS SPACE / Y';
+    if (drsAvailable) return `PRESS ${drsKey}`;
     if (mode === 'race' && lap < 1) return 'FROM LAP 2';
     if (mode === 'race' && inZone) return 'NEED < 1.0 s';
     return 'IN DRS ZONES';
