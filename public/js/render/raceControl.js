@@ -9,6 +9,8 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js';
 import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader.js';
+import Physics from '../sim/physics.js';
+import { scPose, scFollow } from '../scPath.js';
 
 const OFF = new Color3(0.04, 0.04, 0.05);
 const COL = { yellow: new Color3(1, 0.72, 0), green: new Color3(0.1, 1, 0.25), red: new Color3(1, 0.06, 0.04), blue: new Color3(0.1, 0.35, 1) };
@@ -104,7 +106,10 @@ export function createRaceControl({ scene, t, sc, roadY }) {
         }).catch((e) => console.warn('safety car model', e)); // the stand-in stays
     };
 
-    let flashT = 0, sc0 = null, scS = 0;
+    // Drawn under real size as the F1 cars are (Physics.CAR_SCALE): at full size the GT car (4.65 m x 2.05 m) stood longer
+    // and much wider than an F1 car on screen (5.32 m x 1.88 m drawn at 0.8)
+    car.scaling.setAll(Physics.CAR_SCALE);
+    let flashT = 0, follow = null;
     return {
         root,
         // rc: { mode, posts, sc: { s, v, lights } | null, at } (the newest rc_state and when it arrived)
@@ -113,18 +118,12 @@ export function createRaceControl({ scene, t, sc, roadY }) {
             const flash = flashT % 0.8 < 0.4;
             posts.forEach((p, k) => p.mat.emissiveColor.copyFrom(panelOf(rc?.mode, rc?.posts?.[k] ?? 0, flash)));
             const S = rc?.sc;
-            if (!S || S.gone) { car.setEnabled(false); sc0 = null; return; }
-            if (sc0 !== S) { sc0 = S; scS = S.s; } // a new report: from where it says
-            else scS += S.v * sc * dt;               // between reports it drives on along the line
-            const L = t.cum[t.path.length], s = ((scS % L) + L) % L, n = t.path.length;
-            let lo = 0, hi = n - 1;
-            while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t.cum[m] <= s) lo = m; else hi = m - 1; }
-            const a = t.path[lo], b = t.path[(lo + 1) % n], f = (s - t.cum[lo]) / ((t.cum[lo + 1] ?? L) - t.cum[lo] || 1);
-            const off = t.racingLine?.offset?.[lo] ?? 0, l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
-            const x = a.x + (b.x - a.x) * f + nx * off, y = a.y + (b.y - a.y) * f + ny * off, ang = Math.atan2(b.y - a.y, b.x - a.x);
+            if (!S || S.gone) { car.setEnabled(false); follow = null; return; }
+            follow = scFollow(follow, S, dt, sc, t.cum[t.path.length]); // eased onto the reports (scPath.js)
+            const { x, y, ang, seg } = scPose(t, follow.s);
             car.setEnabled(true);
             if (!model) loadModel();
-            car.position.set(x, roadY(x, y, ang, lo), y);
+            car.position.set(x, roadY(x, y, ang, seg), y);
             car.rotation.y = -ang;
             const on = S.lights !== false;
             lamps.forEach((m, k) => m.emissiveColor.copyFrom(on && (flashT * 2.5 + (k < 2 ? 0 : 0.5)) % 1 < 0.5 ? COL.yellow : Color3.Black()));
