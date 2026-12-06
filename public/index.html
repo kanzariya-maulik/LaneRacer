@@ -22,16 +22,22 @@
     <canvas id="game-canvas"></canvas>
     <!-- Boot: up from the first paint until the garage car is drawn (game3d.js boot()); the race loading's look, its own screen -->
     <div id="boot" role="status" aria-live="polite" style="--p: 0.2">
+        <!-- the team cars' studio shots (public/boot), crossfading from a random team on (game3d.js bootHero) -->
+        <div class="bt-hero" id="bt-hero" aria-hidden="true"></div>
         <header class="bt-top">
             <div class="lb-brand bt-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
-            <div class="bt-gantry" aria-hidden="true"><span class="bt-pod on"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span></div>
         </header>
-        <!-- the starting grid: one slot per team (game3d.js), its car rolls in once parsed -->
-        <ol class="bt-grid" id="bt-teams" aria-hidden="true"></ol>
-        <div class="bt-meter">
-            <div class="bt-row"><p id="bt-stage">Starting the engine</p><span id="bt-pct">20%</span></div>
-            <div class="bt-track" aria-hidden="true"><b id="bt-bar"></b></div>
-        </div>
+        <footer class="bt-foot">
+            <div class="bt-cap" id="bt-cap" aria-hidden="true">
+                <p class="bt-tname" id="bt-tname"></p>
+                <p class="bt-tcar" id="bt-tcar"></p>
+                <p class="bt-tip" id="bt-tip"></p>
+            </div>
+            <div class="bt-load">
+                <div class="bt-row"><p id="bt-stage">Starting the engine</p><span id="bt-pct">20%</span></div>
+                <div class="bt-track" aria-hidden="true"><b id="bt-bar"></b></div>
+            </div>
+        </footer>
     </div>
 
     <!-- LOBBY: step 1 the garage (name + team), step 2 the race lobby (grid, session, chat); app.js sets data-step -->

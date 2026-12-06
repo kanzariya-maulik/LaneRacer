@@ -34,7 +34,7 @@ window.updateSettingsUI?.();
 const trackId = () => clientState.settings?.trackId;
 import { Gearbox, shiftLights, REV_LIMIT } from './audio/gearbox.js';
 import { estimateLoad } from './audio/mix.js';
-import { loading } from './loading.js';
+import { loading, tipsFor } from './loading.js';
 import * as Sound from './audio/audio.js';
 import { gapText, lapDelta, stepFollow, watchTarget, inDrsZone, drsHint, liveSectors, resultCells, sectorClass, lastLapClass, lapLabel as lapLabelOf } from './timing.js';
 import { cornersOf, createCoach, pastLine, SHOW_S } from './coach.js';
@@ -676,8 +676,8 @@ function applyNet(nowS) {
 // quick start) still replaces the procedural car before lights out
 const quiet = () => !['QUALIFYING', 'RACE'].includes(clientState.status);
 
-// Boot screen (index.html #boot): stage n of 5 lit; stage 5 parses every team's car (its thumb lights up), then green and a
-// fade once all are in and the garage car is drawn. Never longer than
+// Boot screen (index.html #boot): the team cars' studio shots crossfading behind a stage line and meter; stage 5 parses every
+// team's car, then green and a fade once all are in and the garage car is drawn. Never longer than
 // BOOT_MAX_MS (a model that never comes: the procedural car is drawn anyway), nor over a session's own loading screen
 const BOOT_MAX_MS = 20000;
 let bootAt = 1;
@@ -687,19 +687,46 @@ function boot(n, stage) {
     bootAt = n;
     bootShow(el, n / 5, `${n} / 5`, stage);
 }
-function bootShow(el, p, count, stage) { // the pods, the percentage and the meter (--p, 0..1)
-    el.querySelectorAll('.bt-pod').forEach((pod, k) => pod.classList.toggle('on', k < Math.ceil(p * 5 - 1e-9)));
+function bootShow(el, p, count, stage) { // the percentage and the meter (--p, 0..1)
     el.style.setProperty('--p', p);
     document.getElementById('bt-pct').textContent = `${Math.round(p * 100)}%`;
     document.getElementById('bt-count')?.replaceChildren(count); // the race loading's counter; the boot grid shows it
     document.getElementById('bt-stage').textContent = stage;
 }
+// The hero: each team's studio shot (public/boot, scripts/cars/hero26.py) in turn from a random one, every HERO_MS, crossfading
+// with a slow push-in, its name and car under it and a driving tip; each shot decodes before it shows (a slow link: the last stays)
+const HERO_MS = 3400;
+function bootHero(list) {
+    const hero = document.getElementById('bt-hero'), cap = document.getElementById('bt-cap');
+    if (!hero || !list.length) return;
+    const tips = tipsFor((id) => Controls.keyName(controls, id));
+    let k = Math.floor(Math.random() * list.length), tip = Math.floor(Math.random() * tips.length), busy = false;
+    const next = () => {
+        if (!hero.isConnected) return clearInterval(timer);
+        if (busy) return;
+        busy = true;
+        const t = list[k++ % list.length], img = Object.assign(new Image(), { src: `boot/${t.id}.webp`, alt: '' });
+        img.decode().then(() => {
+            hero.append(img);
+            while (hero.children.length > 2) hero.firstElementChild.remove();
+            requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in')));
+            cap.classList.remove('in');
+            cap.style.setProperty('--team', t.chatColor);
+            document.getElementById('bt-tname').textContent = t.name;
+            document.getElementById('bt-tcar').textContent = [t.car, ...t.drivers.map((d) => `${d.number} ${d.name}`)].join('  ·  ');
+            document.getElementById('bt-tip').textContent = tips[tip++ % tips.length];
+            void cap.offsetWidth; // restart the caption's rise
+            cap.classList.add('in');
+        }, () => {}).finally(() => { busy = false; });
+    };
+    const timer = setInterval(next, HERO_MS);
+    next();
+}
 let garageSharp = false;
 const teamsIn = () => teamKeys.filter((k) => carAsset(scene, k) !== undefined).length; // parsed (or failed: the procedural car)
-function bootTeams() { // stage 5: each team's thumb lights as its car is in; done once all are and the garage car is drawn
+function bootTeams() { // stage 5: the share of team cars in; done once all are and the garage car is drawn
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready') || !teamKeys.length) return;
-    el.querySelectorAll('.bt-team').forEach((t, k) => t.classList.toggle('on', carAsset(scene, teamKeys[k]) !== undefined));
     const n = teamsIn();
     if (bootAt >= 5) bootShow(el, 0.8 + (0.2 * n) / teamKeys.length, `${n} / ${teamKeys.length} teams`, 'Painting the liveries');
     if (n === teamKeys.length && (garageSharp || !window.lobbyView?.team)) bootDone();
@@ -708,7 +735,6 @@ function bootDone() {
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready')) return;
     el.classList.add('ready');
-    el.querySelectorAll('.bt-team').forEach((t) => t.classList.add('on'));
     bootShow(el, 1, '5 / 5', 'Ready');
     setTimeout(() => el.classList.add('out'), 350);
     setTimeout(() => el.remove(), 900);
@@ -721,12 +747,7 @@ fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
     teamKeys = teamIds.map((id) => carKey(id));
     boot(3, 'Fetching the cars');
-    document.getElementById('bt-teams')?.replaceChildren(...list.map((t, k) => { // grid order: P1 left, P2 right and half a slot back
-        const li = Object.assign(document.createElement('li'), { className: 'bt-team' });
-        li.style.cssText = `--team: ${t.chatColor}; grid-column: ${(k % 2) + 1}; grid-row: ${k + 1} / span 2`;
-        li.innerHTML = `<span class="bt-tag"><span class="bt-pos">P${k + 1}</span><span class="bt-name">${t.name}</span></span><span class="bt-box"><img src="liveries/${t.id}-thumb.png" alt=""></span>`;
-        return li;
-    }));
+    bootHero(list);
     for (const u of carFiles(teamKeys)) fetchModel(u).catch(() => {}); // the shared body, seat-1 sheets, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving

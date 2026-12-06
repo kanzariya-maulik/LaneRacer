@@ -429,7 +429,7 @@ The lobby is an achromatic studio with one changing accent (the team), one actio
 - **Studio Black** (#06080b): the 3D scene background and fog. The CSS layer adds vignettes of rgba(3, 4, 6, 0.55–0.85) over it so the plates stay readable at the edges.
 - **Plate** (rgba(9, 11, 15, 0.74)): panel fill. Team rows use 0.66, seat cards 0.72 and the drawer 0.86.
 - **Solid Plate** (#090b0f): the race setup panel only; the held car sits behind it, so it is opaque.
-- **Boot carbon** (carbon #111318, titanium #1a1d23, line #23262c, over Ink #0a0c10): the boot screen's own materials for its start straight, gantry and unlit lamps. They stay on the boot screen.
+- **Boot carbon** (carbon #111318, titanium #1a1d23, line #23262c, over Ink #0a0c10): the boot screen's own materials (the studio shots carry its look now). They stay on the boot screen.
 - **Field** (rgba(255, 255, 255, 0.06)): input and segmented-control wells.
 - **Hairline** (rgba(255, 255, 255, 0.09)) / **Hairline Strong** (rgba(255, 255, 255, 0.18)): borders at rest and on hover or emphasis.
 - **Text** (#f4f5f7): values, names, headlines. It also fills active pills, segments and toggle tiles, human ticks on the grid fill bar, and the selected circuit card's border, with Ink (#0a0c10) as the text on top of fills. White, not team colour or red, is the lobby's selection colour.
@@ -439,7 +439,7 @@ The lobby is an achromatic studio with one changing accent (the team), one actio
 ### Named Rules
 **The One Accent Rule.** Team colour is the only decorative hue. Any new element that needs colour for identity gets `--team`, never a new hue.
 
-**The Red Means Go Rule.** F1 red is the fill of the single primary action on screen, plus the brand mark. If two red buttons are visible at the same time, one of them is wrong. The garage's Join and the race lobby's Start race / Ready up are never on screen together. On the boot screen red marks progress (lit pods, the meter) and turns green when the garage is ready.
+**The Red Means Go Rule.** F1 red is the fill of the single primary action on screen, plus the brand mark. If two red buttons are visible at the same time, one of them is wrong. The garage's Join and the race lobby's Start race / Ready up are never on screen together. On the boot screen red marks progress (the meter) and turns green when the garage is ready.
 
 **The White Selects Rule.** A selected tab, tile, segment or circuit card goes white (white fill with ink text, or a white border and stroke), with no glow. Team colour marks identity; white marks the current choice.
 
@@ -569,7 +569,7 @@ The Controls page lists every action as a row: its name, two key caps and one ga
 A Studio Black room with fog from 12 to 30 units, a matte floor, a dark turntable whose edge band is lit in the team colour (flashing brighter on a team change), two team-colour rim spots from behind, three overhead light strips caught in the paint, and a white key spot. The car turns at 0.16 rad/s. Per-step framing eases between the garage pose (right of centre, close) and the race lobby pose; on the race lobby step the turntable stops and the frame is held behind the setup panel, redrawn only when something changes.
 
 ### Boot Screen
-From the first paint until every team's car and the garage car are in (`#boot`): the starting grid forming. Ink black; on top the brand (left) and the five-pod two-lamp start gantry (right), one pod per stage. In the middle the start straight, a carbon strip with hairline edges and a painted start line, holding one grid slot per team in grid order: P1 left, P2 right and half a slot back, each slot a painted bracket open at the back with the italic position and the team name. Each car rolls into its slot (0.9s ease-out) as it is parsed, and its name turns chalk with a team-colour tick. At the bottom one 4px meter with the stage name (caps, upright) and the italic percentage. No count readouts and no large mark: the gantry tells the stage, the meter the amount, the grid the cars. When all are in, lamps and meter turn green, then the screen fades (0.5s). Reduced motion removes the roll-in and the sweep.
+From the first paint until every team's car and the garage car are in (`#boot`): a console racing game's loading screen. The team cars' studio shots (`public/boot/<team>.webp`, rendered by `scripts/cars/hero26.py`: a low front three-quarter on a dark glossy floor, rim lights and a faint wash of the team's colour behind) fill the screen, one every 3.4s from a random team, crossfading (1.1s) with a slow 9s push-in. A gradient from the bottom left grounds the type. Top left the brand. Bottom left the team's name (italic 800 caps, up to 6rem), its car and drivers in tracked caps behind a skewed team-colour tick, and a driving tip in fog (the race loading's tips, with the player's own keys). Bottom right one stage line in tracked caps, the italic percentage and a 3px meter in red. When all are in the meter turns green, then the screen fades (0.5s). Reduced motion removes the push-in, the fades and the sweep.
 
 ## Do's and Don'ts
 
