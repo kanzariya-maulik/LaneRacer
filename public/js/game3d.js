@@ -102,7 +102,7 @@ window.addEventListener('resize', () => stage.resize());
 // ---------- input ----------
 const keys = { up: false, down: false, left: false, right: false, drs: false };
 const HELD = { accelerate: 'up', brake: 'down', left: 'left', right: 'right', drs: 'drs', behind: 'look' }; // held actions -> the keys they drive
-let controls = Controls.load(window.localStorage ?? { getItem: () => null }); // this player's bindings and feel
+let controls = Controls.load({ getItem: (k) => store.get(k) }); // this player's bindings and feel
 let input = { throttle: 0, brake: 0, steer: 0, drs: false };
 let touchInput = null;
 let predictor = null, simAcc = 0, inputSeq = 0, sentInputs = []; // client-side prediction (own car)
@@ -226,7 +226,7 @@ function releaseKeys() {
 }
 window.addEventListener('blur', releaseKeys);
 // The settings drawer saved new bindings: reload them, and let go of every key (a held key may no longer mean what it did)
-window.addEventListener('lanrace-controls', () => { controls = Controls.load(window.localStorage ?? { getItem: () => null }); releaseKeys(); });
+window.addEventListener('lanrace-controls', () => { controls = Controls.load({ getItem: (k) => store.get(k) }); releaseKeys(); for (const k in padHeld) padHeld[k] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseKeys(); });
 
 // 60 Hz fixed steps: sample controls, predict own car, send newest + 5 previous (a lost UDP packet costs nothing)

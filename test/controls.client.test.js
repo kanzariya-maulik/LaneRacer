@@ -58,3 +58,8 @@ test('load clamps numbers to range and drops reserved keys', () => {
     assert.deepStrictEqual(s.keys.drs, [null, null]);
     assert.deepStrictEqual(s.keys.box, ['KeyX', 'KeyZ']);
 });
+
+test('load survives storage that throws and returns the defaults', () => {
+    const s = C.load({ getItem: () => { throw new Error('SecurityError'); } });
+    assert.deepStrictEqual(s, C.DEFAULTS);
+});

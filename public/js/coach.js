@@ -50,7 +50,7 @@ export function pastLine(t, i, x, y) {
 export function createCoach(corners, t, rl, opts = {}) {
     const L = lapM(t), at = (i) => t.cum[i] / t.scale, rel = (s, from) => (((s - from) % L) + L) % L;
     const startM = (t.startS || 0) / t.scale, firstK = corners.reduce((m, c, k) => (rel(c.brakeS, startM) < rel(corners[m].brakeS, startM) ? k : m), 0); // the first corner after the start line
-    const st = { last: -Infinity, lastV: -Infinity, lapGood: false, tips: {}, rep: corners.map(() => ({ text: '', n: 0 })), cur: null, intro: !!opts.intro, lap: null, lapClean: true, towSince: null };
+    const st = { last: -Infinity, lastV: -Infinity, tips: {}, rep: corners.map(() => ({ text: '', n: 0 })), cur: null, intro: !!opts.intro, lap: null, towSince: null };
     const inWindow = (c, s) => rel(s, c.brakeS - WINDOW_M) <= rel(c.endS + WIDE_AFTER_M, c.brakeS - WINDOW_M);
     const say = (f, text, tone, verdict) => { // a verdict waits only for the last verdict, so a tip never costs a corner its report
         if (f.t - (verdict ? st.lastV : st.last) < GAP_S || (!verdict && f.t - (f.stewardAt ?? -Infinity) < STEWARD_HOLD_S)) return null;
@@ -103,7 +103,6 @@ export function createCoach(corners, t, rl, opts = {}) {
         else if (!r.helped && !r.side && r.vMin < SLOW_K * c.vApex) v = ['Slow mid-corner — carry more speed', 'warn'];
         else if (!r.side && r.apexMiss > APEX_M) v = ['Missed the apex — aim for the inside kerb', 'warn'];
         else v = ['Perfect corner', 'good'];
-        if (v[1] === 'good') st.lapGood = true; else st.lapClean = false;
         const q = st.rep[r.k];
         q.n = q.text === v[0] ? q.n + 1 : 1; q.text = v[0]; // the same verdict 3 times in a row at a corner goes quiet until it changes
         return q.n > QUIET_AFTER ? null : v;
@@ -134,9 +133,7 @@ export function createCoach(corners, t, rl, opts = {}) {
 
     return {
         update(f) {
-            if (st.lap !== null && f.lap > st.lap) { st.lapClean = true; st.lapGood = false; }
             st.lap = f.lap;
-            if (f.t - (f.stewardAt ?? -Infinity) < CONTACT_QUIET_S) st.lapClean = false;
             if (st.intro) { const m = say(f, 'Coach on — C to turn off', 'tip'); if (m) st.intro = false; st.towSince = null; return m; }
             if (f.inPit) { st.cur = null; st.towSince = null; return null; }
             const s = at(f.i);
