@@ -20,8 +20,8 @@ function pedals(p, sc, target, turn, steer) {
     const spare = grip * Math.sqrt(Math.max(0, 1 - ((v * v * turn * C.MASS) / (C.LAT_ASSIST * grip)) ** 2));
     const throttle = Math.min((target - v) * 2, spare / Math.min(C.POWER / Math.max(v, 1), C.TRACTION * grip));
     const brake = Math.min((v - target) / 2, spare / ((1 - C.BRAKE_STEER_GIVE * Math.abs(steer)) * grip));
-    // At the limit it lifts rather than spin the rear (hk.js CAR.SPIN_FROM: throttle there scrubs speed)
-    const lift = turnUse(v, p.w?.[1] || 0, C.MU * (p.tyreGrip ?? 1)) > CAR.SPIN_FROM;
+    // At the limit it lifts (hk.js CAR.LIFT_USE): throttle held there steps the rear out and the wheelspin scrubs speed
+    const lift = turnUse(v, p.w?.[1] || 0, C.MU * (p.tyreGrip ?? 1)) > CAR.LIFT_USE;
     return { throttle: lift ? 0 : Math.max(0, Math.min(1, throttle)), brake: Math.max(0, Math.min(1, brake)) };
 }
 

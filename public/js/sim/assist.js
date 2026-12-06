@@ -84,10 +84,11 @@ function brakeAssist(car, input, track, near) {
         const j = (near.i + k) % n;
         const d = ((((cum[j] - here) % total) + total) % total) / scale;
         if (d > reach) break;
-        // a straight (or a bend taken flat): no target (DRS and tow can beat the cap), but its bend still takes grip
+        // a straight (or a bend taken flat): no target (DRS and tow can beat the cap), but its bend still takes grip. Worn tyres:
+        // the target keeps a margin under their limit too (tyre x it: braking into a long turn on them fell short and ran wide)
         const vc = Math.min(0, track.vcurv?.[j] || 0), full = model[j] >= MAX_SAFE ? Infinity : wornLimit(model[j], tyre, vc);
         const P = pts[used] ||= {};
-        P.d = d; P.s = full * NET.aim; P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = vc;
+        P.d = d; P.s = full * NET.aim * Math.min(1, tyre); P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = vc;
         used++;
     }
     // Backward from the furthest: the most speed each point may carry and still make every later one, braking with what

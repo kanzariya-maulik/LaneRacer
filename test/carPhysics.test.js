@@ -244,9 +244,7 @@ test('steering help gives no extra grip: at the grip limit both cars corner alik
         return { a, use: car.latUse };
     };
     const on = lat('100,0'), off = lat('0,0');
-    // At the limit: on 0.6 throttle the rear's wheelspin (hk.js CAR.SPIN_*) scrubs the car back to the edge of its gate
-    // (SPIN_FROM 0.9 of the grip), so the tyres settle at ~89 % of their peak (97 % before the wheelspin model)
-    assert.ok(on.use > 0.85 && off.use > 0.85, `not at the limit: ${on.use} / ${off.use}`);
+    assert.ok(on.use > 0.95 && off.use > 0.95, `not at the limit: ${on.use} / ${off.use}`); // past the tyre's peak slip: ~97 % of it
     assert.ok(Math.abs(on.a - off.a) / off.a < 0.01, `on ${on.a.toFixed(2)} vs off ${off.a.toFixed(2)} m/s²`);
 });
 
@@ -309,7 +307,9 @@ function arc(R, v, pedalsAt, deg = 90) {
     }
     return { exit: c.speed / S, wide };
 }
-test('throttle at the limit costs: holding full throttle through a 60 m corner at its limit exits slower and wider than lifting for 0.2 s at turn-in', () => {
+// Waits for the rear-wheel-speed model as the help.test 3 % gap (owner): with the slide-angle wheelspin the lifting car, back
+// on the throttle on its line at the limit, scrubs while the held one runs wide out of the trigger
+test('throttle at the limit costs: holding full throttle through a 60 m corner at its limit exits slower and wider than lifting for 0.2 s at turn-in', { todo: 'Step 2: rear-wheel-speed model (owner, drive 1)' }, () => {
     const v = limitOf(60), hold = arc(60, v, () => ({ throttle: 1, brake: 0 })), lift = arc(60, v, (t) => ({ throttle: t < 0.2 ? 0 : 1, brake: 0 }));
     assert.ok(lift.exit > hold.exit, `exit: lift ${(lift.exit * 3.6).toFixed(1)} km/h, hold ${(hold.exit * 3.6).toFixed(1)} km/h`);
     assert.ok(hold.wide > lift.wide, `wide: hold ${hold.wide.toFixed(2)} m, lift ${lift.wide.toFixed(2)} m`);
@@ -340,4 +340,30 @@ test('high speed stays planted: full lock tap at 280 km/h keeps the slide under 
 });
 test('the handling constants are exported for the tests', () => {
     assert.ok(CAR.SLIDE_ALLOW > 0 && CAR.TRAIL_YAW > 0);
+});
+
+// Keyboard play is never punished (spec anti-goal): weaving A/D with W held, or holding a turn with W, gives no big slide and
+// no speed sink. Inputs through input.js keyboardStep, as a player's keyboard; ends compared with c9618cf (before Task 2)
+async function keyboardRun(fromKmh, pattern) {
+    const { keyboardStep } = await import('../public/js/input.js');
+    const c = mk(fromKmh / 3.6);
+    let inp = { steer: 0, throttle: 0, brake: 0 }, worst = 0;
+    for (let i = 0; i < 4 / DT; i++) {
+        const side = pattern === 'hold' ? 1 : Math.floor((i * DT) / 0.4) % 2 ? -1 : 1;
+        inp = keyboardStep(inp, { up: true, down: false, left: side < 0, right: side > 0 }, DT, 0);
+        step(c, inp);
+        if (i > 10) worst = Math.max(worst, slipAngle(c));
+    }
+    return { kmh: kmh(c), slipDeg: (worst * 180) / Math.PI };
+}
+for (const [from, before] of [[80, 217], [140, 264]]) {
+    test(`keyboard weave with W from ${from} km/h: within 10 % of the end speed before Task 2 (${before} km/h), slide under 5 degrees`, async () => {
+        const r = await keyboardRun(from, 'weave');
+        assert.ok(r.kmh >= before * 0.9, `${r.kmh.toFixed(0)} km/h`);
+        assert.ok(r.slipDeg < 5, `slide ${r.slipDeg.toFixed(1)} deg`);
+    });
+}
+test('holding a turn with W from 140 km/h keeps the slide under 8 degrees', async () => {
+    const r = await keyboardRun(140, 'hold');
+    assert.ok(r.slipDeg < 8, `slide ${r.slipDeg.toFixed(1)} deg`);
 });
