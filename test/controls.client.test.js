@@ -63,3 +63,21 @@ test('load survives storage that throws and returns the defaults', () => {
     const s = C.load({ getItem: () => { throw new Error('SecurityError'); } });
     assert.deepStrictEqual(s, C.DEFAULTS);
 });
+
+test('keyName: the first key (else the second) and the pad button, or unbound', () => {
+    const s = C.load(mem([]));
+    assert.strictEqual(C.keyName(s, 'drs'), 'SPACE / Y');
+    assert.strictEqual(C.keyName(s, 'box'), 'B');
+    const r = { ...s, keys: { ...s.keys, drs: ['KeyX', 'KeyZ'] }, pad: { ...s.pad, drs: 0 } };
+    assert.strictEqual(C.keyName(r, 'drs'), 'X / A');
+    const second = { ...s, keys: { ...s.keys, drs: [null, 'KeyZ'] }, pad: { ...s.pad, drs: null } };
+    assert.strictEqual(C.keyName(second, 'drs'), 'Z');
+    assert.strictEqual(C.keyName({ ...second, keys: { ...s.keys, drs: [null, null] } }, 'drs'), 'unbound');
+});
+
+test('rows: the steer pad slots read STICK (not bindable)', () => {
+    const r = Object.fromEntries(C.rows(C.load(mem([]))).map((x) => [x.id, x.pad]));
+    assert.strictEqual(r.left, 'STICK');
+    assert.strictEqual(r.right, 'STICK');
+    assert.strictEqual(r.drs, 'Y');
+});

@@ -585,13 +585,14 @@ function renderControls() {
             b.setAttribute('aria-label', `${r.label}, ${kind === 'key' ? 'key ' + (slot + 1) : 'gamepad'}: ${text === '-' ? 'unbound' : text}`);
             const k = document.createElement('kbd');
             k.textContent = on ? 'PRESS' : text;
+            if (text === 'STICK') b.disabled = true; // not bindable
             b.append(k);
             row.append(b);
         });
         return row;
     }));
     feelRange.value = ctl.feel; stickSel.value = ctl.steerStick; curveIn.value = ctl.curve; deadIn.value = ctl.deadZone; liftSel.value = ctl.liftOff;
-    const hint = (id, tail) => { const r = list.find((x) => x.id === id), k = r.keys.find((t) => t !== '-'); return [k, r.pad !== '-' && `gamepad ${r.pad}`].filter(Boolean).join(' / ') + ` ${tail}`; };
+    const hint = (id, tail) => { const r = list.find((x) => x.id === id), k = r.keys.find((t) => t !== '-'); return ([k, r.pad !== '-' && `gamepad ${r.pad}`].filter(Boolean).join(' / ') || 'unbound') + ` ${tail}`; };
     document.getElementById('line-hint').textContent = hint('line', 'during a race');
     document.getElementById('mute-hint').textContent = hint('mute', 'mutes during a race');
 }
@@ -637,7 +638,7 @@ window.addEventListener('keydown', (e) => {
     ctlCommit(r.settings);
 }, true);
 function cancelBinding() { if (!listening) return; stopListening(); renderControls(); }
-const setCtl = (patch) => { const C = window.lanraceControls; ctlCommit({ ...ctl, ...patch }); return C; };
+const setCtl = (patch) => ctlCommit({ ...ctl, ...patch });
 const inRange = (key, v) => { const C = window.lanraceControls; return C.clamp(+v, C.RANGES[key]); };
 feelRange.addEventListener('change', () => setCtl({ feel: inRange('feel', feelRange.value) }));
 stickSel.addEventListener('change', () => setCtl({ steerStick: stickSel.value }));
