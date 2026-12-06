@@ -80,3 +80,9 @@ test('safety net when attacking brakes later (making the corner: help.test.js)',
     };
     assert.ok(lowest({ attack: true }) > lowest({}), `attacking from ${lowest({ attack: true })} km/h, not from ${lowest({})}`);
 });
+
+// assist.js runs in the browser too (client prediction): no Node-only globals (a stray process.env froze the boot at 20 %)
+test('assist.js reads no Node-only globals', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../public/js/sim/assist.js'), 'utf8');
+    assert.ok(!/\bprocess\./.test(src), 'process.* in public/js/sim/assist.js');
+});
