@@ -42,6 +42,8 @@ The tick time was measured now only; no c9618cf figure was taken, so "unchanged"
 - No limit recalibration (bots within 1.1 % of c9618cf on unchanged limits; calibrate-lines is degenerate with the net on and needs a net-free mode).
 - 5-tick bound on the every-circuit flat test (2 ticks spare; known fragile); buddh pit-entry test premise fixed (window covers the braking reach of the next corner).
 - 1 % good-driver bar kept at Monaco (0.18 % headroom); the net's steer-dependent braking is flagged for the feel check.
+- Silverstone: the net costs the good driver 1.13 % (over the 1 % bar, tested only on monza/monaco/spa); accepted rather than retuned, for the owner's feel check.
+- Task 2 reintroduced a late recovery throttle cut, allowed by the recovery-cut ruling.
 
 ## Owner's feel check
 
