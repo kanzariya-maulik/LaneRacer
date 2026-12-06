@@ -5,7 +5,7 @@ const assert = require('node:assert');
 function el() {
     const cls = new Set();
     const base = { classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c), toggle: (c, on) => (on ?? !cls.has(c) ? cls.add(c) : cls.delete(c)) },
-        style: {}, replaceChildren() {}, appendChild() {}, setAttribute() {}, getTotalLength: () => 1, getPointAtLength: () => ({ x: 0, y: 0 }) };
+        style: { setProperty() {} }, replaceChildren() {}, appendChild() {}, setAttribute() {}, getTotalLength: () => 1, getPointAtLength: () => ({ x: 0, y: 0 }) };
     return new Proxy(base, { get: (o, k) => (k in o ? o[k] : (o[k] = typeof k === 'string' && /^[a-z]/.test(k) && !['textContent', 'value'].includes(k) ? undefined : '')) });
 }
 

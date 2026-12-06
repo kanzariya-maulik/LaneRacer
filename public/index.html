@@ -457,27 +457,26 @@
     <!-- Race loading: what is loading and how far, a tip, the circuit filling round (js/loading.js) -->
     <div id="loading" class="hidden">
         <span class="ld-sr" aria-live="polite" id="ld-announce"></span>
-        <svg id="ld-rings" viewBox="-60 -60 220 220" aria-hidden="true"></svg>
-        <div class="ld-wrap">
-            <div class="ld-left">
-                <div class="lb-brand ld-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
-                <div class="ld-hero">
-                    <span id="ld-pct">0%</span>
-                    <div id="ld-lights" role="img" aria-label="Start lights"><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span><span class="ld-pod"><i></i><i></i></span></div>
-                </div>
-                <div class="ld-meter"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
+        <!-- the player's team car (public/boot, as the boot screen), pushing in slowly (js/loading.js) -->
+        <div class="ld-hero" id="ld-hero" aria-hidden="true"></div>
+        <header class="ld-top">
+            <div class="lb-brand ld-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
+            <svg id="ld-map" viewBox="-8 -8 116 116" role="img" aria-label="Circuit"></svg>
+        </header>
+        <footer class="ld-foot">
+            <div class="ld-cap">
+                <p id="ld-name"></p>
+                <p id="ld-sub"></p>
                 <div class="ld-tipbox"><p id="ld-tip"></p><span id="ld-go" class="hidden">Press any key to continue</span></div>
+            </div>
+            <div class="ld-side">
+                <div class="ld-meter"><div class="ld-row"><span id="ld-stage">Loading the circuit</span><span id="ld-bar-pct">0%</span></div><div class="ld-track"><i id="ld-bar"></i></div></div>
                 <ul class="ld-makers">
                     <li><span id="ld-circuit-lead">Circuit data by </span><b id="ld-circuit-by">OpenStreetMap contributors</b><span id="ld-circuit-note"></span></li>
-                    <li>2026 F1 cars by <b>dnishchay</b></li>
-                    <li>Game by <b>LAN Race</b></li>
+                    <li>2026 F1 cars by <b>dnishchay</b> · Game by <b>LAN Race</b></li>
                 </ul>
             </div>
-            <div class="ld-right">
-                <svg id="ld-map" viewBox="-8 -8 116 116" role="img" aria-label="Circuit"></svg>
-                <div class="ld-caption"><span id="ld-name"></span><span id="ld-sub"></span></div>
-            </div>
-        </div>
+        </footer>
     </div>
 
     <!-- Host session control (Esc / HOST button) and the pause screen everyone sees -->

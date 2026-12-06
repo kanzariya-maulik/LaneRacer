@@ -1,7 +1,7 @@
-// The race loading screen, as LibreCorsa's (src/components/menu/LoadingScreen.tsx, reused with the team's permission):
-// the circuit draws itself in volt as everything loads and its outline echoes in faint contour rings behind; the
-// percentage with the five start lights under it (red as they fill, all green once ready); a meter with what is loading
-// now; a tip every 5.2 s; who made what. Once ready: "Press any key to continue". In a LAN race the server runs the
+// The race loading screen, in the boot screen's console language: the player's team car full screen, pushing in; the
+// circuit drawing itself in the team colour as everything loads (as LibreCorsa's LoadingScreen.tsx, reused with the
+// team's permission); its name and the session; a meter with what is loading now (green once ready); a tip every 5.2 s;
+// who made what. Once ready: "Press any key to continue". In a LAN race the server runs the
 // start, so the screen also leaves by itself after READY_HOLD_MS: no one misses the lights.
 // show(track, info) at game_init; set(stage, share) on the way (0..1, never back); done() when every pipeline is drawn.
 
@@ -16,15 +16,15 @@ export const tipsFor = (key) => [
     'Run all four wheels over the grass at a corner and that lap does not count.',
     'With tyre wear on, longer races need two different compounds, or 22 s go on your time.',
 ];
-const TIP_MS = 5200, READY_HOLD_MS = 3000, FADE_MS = 520, LIGHTS = 5;
+const TIP_MS = 5200, READY_HOLD_MS = 3000, FADE_MS = 520;
 
 const $ = (id) => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 let E = null, shown = 0, target = 0, raf = 0, ready = false, leaving = null, tipTimer = 0, holdTimer = 0, fadeTimer = 0, tipIdx = 0, pts = [], comet = null, trace = null;
 
 function nodes() {
-    E ||= { root: $('loading'), pct: $('ld-pct'), stage: $('ld-stage'), bar: $('ld-bar'), barPct: $('ld-bar-pct'), tip: $('ld-tip'), go: $('ld-go'),
-        pods: [...document.querySelectorAll('#ld-lights .ld-pod')], map: $('ld-map'), rings: $('ld-rings'), name: $('ld-name'), sub: $('ld-sub'), announce: $('ld-announce') };
+    E ||= { root: $('loading'), stage: $('ld-stage'), bar: $('ld-bar'), barPct: $('ld-bar-pct'), tip: $('ld-tip'), go: $('ld-go'),
+        map: $('ld-map'), hero: $('ld-hero'), name: $('ld-name'), sub: $('ld-sub'), announce: $('ld-announce') };
     return E;
 }
 const svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -45,15 +45,11 @@ function outline(t) {
 
 function drawTrack(t) {
     const N = nodes();
-    N.map.replaceChildren(); N.rings.replaceChildren();
+    N.map.replaceChildren();
     pts = outline(t) || [];
     trace = comet = null;
     if (!pts.length) return;
     const d = `${pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ')} Z`;
-    // the contour rings behind everything
-    const g = svg('g', { fill: 'none', class: 'ld-contour' });
-    for (const [k, r] of [[1.05, 8], [1.3, 4], [1.6, 0]]) g.appendChild(svg('path', { d, 'vector-effect': 'non-scaling-stroke', transform: `translate(50 50) scale(${k}) rotate(${r}) translate(-50 -50)` }));
-    N.rings.appendChild(g);
     N.map.appendChild(svg('path', { d, class: 'ld-casing' }));
     N.map.appendChild(svg('path', { d, class: 'ld-base' }));
     trace = svg('path', { d, class: 'ld-trace', pathLength: 1 });
@@ -70,10 +66,8 @@ function paint() {
     shown += (target - shown) * 0.15;
     if (Math.abs(target - shown) < 0.002) shown = target;
     const v = ready ? 1 : shown, pct = `${Math.round(v * 100)}%`;
-    if (N.pct.textContent !== pct) { N.pct.textContent = pct; N.barPct.textContent = pct; }
+    if (N.barPct.textContent !== pct) N.barPct.textContent = pct;
     N.bar.style.transform = `scaleX(${v})`;
-    const lit = ready ? 0 : Math.min(LIGHTS, Math.floor(v * LIGHTS + 0.001));
-    N.pods.forEach((p, i) => p.classList.toggle('on', i < lit));
     if (trace) {
         trace.style.strokeDashoffset = 1 - v;
         const c = pts[Math.min(pts.length - 1, Math.floor(v * pts.length))];
@@ -107,7 +101,7 @@ function onPointer() { leave(); }
 
 export const loading = {
     // A new session: the circuit, its name and the kind of race, from 0
-    show(t, { laps, night, quali, turns, keys = (id) => id } = {}) {
+    show(t, { laps, night, quali, turns, keys = (id) => id, teamId, team } = {}) {
         const N = nodes();
         cancelAnimationFrame(raf); clearInterval(tipTimer); clearTimeout(holdTimer); clearTimeout(fadeTimer); // a fade still running would hide this session
         removeEventListener('keydown', onKey, true); removeEventListener('pointerdown', onPointer, true);
@@ -116,6 +110,14 @@ export const loading = {
         N.go.classList.add('hidden'); N.tip.classList.remove('hidden');
         N.announce.textContent = '';
         N.name.textContent = t?.name || 'Circuit';
+        N.root.style.setProperty('--team', team || '');
+        // the player's team car (the boot screen's shots), faded in once decoded; none (a spectator): the dark studio
+        N.hero.replaceChildren();
+        if (teamId) {
+            const img = Object.assign(new Image(), { src: `boot/${teamId}.webp`, alt: '' });
+            img.decode().then(() => { if (N.hero.contains(img)) requestAnimationFrame(() => img.classList.add('in')); }, () => {});
+            N.hero.append(img);
+        }
         // a circuit from someone's model credits them (Track.js raw.credit), the rest OpenStreetMap
         $('ld-circuit-lead').textContent = t?.credit ? 'Circuit by ' : 'Circuit data by ';
         $('ld-circuit-by').textContent = t?.credit?.by || 'OpenStreetMap contributors';
