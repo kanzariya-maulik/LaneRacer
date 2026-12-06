@@ -217,7 +217,7 @@ test('the packet carries the stop state and the predictor holds the car still th
     Object.assign(p, { x: p.box.x, y: p.box.y, angle: p.box.angle, vx: 0, vy: 0, speed: 0, stop: { phase: 'service', t: 2.4 } });
     const e = g.fastPacket().c.find((c) => c[0] === g.index.a);
     assert.strictEqual(e[12], 2); assert.strictEqual(e[13], 2.4);
-    const pr = new Predictor(JSON.parse(JSON.stringify(t)), 'full');
+    const pr = new Predictor(JSON.parse(JSON.stringify(t)));
     pr.reset(e);
     for (let k = 0; k < 60; k++) pr.step({ throttle: 1, brake: 0, steer: 1, drs: false });
     assert.ok(Math.hypot(pr.car.x - e[1], pr.car.y - e[2]) < 1e-6, 'predicted car moved during service'); // from where the packet put it (x, y to 0.1)

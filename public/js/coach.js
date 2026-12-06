@@ -50,7 +50,7 @@ export function pastLine(t, i, x, y) {
 export function createCoach(corners, t, rl, opts = {}) {
     const L = lapM(t), at = (i) => t.cum[i] / t.scale, rel = (s, from) => (((s - from) % L) + L) % L;
     const startM = (t.startS || 0) / t.scale, firstK = corners.reduce((m, c, k) => (rel(c.brakeS, startM) < rel(corners[m].brakeS, startM) ? k : m), 0); // the first corner after the start line
-    const st = { last: -Infinity, lastV: -Infinity, lapGood: false, tips: {}, rep: corners.map(() => ({ text: '', n: 0 })), cur: null, intro: !!opts.intro, lap: null, lapClean: true, cleanLaps: 0, nudged: false, towSince: null };
+    const st = { last: -Infinity, lastV: -Infinity, lapGood: false, tips: {}, rep: corners.map(() => ({ text: '', n: 0 })), cur: null, intro: !!opts.intro, lap: null, lapClean: true, towSince: null };
     const inWindow = (c, s) => rel(s, c.brakeS - WINDOW_M) <= rel(c.endS + WIDE_AFTER_M, c.brakeS - WINDOW_M);
     const say = (f, text, tone, verdict) => { // a verdict waits only for the last verdict, so a tip never costs a corner its report
         if (f.t - (verdict ? st.lastV : st.last) < GAP_S || (!verdict && f.t - (f.stewardAt ?? -Infinity) < STEWARD_HOLD_S)) return null;
@@ -119,7 +119,6 @@ export function createCoach(corners, t, rl, opts = {}) {
     };
 
     function tips(f, s) {
-        if (!st.nudged && st.cleanLaps >= 2 && f.helpLevel >= 1) { const m = say(f, 'Clean laps! Try Low braking help (Q) — it\'s faster', 'tip'); if (m) st.nudged = true; return m; }
         if (f.tow > TOW_ON) { st.towSince ??= f.t; if (f.t - st.towSince >= TOW_S) { const m = tip(f, 'tow', 'In the tow — pull out and brake later to pass'); if (m) return m; } } else st.towSince = null;
         const next = corners.filter((c) => rel(c.brakeS, s) <= SIDE_M && c.turn !== 0).sort((a, b) => rel(a.brakeS, s) - rel(b.brakeS, s))[0];
         if (next && f.near.length) {
@@ -135,7 +134,7 @@ export function createCoach(corners, t, rl, opts = {}) {
 
     return {
         update(f) {
-            if (st.lap !== null && f.lap > st.lap) { st.cleanLaps = st.lapClean && st.lapGood ? st.cleanLaps + 1 : 0; st.lapClean = true; st.lapGood = false; }
+            if (st.lap !== null && f.lap > st.lap) { st.lapClean = true; st.lapGood = false; }
             st.lap = f.lap;
             if (f.t - (f.stewardAt ?? -Infinity) < CONTACT_QUIET_S) st.lapClean = false;
             if (st.intro) { const m = say(f, 'Coach on — C to turn off', 'tip'); if (m) st.intro = false; st.towSince = null; return m; }

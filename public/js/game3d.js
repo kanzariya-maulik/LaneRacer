@@ -13,7 +13,7 @@ import { initHavok } from './sim/hk.js';
 import { effects as damageEffects } from './sim/damage.js';
 import { groundGrid } from './sim/ground.js';
 import { keyboardStep, gamepadInput, liftOffBrake } from './input.js';
-import { HELP } from './sim/carphysics.js';
+import * as Controls from './controls.js';
 import { LEVELS, capLevel, scaleRange, resolveLevel, autoPick, shouldMeasure, stepDown, adaptStep, frameCapped, refreshHz } from './quality.js';
 import { heightAt, pathHeights } from './sim/elevation.js';
 import { LAYER_Y } from './trackMesh.js';
@@ -28,6 +28,7 @@ import { stewardText, rcBoard } from './steward.js';
 import { createRaceControl } from './render/raceControl.js';
 import { clockText, lapBanner, fmtLap, boxBanner, clockLeftMs } from './qualiText.js';
 import { nextHarder, tyreName, cOf } from './sim/tyres.js';
+window.lanraceControls = Controls; // the My settings drawer (app.js, a plain script) edits the bindings with it
 window.lanraceTyres = { cOf }; // the lobby (app.js, a plain script) names the circuit's compounds with it
 window.updateSettingsUI?.();
 const trackId = () => clientState.settings?.trackId;
@@ -100,7 +101,8 @@ window.addEventListener('resize', () => stage.resize());
 
 // ---------- input ----------
 const keys = { up: false, down: false, left: false, right: false, drs: false };
-const KEYMAP = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right', ' ': 'drs', e: 'look' }; // Space: DRS; E held: look behind
+const HELD = { accelerate: 'up', brake: 'down', left: 'left', right: 'right', drs: 'drs', behind: 'look' }; // held actions -> the keys they drive
+let controls = Controls.load(window.localStorage ?? { getItem: () => null }); // this player's bindings and feel
 let input = { throttle: 0, brake: 0, steer: 0, drs: false };
 let touchInput = null;
 let predictor = null, simAcc = 0, inputSeq = 0, sentInputs = []; // client-side prediction (own car)
@@ -142,23 +144,6 @@ function toggleLine() {
     window.showBanner?.(`RACING LINE: ${lineMode.toUpperCase()}`, true);
 }
 
-// Q / gamepad View: step your braking help Off → Low → High → Off (steering help kept); the host can fix it for everyone
-let padView = false;
-function toggleAssist() {
-    if (isSpectator()) return;
-    if (clientState.settings?.help?.mode === 'fixed') return window.showBanner?.('DRIVER HELP: SET BY HOST', true);
-    const [s, b] = String(store.get('lanrace.assist') || '100,50').split(',').map(Number);
-    const next = { 0: 50, 50: 100, 100: 0 }[b] ?? 100;
-    window.setAssist?.(`${s >= 50 ? 100 : 0},${next}`); // sent at once: the server switches the same tick the predictor does
-}
-window.onAssistChange = (v) => {
-    if (predictor) { predictor.assist = v; if (predictor.car) predictor.car.assist = v; }
-    if (clientState.status !== 'LOBBY') {
-        const [s, b] = v.split(',').map(Number);
-        window.showBanner?.(`BRAKING HELP: ${{ 0: 'OFF', 50: 'LOW', 100: 'HIGH' }[b]}${s ? '' : ' · STEERING HELP OFF'}`, true);
-    }
-};
-
 // After finishing (race or qualifying run): watch the cars still out there, like F1 TV after the flag; F: your own car
 const WATCH_DELAY_MS = 2000;
 let finishedAt = null, ownView = false;
@@ -199,32 +184,34 @@ const tcBtns = [...document.querySelectorAll('#tc-pick .tc-btn')];
 document.getElementById('tc-box').addEventListener('click', (e) => { e.currentTarget.blur(); callBox(); });
 document.getElementById('tc-pick').addEventListener('click', (e) => { const b = e.target.closest('.tc-btn'); if (b) { b.blur(); pickTyre(b.dataset.c); } }); // blur: Space/Enter must not re-fire the pick
 
+// One-shot actions, from a key or a gamepad button (the bindings decide which)
+function doAction(id) {
+    const racing = clientState.status !== 'LOBBY';
+    if (id === 'tower' && racing) toggleTower();
+    else if (id === 'line' && racing) toggleLine();
+    else if (id === 'coach' && racing) toggleCoach();
+    else if (id === 'view' && racing) cycleView();
+    else if (id === 'box') callBox();
+    else if (id === 'mute') window.showBanner?.(Sound.toggleMute() ? 'SOUND: MUTED' : 'SOUND: ON', true);
+    else if (id === 'finish' && clientState.gameState?.[clientState.me]?.finished && !isSpectator()) {
+        ownView = !ownView;
+        window.showBanner?.(ownView ? 'YOUR CAR · F TO WATCH' : 'WATCHING', true);
+    } else if (id === 'tyreS' || id === 'tyreM' || id === 'tyreH') pickTyre(id[4]);
+}
 function onKey(e, down) {
     if (e.target?.matches?.('input, textarea, select')) return; // typing a name or a chat line, not driving
-    const key = e.key.toLowerCase();
-    if (down && key === 't' && !e.repeat && clientState.status !== 'LOBBY') toggleTower();
-    if (down && key === 'r' && !e.repeat && clientState.status !== 'LOBBY') toggleLine();
-    if (down && key === 'c' && !e.repeat && clientState.status !== 'LOBBY') toggleCoach();
-    if (down && key === 'v' && !e.repeat && clientState.status !== 'LOBBY') cycleView();
-    if (down && key === 'b' && !e.repeat) callBox();
-    if (down && key === 'q' && !e.repeat && clientState.status !== 'LOBBY') toggleAssist();
+    const key = e.key.toLowerCase(), act = Controls.actionOfKey(controls, e.code);
     if (down && key === 'escape' && !e.repeat) toggleHostPanel();
-    if (down && key === 'm' && !e.repeat) window.showBanner?.(Sound.toggleMute() ? 'SOUND: MUTED' : 'SOUND: ON', true);
     if (down && e.key === 'F3') { e.preventDefault(); netstatsOn = !netstatsOn; netstatsEl.classList.toggle('hidden', !netstatsOn); }
     if (down && clientState.status !== 'LOBBY' && watching()) {
         const others = rankedCarIds().filter((id) => id !== clientState.me); // finished: every car but your own
-        if (key === 'arrowleft') spectateId = stepFollow(others, spectateId, -1);
-        if (key === 'arrowright') spectateId = stepFollow(others, spectateId, 1);
+        if (act === 'left') spectateId = stepFollow(others, spectateId, -1);
+        if (act === 'right') spectateId = stepFollow(others, spectateId, 1);
     }
-    if (down && key === 'f' && !e.repeat && clientState.gameState?.[clientState.me]?.finished && !isSpectator()) {
-        ownView = !ownView;
-        window.showBanner?.(ownView ? 'YOUR CAR · F TO WATCH' : 'WATCHING', true);
-    }
-    // Tyre pick: 1 soft, 2 medium, 3 hard (Q, W and E are taken: assist, throttle, look behind)
-    if (down && !e.repeat && ['1', '2', '3'].includes(key)) pickTyre('SMH'[+key - 1]);
-    const k = KEYMAP[key];
+    if (down && !e.repeat && act && !HELD[act]) doAction(act);
+    const k = HELD[act];
     if (!k) return;
-    if (key === ' ' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click
+    if (e.code === 'Space' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click
     // Presses are ignored in the lobby (typing a name), releases always count so no key stays stuck
     if (down && clientState.status === 'LOBBY') return;
     keys[k] = down;
@@ -238,14 +225,16 @@ function releaseKeys() {
     simStep(false); // the release goes out now, not at the next frame (a hidden tab has none)
 }
 window.addEventListener('blur', releaseKeys);
+// The settings drawer saved new bindings: reload them, and let go of every key (a held key may no longer mean what it did)
+window.addEventListener('lanrace-controls', () => { controls = Controls.load(window.localStorage ?? { getItem: () => null }); releaseKeys(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseKeys(); });
 
 // 60 Hz fixed steps: sample controls, predict own car, send newest + 5 previous (a lost UDP packet costs nothing)
 function simStep(sample = true) {
     if (sample) {
-        const pad = gamepadInput((navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean));
-        const car = predictor?.car, lift = car ? liftOffBrake(HELP.brake >= 1 ? 1 : 0, (car.speed || 0) / predictor.track.scale) : 0;
-        input = hostPanel ? { throttle: 0, brake: 0, steer: 0, drs: false } : pad || touchInput || keyboardStep(input, keys, STEP_S, lift); // menu open: hands off
+        const pad = gamepadInput((navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean), controls);
+        const car = predictor?.car, lift = car ? liftOffBrake(controls.liftOff, (car.speed || 0) / predictor.track.scale) : 0;
+        input = hostPanel ? { throttle: 0, brake: 0, steer: 0, drs: false } : pad || touchInput || keyboardStep(input, keys, STEP_S, lift, controls.feel); // menu open: hands off
     }
     const stamped = { seq: ++inputSeq, steer: input.steer, throttle: input.throttle, brake: input.brake, drs: !!input.drs };
     if (predictor && predictor.car) predictor.step(stamped);
@@ -254,14 +243,15 @@ function simStep(sample = true) {
     window.sendUDPInput({ inputs: sentInputs });
 }
 
+const padHeld = {}; // gamepad buttons down last poll
 function pollInput(dt) {
     const pad = (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean);
-    const x = !!pad?.buttons[2]?.pressed; // gamepad X / Square
-    if (x && !padX && clientState.status !== 'LOBBY') toggleLine();
-    padX = x;
-    const view = !!pad?.buttons[8]?.pressed; // gamepad View / Back / Select
-    if (view && !padView && clientState.status !== 'LOBBY') toggleAssist();
-    padView = view;
+    for (const { id, held } of Controls.ACTIONS) { // mapped buttons: one-shot actions on the press, look behind while held
+        const b = controls.pad[id], on = b != null && !!pad?.buttons[b]?.pressed;
+        if (held) { if (id === 'behind' && (on || padHeld.behind)) keys.look = on; }
+        else if (on && !padHeld[id] && !hostPanel) doAction(id);
+        padHeld[id] = on;
+    }
     // paced to the server's input cushion, eased over half a second: a pace stepping 1 to 1.04 at once moved the drawn car
     // 4% faster from one frame to the next; a long stall doesn't fire a burst
     pace += ((predictor?.rate ?? 1) - pace) * Math.min(1, dt / PACE_EASE_S);
@@ -323,6 +313,7 @@ function updateJoystick(touch) {
         throttle: Math.max(0, -dy / JOY_MAX),
         brake: Math.max(0, dy / JOY_MAX),
     };
+    if (touchInput.throttle === 0 && touchInput.brake === 0) touchInput.brake = liftOffBrake(controls.liftOff, (predictor?.car?.speed || 0) / (predictor?.track.scale || 1));
 }
 
 // ---------- track heights ----------
@@ -1090,9 +1081,7 @@ window.showSectorFlash = (n, time, delta, cls) => {
 const liveSec = {};
 window.onSectorAll = (s) => { liveSectors(liveSec, s); };
 const STOPWATCH = document.querySelector('#fl-card .stopwatch').outerHTML;
-// Driver help badges: B = braking help (Low or High), S = steering help
-const helpTags = (a) => (a ? `${a.brake > 0 ? 'B' : ''}${a.steer > 0 ? 'S' : ''}` : '');
-const driverTags = (lp) => (lp?.isBot ? 'AI' : helpTags(lp?.assist)); // AI drivers say so instead of their help levels
+const driverTags = (lp) => (lp?.isBot ? 'AI' : ''); // AI drivers say so
 
 // F1 TV-style purple card when anyone sets the session's fastest lap
 let flTimer;
@@ -1332,7 +1321,7 @@ function updateHUD(withTower = true) {
         const msg = coach.update({ t: now, i: coachIdx, x: cCar.x, y: cCar.y, angle: cCar.angle, speed: (cCar.speed || 0) / sc, brake: input.brake || 0,
             assistBrake: !!cCar.assistBrake, tow: cCar.tow || 0, inPit: !!me.inPit, ghostOverlap: !!me.ghost && near.some((o) => Math.hypot(o.x - cCar.x, o.y - cCar.y) < 5.5 * sc),
             wide: pastLine(t, coachIdx, cCar.x, cCar.y), lap: me.lap, mode: st2 === 'QUALIFYING' ? 'quali' : 'race', stewardAt: stewardAtS, contactAt: contactAtS, near,
-            drsAvailable: !!me.drsAvailable, inDrsZone: inDrsZone(t.drsZones || [], lapS), drsOpen: !!me.drs, helpLevel: HELP.brake });
+            drsAvailable: !!me.drsAvailable, inDrsZone: inDrsZone(t.drsZones || [], lapS), drsOpen: !!me.drs });
         if (msg) {
             const el = $('coach-line');
             el.textContent = msg.text;
@@ -1689,7 +1678,7 @@ window.initGameVisuals = () => {
     netBuf = new SnapshotBuffer();
     // New session: predict from the new grid (reset on our first entry); spectators never get one, so never predict
     predictor?.dispose(); // the last session's physics world
-    predictor = new Predictor(clientState.trackData, clientState.gameState?.[clientState.me]?.assist || 'off');
+    predictor = new Predictor(clientState.trackData);
     predictor.box = clientState.gameState?.[clientState.me]?.box || null; // the pit stop guide drives into it
     window.syncForm(); // the formation lap's grid slot (and phase, for a late joiner)
     predictor.gripEvo = clientState.status === 'QUALIFYING' ? clientState.qualiClock?.evo : undefined;

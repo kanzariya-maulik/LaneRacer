@@ -18,7 +18,7 @@ function run({ latency = 30, jitter = 20, loss = 2, seconds = 60, track = 'monza
     const g = new Game({ emit() {}, volatile: { emit(ev, d) { if (ev === 'game_state') pkt = d; } } },
         [{ id: 'a', username: 'A', teamId: 'redbull', assist: 'full' }], t, { maxLaps: 99, qualifying: false }, () => {});
     g.frozen = false;
-    const pr = new P.Predictor(t, 'full');
+    const pr = new P.Predictor(t);
     const events = [];                  // [time, fn]
     const at = (time, fn) => { if (rand() * 100 >= loss) events.push([time + (latency + (rand() * 2 - 1) * jitter) / 1000, fn]); };
     const serverPos = new Map(), clientPos = new Map();
@@ -134,17 +134,15 @@ test('bad WiFi (60±50 ms, 5% loss): still within 5 cm, no visible correction st
     assert.ok(r.maxStepM < 0.10, `largest per-step correction ${r.maxStepM.toFixed(3)} m`);
 });
 
-test('the predicted car uses the player\'s own assist setting', () => {
-    const t = Track.load('monza');
-    for (const assist of ['off', 'full']) {
-        const pr = new P.Predictor(t, assist);
-        pr.reset([0, t.path[10].x, t.path[10].y, 0, 0, 0, 0, 0, 0, 0, 1]);
-        assert.strictEqual(pr.car.assist, assist);
-    }
+test('prediction drives with the built-in help', () => {
+    const t = Track.load('monza'), pr = new P.Predictor(t);
+    pr.reset([0, t.path[10].x, t.path[10].y, 0, 0, 0, 0, 0, 0, 0, 1]);
+    assert.strictEqual(pr.assist, undefined);
+    assert.strictEqual(pr.car.assist, undefined); // the physics uses HELP, not a per-player level
 });
 
 test('prediction holds after 1 s without a server update (results screen, dead link) instead of driving on alone', () => {
-    const t = Track.load('monza'), pr = new P.Predictor(t, 'full');
+    const t = Track.load('monza'), pr = new P.Predictor(t);
     pr.reset([0, t.path[10].x, t.path[10].y, t.path[10].angle ?? 0, 0, 0, 0, 0, 0, 0, 1]);
     for (let k = 0; k < P.MAX_UNACKED; k++) pr.step({ seq: 2 + k, steer: 0, throttle: 1, brake: 0, drs: false });
     const x = pr.car.x, y = pr.car.y;
@@ -192,7 +190,7 @@ test('held throttle on the grid: the predicted car stays put until the foot is l
 });
 
 test('the pose carries the body: height, orientation facing the pose\'s angle (correction included), springs', () => {
-    const t = Track.load('monza'), pr = new P.Predictor(t, 'full'), sc = t.scale;
+    const t = Track.load('monza'), pr = new P.Predictor(t), sc = t.scale;
     pr.reset([0, t.path[10].x, t.path[10].y, t.path[10].angle ?? 0, 0, 0, 0, 0, 0, 0, 1]);
     for (let k = 0; k < 30; k++) pr.step({ seq: 2 + k, steer: 0.2, throttle: 1, brake: 0, drs: false });
     pr.onServer([0, pr.car.x + 0.3 * sc, pr.car.y, pr.car.angle + 0.05, pr.car.speed, 0, 0, 0, 0, 0, 31], 5); // a small correction to blend out

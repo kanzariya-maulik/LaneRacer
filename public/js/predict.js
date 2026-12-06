@@ -25,9 +25,8 @@ export function inputRate(slack) {
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 export class Predictor {
-    constructor(track, assist = 'off') {
+    constructor(track) {
         this.track = track;
-        this.assist = assist;             // must match the server's setting for this player, or every tick corrects
         this.car = null;
         this.prev = { x: 0, y: 0, angle: 0, h: undefined, q: null };
         this.pending = [];
@@ -77,7 +76,7 @@ export class Predictor {
 
     reset(e) {
         if (this.car && this.world) this.world.remove(this.car);
-        this.car = { assist: this.assist, box: this.box };
+        this.car = { box: this.box };
         if (this.tyres) Object.assign(this.car, this.tyres);
         if (this.formState) Object.assign(this.car, this.formState);
         this.load(e);

@@ -49,7 +49,7 @@ lineSelect.addEventListener('change', () => {
     try { localStorage.setItem('lanrace.line', lineSelect.value); } catch (e) { /* not remembered */ }
 });
 
-// Personal choices, remembered per browser: assist (sent to the server) and how other cars are drawn
+// Personal choices, remembered per browser: how other cars are drawn
 function remembered(id, key, fallback, onChange) {
     const sel = document.getElementById(id);
     if (!sel) return null;
@@ -64,47 +64,7 @@ function remembered(id, key, fallback, onChange) {
     return sel;
 }
 
-let lastJoin = null; // declared before the assist restore below reads it (join / reconnect state)
-
-// ── Driver help: braking Off / Low / High, steering Off / On (sent as 'steer,brake' percent) ──
-const helpBrake = document.getElementById('help-brake');
-const helpSteer = document.getElementById('help-steer');
-const BRAKE_HINTS = { 0: 'Off: you brake and lift. Fastest if you brake late', 50: 'Low: saves you if you would miss a corner, costs time', 100: 'High: brakes and lifts for you, a few % slower a lap' };
-// Default: steering help on, braking help Low (it saves a missed corner; High drove the corners for you, W held all lap)
-const HELP_DEFAULT = '100,50';
-let helpLevels = { steer: 100, brake: 50 };
-
-// Same snapping as carphysics.snapAssist: old slider values land on the nearest level
-function parseHelp(str) {
-    if (str === 'off') return { steer: 0, brake: 0 };
-    const [s, b] = String(str).split(',').map(Number);
-    if (!Number.isFinite(s) || !Number.isFinite(b)) return { steer: 100, brake: 50 };
-    return { steer: s >= 50 ? 100 : 0, brake: b < 25 ? 0 : b < 75 ? 50 : 100 };
-}
-const fixedHelp = () => (clientState.settings?.help?.mode === 'fixed' ? clientState.settings.help : null);
-
-function renderHelp() {
-    const fixed = fixedHelp(), lv = fixed || helpLevels;
-    for (const [group, v] of [[helpBrake, lv.brake], [helpSteer, lv.steer]]) {
-        group.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', +b.dataset.v === v); b.disabled = !!fixed; });
-    }
-    document.getElementById('help-brake-hint').textContent = BRAKE_HINTS[lv.brake];
-    document.getElementById('help-note').textContent = fixed ? 'Set by the host for everyone' : 'Q cycles braking help during a race';
-}
-
-function applyAssistString(str) {
-    helpLevels = parseHelp(str);
-    const v = `${helpLevels.steer},${helpLevels.brake}`;
-    (window.lanraceMem ||= {})['lanrace.assist'] = v;
-    if (lastJoin) lastJoin.assist = v;
-    renderHelp();
-    if (!fixedHelp()) window.onAssistChange?.(v); // fixed: the car keeps the host's levels
-    try { localStorage.setItem('lanrace.assist', v); } catch (e) { /* blocked */ }
-    if (clientState.players?.[clientState.me]) socket.emit('set_assist', v);
-}
-
-helpBrake.addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v !== undefined) applyAssistString(`${helpLevels.steer},${v}`); });
-helpSteer.addEventListener('click', (e) => { const v = e.target.dataset?.v; if (v !== undefined) applyAssistString(`${v},${helpLevels.brake}`); });
+let lastJoin = null; // join / reconnect state
 
 const coachSeg = document.getElementById('coach-seg');
 function renderCoach() {
@@ -124,21 +84,6 @@ coachSeg.addEventListener('click', (e) => {
 });
 window.renderCoach = renderCoach;
 renderCoach();
-
-// Global entry point used by game3d.js (Q key / gamepad) and the auto-restore below
-window.setAssist = (v) => applyAssistString(v);
-
-// Restore saved assist on page load
-(function restoreAssist() {
-    try {
-        let saved = localStorage.getItem('lanrace.assist');
-        // once: the old default (both helps on High) moves to the new one; a level chosen since is kept
-        if (!localStorage.getItem('lanrace.assist.v2')) { if (saved === '100,100') saved = HELP_DEFAULT; localStorage.setItem('lanrace.assist.v2', '1'); }
-        applyAssistString(saved || HELP_DEFAULT);
-    } catch (e) {
-        applyAssistString(HELP_DEFAULT);
-    }
-})();
 
 // Other remembered selects
 remembered('others-select', 'lanrace.others', 'present');
@@ -308,7 +253,7 @@ btnJoin.addEventListener('click', () => {
     }
     if (!selectedTeam) return window.appendChat('SYSTEM', '#f43f5e', 'Pick a team first.');
     const username = inputUser.value.trim() || `Player${Math.floor(Math.random() * 1000)}`;
-    lastJoin = { username, teamId: selectedTeam, assist: `${helpLevels.steer},${helpLevels.brake}`, compound: compoundSelect.value };
+    lastJoin = { username, teamId: selectedTeam, compound: compoundSelect.value };
     window.lanraceAudio?.unlock(); // the click is the gesture browsers need to start sound
     socket.emit('join_lobby', lastJoin);
     setJoinedUI(true);
@@ -508,7 +453,6 @@ window.updateSettingsUI = () => {
     setHelpBrake.value = String(help.brake);
     setHelpSteer.value = String(help.steer);
     document.querySelectorAll('.help-fixed-only').forEach((el) => el.classList.toggle('hidden', help.mode !== 'fixed'));
-    renderHelp();
     document.querySelectorAll('.collisions-only').forEach((el) => el.classList.toggle('hidden', clientState.settings.collisions === false));
     document.querySelectorAll('.ai-only').forEach((el) => el.classList.toggle('hidden', !clientState.settings.aiDrivers));
     renderGridFill();

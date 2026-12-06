@@ -20,7 +20,7 @@ export function liftOffBrake(mode, speedMs) {
 // keys: { up, down, left, right, drs } booleans; liftBrake: brake while neither W nor S is held (liftOffBrake);
 // feel scales the steering rates (clamped 0.6 to 1.6)
 export function keyboardStep(prev, keys, dt, liftBrake = 0, feel = 1) {
-    const f = Math.max(0.6, Math.min(1.6, feel));
+    const f = clamp(feel, RANGES.feel);
     const steerTarget = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     return {
         steer: approach(prev.steer, steerTarget, f * (steerTarget === 0 ? RATES.steerOut : RATES.steerIn), dt),

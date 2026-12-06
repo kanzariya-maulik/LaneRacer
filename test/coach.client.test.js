@@ -16,7 +16,7 @@ function strip(rot = 0) {
     const speed = path.map((_, i) => { const j = at(i); return j < 400 ? 80 : j < 450 ? 80 - (j - 400) : j < 500 ? 30 : 80; });
     return { t: { path, cum, scale: 1 }, rl: { phase, speed, offset: path.map(() => 0) } };
 }
-const base = { tow: 0, inPit: false, ghostOverlap: false, near: [], angle: 0, drsAvailable: false, inDrsZone: false, drsOpen: false, helpLevel: 0, mode: 'race', lap: 1 };
+const base = { tow: 0, inPit: false, ghostOverlap: false, near: [], angle: 0, drsAvailable: false, inDrsZone: false, drsOpen: false, mode: 'race', lap: 1 };
 // One pass from s=200 to 560; returns the messages shown
 function run(coach, o = {}) {
     const { tap = false, brakeFrom = 400, vMinK = 1, lat = 0, wide = false, help = false, t0 = 0, entry, nearF, ...rest } = o, out = [];
@@ -188,14 +188,10 @@ test('steward card holds tips back 4 s', () => {
     assert.strictEqual(c.update(frameAt(100, { t: 12.5, drsAvailable: true, inDrsZone: true, stewardAt: 8 })).text, 'DRS: press Space');
 });
 
-test('two clean laps on High help: nudge once', () => {
-    const c = fresh();
-    run(c, { lap: 1, t0: 0, helpLevel: 1 });
-    run(c, { lap: 2, t0: 10, helpLevel: 1 });
-    const ms = texts(run(c, { lap: 3, t0: 20, helpLevel: 1 })); // lap 3 starts: laps 1 and 2 were clean, so the nudge comes in this pass
-    assert.strictEqual(ms.filter((x) => x.startsWith('Clean laps!')).length, 1);
-    assert.ok(ms.includes('Clean laps! Try Low braking help (Q) — it\'s faster'));
-    assert.strictEqual(c.update(frameAt(100, { t: 50, lap: 3, helpLevel: 1 })), null);
+test('the coach never suggests a braking help level', () => {
+    const c = fresh(), out = [];
+    for (let lap = 1; lap <= 5; lap++) out.push(...texts(run(c, { lap, t0: lap * 10 })));
+    assert.ok(!out.some((x) => /help \(Q\)|Low braking help/.test(x)), out.join(' | '));
 });
 
 test('a tip just before a corner does not cost it its verdict', () => {
