@@ -91,3 +91,11 @@ test('DRS button: keyboard E and gamepad Y, and a press counts as a change', asy
     const pad = { axes: [0], buttons: Array.from({ length: 8 }, (_, i) => ({ value: i === 7 ? 1 : 0, pressed: i === 3 || i === 7 })) };
     assert.strictEqual(gamepadInput(pad).drs, true);
 });
+
+test('gamepad: out-of-range deadZone and curve stay finite and an idle pad is still null', async () => {
+    const { DEFAULTS } = await import('../public/js/controls.js');
+    const bad = { ...DEFAULTS, deadZone: 1, curve: -1 };
+    const btns = new Array(8).fill({ value: 0 });
+    assert.ok(Number.isFinite(input.gamepadInput({ axes: [0.9, 0], buttons: btns }, bad).steer));
+    assert.strictEqual(input.gamepadInput({ axes: [0, 0], buttons: btns }, bad), null);
+});

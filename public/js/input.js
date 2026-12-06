@@ -1,5 +1,5 @@
 // Pure input shaping, shared by game3d.js and the node tests.
-import { DEFAULTS } from './controls.js';
+import { DEFAULTS, RANGES, clamp } from './controls.js';
 
 export const RATES = { steerIn: 5, steerOut: 8, throttle: 5, brake: 20 }; // units per second
 export const DEAD_ZONE = 0.1;
@@ -38,7 +38,9 @@ export function deadZone(v, dz = DEAD_ZONE) {
 // settings: the controls.js shape (steerStick, deadZone, curve, pad: action -> button). Defaults: left stick, RT, LT, Y.
 export function gamepadInput(pad, settings = DEFAULTS) {
     if (!pad) return null;
-    const { steerStick = 'left', deadZone: dz = DEAD_ZONE, curve = 1, pad: map = DEFAULTS.pad } = settings;
+    const { steerStick = 'left', pad: map = DEFAULTS.pad } = settings;
+    const dz = clamp(Number(settings.deadZone ?? DEAD_ZONE) || DEAD_ZONE, RANGES.deadZone);
+    const curve = clamp(Number(settings.curve ?? 1) || 1, RANGES.curve);
     const raw = deadZone(pad.axes[steerStick === 'right' ? 2 : 0] || 0, dz);
     const steer = Math.sign(raw) * Math.abs(raw) ** curve;
     const btn = (id) => pad.buttons[map[id]];

@@ -20,6 +20,8 @@ export const DEFAULTS = { keys: K, pad: P, steerStick: 'left', feel: 1, deadZone
 export const RESERVED = ['Escape', 'F3', 'Tab', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'];
 
 const KEY = 'lanrace.controls';
+export const RANGES = { feel: [0.6, 1.6], curve: [0.6, 1.6], deadZone: [0.02, 0.3] };
+export const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const ids = ACTIONS.map((a) => a.id);
 
@@ -30,12 +32,12 @@ export function load(storage) {
     if (!saved || typeof saved !== 'object') return s;
     for (const id of ids) {
         const k = saved.keys?.[id];
-        if (Array.isArray(k)) s.keys[id] = [0, 1].map((i) => (typeof k[i] === 'string' ? k[i] : null));
+        if (Array.isArray(k)) s.keys[id] = [0, 1].map((i) => (typeof k[i] === 'string' && !RESERVED.includes(k[i]) ? k[i] : null));
         const b = saved.pad?.[id];
         if (Number.isInteger(b) || b === null) s.pad[id] = b;
     }
     if (saved.steerStick === 'left' || saved.steerStick === 'right') s.steerStick = saved.steerStick;
-    for (const f of ['feel', 'deadZone', 'curve']) if (Number.isFinite(saved[f])) s[f] = saved[f];
+    for (const f of ['feel', 'deadZone', 'curve']) if (Number.isFinite(saved[f])) s[f] = clamp(saved[f], RANGES[f]);
     if (saved.liftOff === 'coast' || saved.liftOff === 'light') s.liftOff = saved.liftOff;
     return s;
 }

@@ -51,3 +51,10 @@ test('load survives bad JSON and unknown fields; save/load round-trips', () => {
     C.save(st, s);
     assert.deepStrictEqual(C.load(st), s);
 });
+
+test('load clamps numbers to range and drops reserved keys', () => {
+    const s = C.load(mem([['lanrace.controls', JSON.stringify({ deadZone: 1, curve: -1, feel: 9, keys: { drs: ['Escape', 'Tab'], box: ['KeyX', 'KeyZ'] } })]]));
+    assert.deepStrictEqual([s.deadZone, s.curve, s.feel], [0.3, 0.6, 1.6]);
+    assert.deepStrictEqual(s.keys.drs, [null, null]);
+    assert.deepStrictEqual(s.keys.box, ['KeyX', 'KeyZ']);
+});
