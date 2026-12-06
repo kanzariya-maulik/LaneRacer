@@ -585,6 +585,9 @@ body.view-cockpit #car-status { display: none; }
 #bt-bar { position: relative; display: block; height: 100%; overflow: hidden; background: var(--red); transform: scaleX(var(--p)); transform-origin: left; transition: transform 0.6s var(--ease), background 0.2s; }
 #bt-bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); animation: btSweep 1.4s var(--ease) infinite; } /* still working inside a stage */
 @keyframes btSweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.bt-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 0.25rem 0.5rem; margin-top: 0.5rem; } /* stage 5: one per team */
+.bt-team { width: 100%; aspect-ratio: 8 / 3; object-fit: contain; opacity: 0.18; filter: grayscale(1) brightness(0.7); transition: opacity 0.35s var(--ease), filter 0.35s var(--ease), transform 0.35s var(--ease); }
+.bt-team.on { opacity: 1; filter: none; transform: translateX(3px); }
 #boot.ready #bt-bar { background: var(--green); }
 #boot.ready #bt-bar::after { animation: none; opacity: 0; }
 .bt-mark { position: relative; justify-self: center; width: min(100%, 640px, 70vh); }
@@ -597,7 +600,7 @@ body.view-cockpit #car-status { display: none; }
     #boot { grid-template-columns: 1fr; align-content: center; }
     .bt-mark { display: none; } /* the brand above already carries the mark */
 }
-@media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-fill, .bt-pod i { transition: none; } #bt-bar::after { animation: none; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #boot, #bt-bar, .bt-fill, .bt-pod i, .bt-team { transition: none; } #bt-bar::after { animation: none; opacity: 0; } }
 /* Race control: the FIA-style board (stays up while it applies) and its messages */
 #rc-board { position: absolute; top: calc(var(--pad) + 0.5em); left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; align-items: center;
     padding: 0.35em 1.4em; border-radius: 0.25em; box-shadow: var(--lift); background: var(--tone, #f5c400); color: #111; }

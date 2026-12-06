@@ -676,7 +676,8 @@ function applyNet(nowS) {
 // quick start) still replaces the procedural car before lights out
 const quiet = () => !['QUALIFYING', 'RACE'].includes(clientState.status);
 
-// Boot screen (index.html #boot): stage n of 5 lit, then green and a fade once the garage car is drawn. Never longer than
+// Boot screen (index.html #boot): stage n of 5 lit; stage 5 parses every team's car (its thumb lights up), then green and a
+// fade once all are in and the garage car is drawn. Never longer than
 // BOOT_MAX_MS (a model that never comes: the procedural car is drawn anyway), nor over a session's own loading screen
 const BOOT_MAX_MS = 20000;
 let bootAt = 1;
@@ -684,20 +685,31 @@ function boot(n, stage) {
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready') || n <= bootAt) return;
     bootAt = n;
-    bootShow(el, n, stage);
+    bootShow(el, n / 5, `${n} / 5`, stage);
 }
-function bootShow(el, n, stage) { // the pods, the percentage, the meter and the big mark's fill (--p)
-    el.querySelectorAll('.bt-pod').forEach((p, k) => p.classList.toggle('on', k < n));
-    el.style.setProperty('--p', n / 5);
-    document.getElementById('bt-pct').textContent = `${n * 20}%`;
-    document.getElementById('bt-count').textContent = `${n} / 5`;
+function bootShow(el, p, count, stage) { // the pods, the percentage, the meter and the big mark's fill (--p, 0..1)
+    el.querySelectorAll('.bt-pod').forEach((pod, k) => pod.classList.toggle('on', k < Math.ceil(p * 5 - 1e-9)));
+    el.style.setProperty('--p', p);
+    document.getElementById('bt-pct').textContent = `${Math.round(p * 100)}%`;
+    document.getElementById('bt-count').textContent = count;
     document.getElementById('bt-stage').textContent = stage;
+}
+let garageSharp = false;
+const teamsIn = () => teamKeys.filter((k) => carAsset(scene, k) !== undefined).length; // parsed (or failed: the procedural car)
+function bootTeams() { // stage 5: each team's thumb lights as its car is in; done once all are and the garage car is drawn
+    const el = document.getElementById('boot');
+    if (!el || el.classList.contains('ready') || !teamKeys.length) return;
+    el.querySelectorAll('.bt-team').forEach((t, k) => t.classList.toggle('on', carAsset(scene, teamKeys[k]) !== undefined));
+    const n = teamsIn();
+    if (bootAt >= 5) bootShow(el, 0.8 + (0.2 * n) / teamKeys.length, `${n} / ${teamKeys.length} teams`, 'Painting the liveries');
+    if (n === teamKeys.length && (garageSharp || !window.lobbyView?.team)) bootDone();
 }
 function bootDone() {
     const el = document.getElementById('boot');
     if (!el || el.classList.contains('ready')) return;
     el.classList.add('ready');
-    bootShow(el, 5, 'Ready');
+    el.querySelectorAll('.bt-team').forEach((t) => t.classList.add('on'));
+    bootShow(el, 1, '5 / 5', 'Ready');
     setTimeout(() => el.classList.add('out'), 350);
     setTimeout(() => el.remove(), 900);
 }
@@ -709,6 +721,7 @@ fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
     teamKeys = teamIds.map((id) => carKey(id));
     boot(3, 'Fetching the cars');
+    document.getElementById('bt-teams')?.replaceChildren(...list.map((t) => Object.assign(new Image(), { className: 'bt-team', src: `liveries/${t.id}-thumb.png`, alt: '', title: t.name })));
     for (const u of carFiles(teamKeys)) fetchModel(u).catch(() => {}); // the shared body, seat-1 sheets, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving
@@ -716,10 +729,8 @@ function flushModels() { // every frame: cheap unless a model is waiting and no 
     const garage = window.lobbyView?.team ? carKey(window.lobbyView.team) : null; // then the grid's cars (team-mates' sheets too), then every team's
     const team = [garage, ...gridKeys(clientState.gameState), ...teamKeys].find((k) => k && !asked.has(k));
     if (!asked.has('parts')) { asked.add('parts'); parsing = loadParts(scene); boot(4, 'Building the car'); }
-    else if (team) { asked.add(team); parsing = loadCar(scene, team); boot(5, 'Painting the livery'); }
-    // no team picked yet: the first car parsed is enough (with one, the garage car's final livery ends it: renderShowroom)
-    if (team && asked.size === 2 && !window.lobbyView?.team) parsing?.finally(() => requestAnimationFrame(() => requestAnimationFrame(bootDone)));
-    parsing?.finally(() => { parsing = null; });
+    else if (team) { asked.add(team); parsing = loadCar(scene, team); boot(5, 'Painting the liveries'); bootTeams(); }
+    parsing?.finally(() => { parsing = null; requestAnimationFrame(() => requestAnimationFrame(bootTeams)); }); // drawn, then lit
 }
 
 // Ready for the start: the grid's real cars in, every car's shaders compiled (solid and see-through) and the scene ready
@@ -1563,7 +1574,7 @@ function frame(now) {
         Sound.update(silentFrame);
         if (clientState.status === 'LOBBY') lobbyPrebuild(now);
         renderShowroom(carCtx, dt);
-        if (window.lobbyView?.team && showroomSharp(carCtx)) bootDone(); // drawn this frame in its final livery
+        if (!garageSharp && window.lobbyView?.team && showroomSharp(carCtx)) { garageSharp = true; bootTeams(); } // drawn this frame in its final livery
         return;
     }
     const paused = !!clientState.paused; // host pause: nothing is driven, cars hold where they are
