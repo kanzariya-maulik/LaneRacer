@@ -42,21 +42,39 @@ function curvatureOf(track) {
 // The braking safety net, the one help every player's car has. It never touches a driver who can still make the next
 // corner: it engages only when the braking the corner needs (to reach AIM x its limit speed) is over `trigger` of the
 // braking grip the tyres have now (`margin` of the grip is planned with: all of it). Then it brakes flat out and cuts the
-// throttle, never less brake than the driver's, and never lifts or eases otherwise. A driver who never brakes still gets
+// throttle, never less brake than the driver's, and never lifts or eases otherwise, but for a late recovery: a car already at
+// its grip limit (latUse 0.8) drifting toward the edge with under RECOVER_M of road and kerb left gets its throttle cut. A driver who never brakes still gets
 // round (test/help.test.js) but is slower than one who brakes at the limit.
 // Attacking (car.attack: a car just ahead, the driver beside it, set by the server): later braking: it engages only when the corner
 // needs all of the braking grip
 const NET = { trigger: 0.9, margin: 1.0, aim: 1.0 }; // aim: the share of the corner's limit speed it brakes down to
-const LOOK_EXTRA_M = 30;
+const LOOK_EXTRA_M = 30, RECOVER_M = 3;
 const PTS = []; // brakeAssist's scratch points, reused (one call at a time)
+
+// Room (m) left before the car's centre runs out of road and kerb on the side it is drifting toward; Infinity when it moves
+// away from the nearer edge
+function slidingOut(car, track, near) {
+    const { path, scale } = track, n = path.length, a = path[near.i], b = path[(near.i + 1) % n];
+    const ex = b.x - a.x, ey = b.y - a.y, len = Math.hypot(ex, ey) || 1, nx = -ey / len, ny = ex / len; // the driver's right
+    const right = nx * (car.x - near.px) + ny * (car.y - near.py) > 0, out = (nx * car.vx + ny * car.vy) * (right ? 1 : -1);
+    if (out <= 0) return Infinity;
+    const at = (A) => A[near.i] + (A[(near.i + 1) % n] - A[near.i]) * near.t;
+    return (at(right ? track.edgeR : track.edgeL) + at(right ? track.kerbR : track.kerbL) - near.dist) / scale;
+}
+
+// A corner's limit speed (m/s) on tyres with `tyre` of the grip that `v0` was set with. As safeSpeeds, v^2/R = A.mu.(g + D.v^2),
+// so v^2 = tyre.g / (g / v0^2 + D.(1 - tyre)): downforce corners lose more than sqrt(tyre) (sqrt overrated a worn tyre (0.88) by
+// 9 % at a 250 km/h corner and the car ran wide). vc: the road's vertical curvature (a crest takes downforce away, as safeSpeeds)
+const wornLimit = (v0, tyre, vc = 0) => (tyre >= 1 ? v0 * Math.sqrt(tyre) : Math.sqrt((tyre * C.G) / (C.G / (v0 * v0) + (DOWN + vc) * (1 - tyre))));
 
 // Stateless (client prediction runs it too). Worn tyres: lower targets, less braking
 function brakeAssist(car, input, track, near) {
     const { path, cum, scale } = track, model = track.helpLimit || track.lineLimit;
     const v = car.speed / scale;
     if (v < 5 || input.brake >= 1) return input;
+    if (input.throttle > 0 && (car.latUse || 0) >= 0.8 && slidingOut(car, track, near) < RECOVER_M) input = { ...input, throttle: 0 };
     const margin = NET.margin, trigger = car.attack ? 1 : NET.trigger; // attacking: engages only when the corner needs all the grip
-    const tyre = car.tyreGrip ?? 1, mu = C.MU * tyre, corner = NET.aim * Math.sqrt(tyre);
+    const tyre = car.tyreGrip ?? 1, mu = C.MU * tyre;
     const reach = (v * v) / (2 * margin * mu * C.G) + LOOK_EXTRA_M;
     const n = path.length, total = cum[n];
     const here = cum[near.i] + near.t * (cum[near.i + 1] - cum[near.i]);
@@ -67,19 +85,20 @@ function brakeAssist(car, input, track, near) {
         const d = ((((cum[j] - here) % total) + total) % total) / scale;
         if (d > reach) break;
         // a straight (or a bend taken flat): no target (DRS and tow can beat the cap), but its bend still takes grip
-        const full = model[j] >= MAX_SAFE ? Infinity : model[j], s = full * corner;
+        const vc = Math.min(0, track.vcurv?.[j] || 0), full = model[j] >= MAX_SAFE ? Infinity : wornLimit(model[j], tyre, vc);
         const P = pts[used] ||= {};
-        P.d = d; P.s = s; P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = Math.min(0, track.vcurv?.[j] || 0);
+        P.d = d; P.s = full * NET.aim; P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = vc;
         used++;
     }
     // Backward from the furthest: the most speed each point may carry and still make every later one, braking with what
     // cornering leaves of the tyres (friction circle). Cornering at speed E uses share u of the grip: E²/R of it, and at
     // least (E / limit)² at a corner; the brakes get √(1 − u²). Downforce fades as the car slows: judged at the slower end.
     // Each point's own slope: downhill (grade < 0) gravity eats into the braking, uphill it helps; over a crest (vcurv < 0)
-    // the car goes light, a compression's extra grip isn't counted on. Here (lat set) the car's own grade
+    // the car goes light, a compression's extra grip isn't counted on. Here (lat set) the car's own grade, and the brakes'
+    // give to the steering it has on (C.BRAKE_STEER_GIVE: braking into a long turn got less than planned and ran wide)
     const decel = (E, P, lat = -1) => {
         const g = mu * Math.max(0.2 * C.G, C.G + (DOWN + P.vc) * E * E), u = Math.min(1, Math.max(lat, (E / P.full) ** 2, (E * E * P.k) / g));
-        return Math.max(0.5, margin * g * Math.sqrt(1 - u * u) + C.G * (lat >= 0 ? car.grade || 0 : P.gr));
+        return Math.max(0.5, margin * g * Math.sqrt(1 - u * u) * (1 - C.BRAKE_STEER_GIVE * (lat >= 0 ? Math.abs(input.steer || 0) : 0)) + C.G * (lat >= 0 ? car.grade || 0 : P.gr));
     };
     let E = Infinity;
     for (let q = used - 1; q >= 0; q--) {

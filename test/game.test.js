@@ -436,17 +436,23 @@ test('pit entry is open: a car drives down the lane past the garages under the l
 });
 
 for (const id of Track.TRACK_IDS) {
-    test(`${id}: a car racing past the pit entry on the track keeps its speed and stays out of the pit lane`, { todo: 'Task 2: help and handling co-tuned (worn-tyre corner targets)' }, () => {
+    // At 90 % of the safe speed over the 160 m around the entry, and slow enough that the run (1.5 s) never has to brake for a
+    // corner past it: from where the run ends, braking at 1 g reaches each corner's safe speed (Buddh: a hairpin 120 m on)
+    test(`${id}: a car racing past the pit entry on the track keeps its speed and stays out of the pit lane`, () => {
         const tr = Track.load(id), pit = tr.pit, g = new Game(io, [lp('a')], tr, RACE, () => {});
         const p = g.players.a, s0 = pit.entryS - 80 * tr.scale, q = Track.pointAt(tr.path, tr.cum, s0);
+        const safeAt = (m) => 0.9 * tr.safeSpeed[Physics.nearestOnTrack(...Object.values(Track.pointAt(tr.path, tr.cum, s0 + m * tr.scale)).slice(0, 2), tr).i];
         let safe = 80;
-        for (let m = -80; m <= 80; m += 10) safe = Math.min(safe, 0.9 * tr.safeSpeed[Physics.nearestOnTrack(...Object.values(Track.pointAt(tr.path, tr.cum, s0 + (80 + m) * tr.scale)).slice(0, 2), tr).i]);
+        for (let m = 0; m <= 160; m += 10) safe = Math.min(safe, safeAt(m));
+        const runM = 1.5 * safe * 1.1; // metres from s0 the run covers (gaining a little speed)
+        for (let m = 170; m <= 800; m += 10) safe = Math.min(safe, Math.sqrt(safeAt(m) ** 2 + 2 * 9.81 * Math.max(0, m - runM)));
         const v = safe * tr.scale;
         Object.assign(p, { x: q.x, y: q.y, angle: q.angle, vx: Math.cos(q.angle) * v, vy: Math.sin(q.angle) * v, speed: v });
         for (let n = 0; n < 90; n++) {
             const near = Physics.nearestOnTrack(p.x, p.y, tr), ah = Track.pointAt(tr.path, tr.cum, tr.cum[near.i] + 20 * tr.scale);
             let d = Math.atan2(ah.y - p.y, ah.x - p.x) - p.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
-            p.input = { throttle: 1, brake: 0, steer: Math.max(-1, Math.min(1, d * 2)) };
+            // it lifts at the grip limit (holding full throttle there slides the car and scrubs speed: hk.js CAR.SPIN_*)
+            p.input = { throttle: (p.latUse || 0) > 0.9 ? 0 : 1, brake: 0, steer: Math.max(-1, Math.min(1, d * 2)) };
             g.drive(p);
             assert.ok(!p.inPit && !p.limiter, 'flagged in the pit lane');
         }

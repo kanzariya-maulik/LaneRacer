@@ -77,7 +77,20 @@ export const CAR = {
     TYRE_B: 18, TYRE_C: 1.3,                                               // lateral force curve: sin(C atan(B slip)), peak ~8°
     SLIP_V: 2,                                                             // m/s: slip angles measured against at least this speed
     YAW_GAIN: 8,                                                           // 1/s: stability help, yaw rate error removed per second
+    // Overdriving at the limit (tuned with test/help.test.js: holding full throttle costs at least 3 % a lap on monza, monaco,
+    // silverstone, and still makes every corner). Wheelspin: rear drive past what cornering leaves, while the car's turn uses
+    // over SPIN_FROM of its grip or the rear has already stepped out past SPIN_HOLD rad, scrubs speed (SPIN_SCRUB of the
+    // tyre's grip at full excess) and costs the rear SPIN_GRIP of its cornering grip. It eases off as the slide reaches
+    // SPIN_SLIDE rad (a small, catchable step-out, never a spin), and fades in over SPIN_KMH[0-1] and out over SPIN_KMH[2-3]
+    SPIN_FROM: 0.9, SPIN_HOLD: 0.04, SPIN_SCRUB: 1.5, SPIN_GRIP: 0.6, SPIN_SLIDE: 0.25, SPIN_KMH: [30, 50, 140, 180],
+    // The stability help: SLIDE_ALLOW rad more slide before it catches under throttle at the limit; TRAIL_YAW: share of extra
+    // yaw rate it allows braking and steering (trail-braking rotates). Both fade out over FADE_KMH: high speed stays planted
+    SLIDE_ALLOW: 0.06, TRAIL_YAW: 0.3, FADE_KMH: [180, 220],
 };
+// Share of the cornering grip the car's turn uses (speed x yaw rate over the grip's acceleration): body state only, so a
+// rewound car replays exactly. v m/s, yaw rad/s, mu the tyres' grip (C.MU x tyreGrip)
+export const turnUse = (v, yaw, mu) => (Math.abs(yaw) * v) / (mu * (C.G + (0.5 * C.RHO * C.CLA * v * v) / C.MASS));
+const overdrive = (v) => Math.max(0, Math.min(1, (CAR.FADE_KMH[1] - v * 3.6) / (CAR.FADE_KMH[1] - CAR.FADE_KMH[0])));
 CAR.PEAK_SLIP = Math.tan(Math.PI / (2 * CAR.TYRE_C)) / CAR.TYRE_B;
 // Spring anchor height: at rest on flat ground the body origin sits at ground level
 CAR.ANCHOR_Y = CAR.REST + CAR.WHEEL_R - (C.MASS * C.G) / 4 / CAR.K;
@@ -486,6 +499,14 @@ export class SimWorld {
             loadSum += c.Fz;
         }
         let latUsed = 0, latMax = 0, surfDrag = 0;
+        const vr = Vector3.Dot(v, right), vh = Math.hypot(vf, vr), beta = vh > 3 ? Math.atan2(vr, Math.abs(vf)) : 0;
+        const over = overdrive(speed); // how much of the overdriving allowances apply at this speed (CAR.FADE_KMH)
+        // Wheelspin share (CAR.SPIN_*): the car at its cornering limit, or its rear already stepped out (the spin goes on while the
+        // throttle is held: holding it costs more than a lift), easing off toward CAR.SPIN_SLIDE. Body state only (rewind replays)
+        const use = turnUse(speed, Vector3.Dot(w, up), grip), slow = Math.max(0, Math.min(1, (speed * 3.6 - CAR.SPIN_KMH[0]) / (CAR.SPIN_KMH[1] - CAR.SPIN_KMH[0])));
+        const fast = Math.max(0, Math.min(1, (CAR.SPIN_KMH[3] - speed * 3.6) / (CAR.SPIN_KMH[3] - CAR.SPIN_KMH[2])));
+        const pushing = fast * slow * Math.max(0, 1 - Math.abs(beta) / CAR.SPIN_SLIDE)
+            * Math.max(0, Math.min(1, Math.max((use - CAR.SPIN_FROM) / (1 - CAR.SPIN_FROM), (Math.abs(beta) - CAR.SPIN_HOLD) / CAR.SPIN_HOLD)));
         // The differential gives both driven wheels the same drive: one rear wheel on the grass limits both (wheelspin,
         // drive lost), rather than the one on the asphalt pushing its side on and turning the car into the grass
         const capOf = (g) => (g ? (g.driveG * C.G * C.MASS) / 2 : Infinity), rearCap = Math.min(capOf(grounds?.[2]), capOf(grounds?.[3]));
@@ -514,16 +535,21 @@ export class SimWorld {
             // out of a bend doesn't spin the car), then rolling resistance and grass or gravel drag.
             // stopF: what stops this wheel's share of the car (its share of the load) within this substep
             const free = Math.sqrt(Math.max(0, cap * cap - Fy * Fy)), share = (C.MASS * Fz) / Math.max(loadSum, 1), stopF = (Math.abs(vl) * share) / h;
-            let Fx = wh.front ? 0 : drive / 2;
-            if (Fx > 0) Fx = Math.min(Fx, rearCap);
+            let Fx = wh.front ? 0 : drive / 2, FyNow = Fy, spin = 0;
+            if (Fx > 0) {
+                Fx = Math.min(Fx, rearCap);
+                spin = Fx > free ? pushing * Math.min(1, (Fx - free) / Math.max(cap, 1)) : 0; // throttle past what cornering leaves
+            }
             Fx = Math.max(-free, Math.min(free, Fx));
+            // ...with the car at its cornering limit spins the tyre: the drive scrubs speed and the rear lets go a little
+            if (spin > 0) { Fx -= CAR.SPIN_SCRUB * spin * cap; FyNow = Fy * (1 - CAR.SPIN_GRIP * spin); }
             if (brake > 0) Fx -= Math.sign(vl) * Math.min(brake * free, stopF);
             Fx -= Math.sign(vl) * Math.min(hold ? free : C.ROLL_G * Fz, stopF);
             // grass or gravel drag: summed and put on the car's centre below, not on this wheel. Two wheels off the road
             // on one side took ~0.8 g at 216 km/h on that side alone, and the car turned 9 degrees into the grass in a
             // second with the wheel straight: drivers felt it pulled off the track
             if (surf?.drag && !hold) surfDrag += Math.min(surf.drag * Math.abs(vl) * share, stopF);
-            let Fyt = Fy;
+            let Fyt = FyNow;
             if (surf?.plough && !hold) { // a loose surface ploughs against the patch's whole velocity (surface.js)
                 const sp = Math.hypot(vl, vs), x = Math.min(1, sp / PLOUGH_FULL_MS), F = Math.min(surf.plough * Fz * x * x * (3 - 2 * x), (sp * share) / h);
                 if (sp > 1e-3) { Fx -= (vl / sp) * F; Fyt -= (vs / sp) * F; }
@@ -534,10 +560,13 @@ export class SimWorld {
         if (surfDrag > 0 && speed > 0.1) push(v, -Math.min(surfDrag, (speed * C.MASS) / h) / speed, com);
         // Stability help (always on, as the old model's YAW_ASSIST / MAX_SLIP): the yaw rate is pulled toward what the
         // steering asks for within grip, the harder the further the car slides, so a keyboard driver never spins
-        const vr = Vector3.Dot(v, right), vh = Math.hypot(vf, vr), beta = vh > 3 ? Math.atan2(vr, Math.abs(vf)) : 0;
         if (vh > 3) {
-            const want = -Math.max(-aMax / vh, Math.min(aMax / vh, (vf / C.WHEELBASE) * Math.tan(steer)));
-            const k = Math.min(1, Math.max(0, (Math.abs(beta) - 0.06) / (C.MAX_SLIP - 0.06)));
+            // braking and steering, the car may rotate past the grip's yaw rate (trail-braking); throttle at the limit lets the
+            // rear step out further before the catch starts (full catch still at C.MAX_SLIP). Both fade out at speed
+            const yawMax = (1 + CAR.TRAIL_YAW * over * Math.min(1, pedal * Math.abs(input.steer || 0) / 0.3)) * aMax / vh;
+            const want = -Math.max(-yawMax, Math.min(yawMax, (vf / C.WHEELBASE) * Math.tan(steer)));
+            const atLimit = Math.max(0, Math.min(1, (latUsed / Math.max(latMax, 1) - 0.9) / 0.1)), from = 0.06 + CAR.SLIDE_ALLOW * over * throttle * atLimit;
+            const k = Math.min(1, Math.max(0, (Math.abs(beta) - from) / (C.MAX_SLIP - from)));
             if (k > 0) body.applyAngularImpulse(up.scaleToRef(-(Vector3.Dot(w, up) - want) * CAR.YAW_GAIN * k * C.MASS * CAR.INERTIA[1] * h, X.imp));
         }
         p.latUse = latMax ? Math.min(1, latUsed / latMax) : 0;

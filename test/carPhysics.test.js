@@ -244,7 +244,9 @@ test('steering help gives no extra grip: at the grip limit both cars corner alik
         return { a, use: car.latUse };
     };
     const on = lat('100,0'), off = lat('0,0');
-    assert.ok(on.use > 0.95 && off.use > 0.95, `not at the limit: ${on.use} / ${off.use}`); // past the tyre's peak slip: ~97 % of it
+    // At the limit: on 0.6 throttle the rear's wheelspin (hk.js CAR.SPIN_*) scrubs the car back to the edge of its gate
+    // (SPIN_FROM 0.9 of the grip), so the tyres settle at ~89 % of their peak (97 % before the wheelspin model)
+    assert.ok(on.use > 0.85 && off.use > 0.85, `not at the limit: ${on.use} / ${off.use}`);
     assert.ok(Math.abs(on.a - off.a) / off.a < 0.01, `on ${on.a.toFixed(2)} vs off ${off.a.toFixed(2)} m/s²`);
 });
 
@@ -284,4 +286,58 @@ test('two wheels on the grass: slowed, not pulled off (under 2 degrees, under 1 
         assert.ok(Math.abs(c.y / S) < 1, `ran ${(c.y / S).toFixed(2)} m wide`);
         assert.ok(kmh(c) < 216 - 5, `slowed: ${kmh(c).toFixed(0)} km/h`);
     }
+});
+
+// Handling at the limit (Task 2): the car can be overdriven. Throttle at the limit costs, trail-braking rotates, keyboard
+// abuse never spins it, high speed stays planted
+const { pursue } = require('../src/game/limitControl');
+const { CAR } = require('../public/js/sim/hk.js');
+const DOWN_K = (0.5 * C.RHO * C.CLA) / C.MASS;
+const limitOf = (R) => Math.sqrt((C.LAT_ASSIST * C.MU * C.G) / (1 / R - C.LAT_ASSIST * C.MU * DOWN_K)); // as assist.js safeSpeeds
+// Drive a left-hand arc of radius R (m) from its entry at speed v, steering onto it by pure pursuit, until it has turned
+// `deg` degrees. pedalsAt(t) gives throttle / brake at t s. Returns the exit speed (m/s) and the most it ran wide (m)
+function arc(R, v, pedalsAt, deg = 90) {
+    const c = mk(v), cx = 0, cy = R * S; // car at (0, 0) heading +x, the centre on its left
+    let t = 0, wide = 0;
+    const phi = () => Math.atan2(c.y - cy, c.x - cx) + Math.PI / 2;
+    while (phi() < (deg * Math.PI) / 180 && t < 10) {
+        const look = Math.max(8, 0.3 * (c.speed / S)) / R, a = phi() - Math.PI / 2 + look;
+        const { steer } = pursue(c, cx + R * S * Math.cos(a), cy + R * S * Math.sin(a), S, HELP.steer);
+        step(c, { steer, ...pedalsAt(t) });
+        t += DT;
+        wide = Math.max(wide, Math.hypot(c.x - cx, c.y - cy) / S - R);
+    }
+    return { exit: c.speed / S, wide };
+}
+test('throttle at the limit costs: holding full throttle through a 60 m corner at its limit exits slower and wider than lifting for 0.2 s at turn-in', () => {
+    const v = limitOf(60), hold = arc(60, v, () => ({ throttle: 1, brake: 0 })), lift = arc(60, v, (t) => ({ throttle: t < 0.2 ? 0 : 1, brake: 0 }));
+    assert.ok(lift.exit > hold.exit, `exit: lift ${(lift.exit * 3.6).toFixed(1)} km/h, hold ${(hold.exit * 3.6).toFixed(1)} km/h`);
+    assert.ok(hold.wide > lift.wide, `wide: hold ${hold.wide.toFixed(2)} m, lift ${lift.wide.toFixed(2)} m`);
+});
+// Path radius (m) over 0.5 s of full lock from v: the distance travelled over the angle the velocity turned through
+function turnRadius(v, input) {
+    const c = mk(v);
+    let dist = 0;
+    const d0 = vDir(c);
+    for (let i = 0; i < 30; i++) { step(c, input); dist += (Math.hypot(c.vx, c.vy) / S) * DT; }
+    return dist / Math.abs(vDir(c) - d0);
+}
+test('trail-braking rotates: 30 % brake held through turn-in at 150 km/h turns tighter than coasting in', () => {
+    const brake = turnRadius(150 / 3.6, { throttle: 0, brake: 0.3, steer: 1 }), coast = turnRadius(150 / 3.6, COAST_LOCK);
+    assert.ok(brake < coast, `brake ${brake.toFixed(1)} m, coast ${coast.toFixed(1)} m`);
+});
+test('no spin under keyboard abuse: full lock and full throttle out of a 15 m hairpin keeps the slide under 20 degrees', () => {
+    const c = mk(limitOf(15));
+    let worst = 0;
+    for (let i = 0; i < 180; i++) { step(c, { throttle: 1, brake: 0, steer: 1 }); worst = Math.max(worst, slipAngle(c)); }
+    assert.ok(worst < (20 * Math.PI) / 180, `slip ${(worst * 180) / Math.PI} deg`);
+});
+test('high speed stays planted: full lock tap at 280 km/h keeps the slide under 4 degrees', () => {
+    const c = mk(280 / 3.6);
+    let worst = 0;
+    for (let i = 0; i < 90; i++) { step(c, { throttle: 1, brake: 0, steer: i < 12 ? 1 : 0 }); worst = Math.max(worst, slipAngle(c)); }
+    assert.ok(worst < (4 * Math.PI) / 180, `slip ${(worst * 180) / Math.PI} deg`);
+});
+test('the handling constants are exported for the tests', () => {
+    assert.ok(CAR.SLIDE_ALLOW > 0 && CAR.TRAIL_YAW > 0);
 });
