@@ -43,7 +43,7 @@ test('monza, calibrated: a lone pro bot is over 1 s a lap faster than on the gri
 const { driveLap } = require('../src/game/lineFollower');
 for (const id of ['monza', 'spa', 'silverstone', 'suzuka', 'monaco', 'interlagos']) {
     test(`${id}, calibrated: a lone pro bot drives the true limits cleanly, within 1 % of the exact line follower`, () => {
-        const t = Track.load(id), bot = lone(t), ref = driveLap(Track.load(id), '100,0', { aim: 1 });
+        const t = Track.load(id), bot = lone(t), ref = driveLap(Track.load(id), { net: false, aim: 1 });
         assert.strictEqual(bot.wide, 0, `${bot.wide} wide moments`);
         assert.ok(bot.best <= ref.time * 1.01, `bot ${bot.best?.toFixed(2)} s vs follower ${ref.time.toFixed(2)} s`);
     });

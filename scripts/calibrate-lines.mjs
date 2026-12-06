@@ -32,9 +32,9 @@ for (const id of (ids || Track.TRACK_IDS.join(',')).split(',')) {
     let help, lapS;
     try { // a failed run (a throw, an unclean lap) puts the stored file back: the writes below wipe its calibrated corners
         writeFileSync(file, JSON.stringify({ points, line })); // calibration below drives this line
-        help = lapOnly ? stored.help : calibrate(id, { steerHelp: 1 });
+        help = lapOnly ? stored.help : calibrate(id);
         writeFileSync(file, JSON.stringify({ points, help, line })); // the track below is built on these corners
-        const lap = driveLap(Track.load(id), '100,0', { aim: 1 });
+        const lap = driveLap(Track.load(id), { net: false, aim: 1 });
         if (!lap.finished || lap.off || lap.walls) throw new Error(`${id}: the follower's lap wasn't clean (off ${lap.off}, walls ${lap.walls})`);
         lapS = Math.round(lap.time * 10) / 10;
     } catch (e) {

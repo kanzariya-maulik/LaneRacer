@@ -79,7 +79,7 @@ for (const id of Track.TRACK_IDS) {
     test(`${id}: a car following the line at its speeds laps cleanly (steering help on, braking its own)`, () => {
         const t = tracks[id];
         const lap = RL.compute(t, t.lineScale, stored(id).line).lapS; // the profile's promise (racingLine.lapS: the car's lap)
-        const r = driveLap(t, '100,0', { driver: 'limit', aim: 1 });
+        const r = driveLap(t, { driver: 'limit', aim: 1 });
         assert.ok(r.finished, `${id}: no lap`);
         assert.strictEqual(r.walls, 0, `${id}: ${r.walls} wall hits`);
         assert.strictEqual(r.off, 0, `${id}: off the road for ${r.off} ticks`);

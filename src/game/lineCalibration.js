@@ -35,17 +35,17 @@ function cornerOf(list, i, n) {
 // A flying lap of the exact line follower (lineFollower.js) on the line built with these scales: the corners where it left
 // the asphalt or hit a wall. The follower drives the published speeds as they are, so a clean lap means a player (or a
 // bot) who brakes where the line says makes the corner
-function failures(t, list, scale, steerHelp) {
+function failures(t, list, scale) {
     const n = t.path.length, { limit, ...line } = RacingLine.compute(t, scale);
     t.racingLine = line; t.lineLimit = limit;
     const bad = new Set();
-    const r = driveLap(t, steerHelp ? '100,0' : '0,0', { aim: 1, onFail: (i) => bad.add(cornerOf(list, i, n)) });
+    const r = driveLap(t, { net: false, aim: 1, onFail: (i) => bad.add(cornerOf(list, i, n)) });
     if (!r.finished) bad.add(-2); // never finished: every corner suspect (doesn't happen on a clean scale)
     bad.delete(-1);
     return bad;
 }
 
-function calibrate(trackId, { steerHelp = 1 } = {}) {
+function calibrate(trackId) {
     const t = Track.load(trackId, null), n = t.path.length;
     const total = t.cum[n], gapM = (a, b) => ((((t.cum[b] - t.cum[a]) % total) + total) % total) / t.scale;
     const list = corners(t.racingLine.phase, gapM), level = list.map(() => 1), frozen = list.map(() => false);
@@ -53,21 +53,21 @@ function calibrate(trackId, { steerHelp = 1 } = {}) {
     // First down: a corner the car can't make at the grip model's speed (the Havok car corners at its real grip, where the
     // old model's yaw help let it rotate faster than grip allowed) steps down until the lap is clean
     for (let tries = 0; tries < SETTLE_TRIES; tries++) {
-        const bad = failures(t, list, scaleOf(level), steerHelp);
+        const bad = failures(t, list, scaleOf(level));
         if (!bad.size) break;
         for (const k of (bad.has(-2) ? level.keys() : bad)) if (k >= 0) level[k] = +Math.max(MIN_SCALE, level[k] - STEP).toFixed(3);
     }
     // Then up: every corner still clean rises by one step a round; a corner that fails goes back to its last clean value for good
     while (frozen.some((f) => !f)) {
         const trial = level.map((v, k) => (frozen[k] ? v : Math.min(MAX_SCALE, +(v + STEP).toFixed(3))));
-        const bad = failures(t, list, scaleOf(trial), steerHelp);
+        const bad = failures(t, list, scaleOf(trial));
         const all = bad.has(-2); // no lap at all: nothing in this round counts as clean
         trial.forEach((v, k) => { if (frozen[k]) return; if (all || bad.has(k) || v >= MAX_SCALE) frozen[k] = true; if (!all && !bad.has(k)) level[k] = v; });
     }
     // The margin, then laps until clean (corners interact: a faster exit is a faster entry to the next one)
     const final = level.map((v) => +(v * (1 - MARGIN)).toFixed(3));
     for (let tries = 0; tries < VERIFY_TRIES; tries++) {
-        const bad = failures(t, list, scaleOf(final), steerHelp);
+        const bad = failures(t, list, scaleOf(final));
         if (!bad.size) break;
         for (const k of (bad.has(-2) ? final.keys() : bad)) if (k >= 0) final[k] = +Math.max(MIN_SCALE, final[k] - STEP).toFixed(3);
     }

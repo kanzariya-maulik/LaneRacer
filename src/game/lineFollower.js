@@ -17,9 +17,9 @@ const trackOf = (t) => (typeof t === 'string' ? (tracks ||= Track.loadAll())[t] 
 
 // driver 'limit': throttle/brake to aim × the line's speed; 'flat': throttle 1, never brakes (for braking-help tests).
 // flying: time lap 2 (rolling start), to compare with the flying-lap profile; otherwise lap 1 from the grid.
-// worn: tyres fully worn all lap. attack: the braking help attacking all lap. offsetM: follow the line moved this far to the driver's right. onFail(i): called with the
+// net: false drives without the braking safety net (scripted drivers, as the bots do). worn: tyres fully worn all lap. attack: the braking help attacking all lap. offsetM: follow the line moved this far to the driver's right. onFail(i): called with the
 // line point of each tick off the asphalt, more than OFF_LINE_FAIL_M off the line, or a wall hit.
-function driveLap(track, assist, { driver = 'limit', aim = 1.0, offsetM = 0, worn = false, attack = false, flying = true, onFail = null } = {}) {
+function driveLap(track, { net = true, driver = 'limit', aim = 1.0, offsetM = 0, worn = false, attack = false, flying = true, onFail = null } = {}) {
     const t = trackOf(track), sc = t.scale, rl = t.racingLine, n = t.path.length;
     const L = RL.linePoints(t.path, rl.offset.map((o) => o + offsetM * sc));
     const k = RL.curvatures(L, sc), steerHelp = HELP.steer;
@@ -29,6 +29,7 @@ function driveLap(track, assist, { driver = 'limit', aim = 1.0, offsetM = 0, wor
         { maxLaps: flying ? 2 : 1, qualifying: false, tyreWear: worn }, () => {});
     g.frozen = false;
     const p = g.players.a;
+    if (!net) p.noNet = true;
     const d2 = (i) => (L[i].x - p.x) ** 2 + (L[i].y - p.y) ** 2;
     // Distance to the line itself (the segments either side of point i), not to its points: they're ~10 m apart
     const seg = (a, b) => { const ex = L[b].x - L[a].x, ey = L[b].y - L[a].y, u = Math.max(0, Math.min(1, ((p.x - L[a].x) * ex + (p.y - L[a].y) * ey) / Math.max(1e-9, ex * ex + ey * ey)));
