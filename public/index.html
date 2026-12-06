@@ -22,20 +22,16 @@
     <canvas id="game-canvas"></canvas>
     <!-- Boot: up from the first paint until the garage car is drawn (game3d.js boot()); the race loading's look, its own screen -->
     <div id="boot" role="status" aria-live="polite" style="--p: 0.2">
-        <div class="bt-wrap">
+        <header class="bt-top">
             <div class="lb-brand bt-brand" aria-label="LAN Race"><svg class="lb-mark" viewBox="0 0 40 24" aria-hidden="true"><path d="M10 2h28l-8 20H2z"/><path class="lb-mark-cut" d="M17 8h14l-2.4 6H14.6z"/></svg><span>LAN<b>RACE</b></span></div>
-            <div class="bt-hero" aria-hidden="true">
-                <span id="bt-pct">20%</span>
-                <div class="bt-gantry"><span class="bt-pod on"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span></div>
-            </div>
-            <div class="bt-meter">
-                <div class="bt-row"><p id="bt-stage">Starting the engine</p><span id="bt-count" aria-hidden="true">1 / 5</span></div>
-                <div class="bt-track" aria-hidden="true"><b id="bt-bar"></b></div>
-                <div class="bt-teams" id="bt-teams" aria-hidden="true"></div>
-            </div>
+            <div class="bt-gantry" aria-hidden="true"><span class="bt-pod on"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span><span class="bt-pod"><i></i><i></i></span></div>
+        </header>
+        <!-- the starting grid: one slot per team (game3d.js), its car rolls in once parsed -->
+        <ol class="bt-grid" id="bt-teams" aria-hidden="true"></ol>
+        <div class="bt-meter">
+            <div class="bt-row"><p id="bt-stage">Starting the engine</p><span id="bt-pct">20%</span></div>
+            <div class="bt-track" aria-hidden="true"><b id="bt-bar"></b></div>
         </div>
-        <!-- the brand mark, large: carbon, filling red left to right as the stages pass (--p) -->
-        <div class="bt-mark" aria-hidden="true"><svg viewBox="0 0 40 24"><path d="M10 2h28l-8 20H2zM17 8l-2.4 6h14L31 8z" fill-rule="evenodd"/></svg><div class="bt-fill"><svg viewBox="0 0 40 24"><path d="M10 2h28l-8 20H2zM17 8l-2.4 6h14L31 8z" fill-rule="evenodd"/></svg></div></div>
     </div>
 
     <!-- LOBBY: step 1 the garage (name + team), step 2 the race lobby (grid, session, chat); app.js sets data-step -->

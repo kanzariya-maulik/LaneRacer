@@ -687,11 +687,11 @@ function boot(n, stage) {
     bootAt = n;
     bootShow(el, n / 5, `${n} / 5`, stage);
 }
-function bootShow(el, p, count, stage) { // the pods, the percentage, the meter and the big mark's fill (--p, 0..1)
+function bootShow(el, p, count, stage) { // the pods, the percentage and the meter (--p, 0..1)
     el.querySelectorAll('.bt-pod').forEach((pod, k) => pod.classList.toggle('on', k < Math.ceil(p * 5 - 1e-9)));
     el.style.setProperty('--p', p);
     document.getElementById('bt-pct').textContent = `${Math.round(p * 100)}%`;
-    document.getElementById('bt-count').textContent = count;
+    document.getElementById('bt-count')?.replaceChildren(count); // the race loading's counter; the boot grid shows it
     document.getElementById('bt-stage').textContent = stage;
 }
 let garageSharp = false;
@@ -721,7 +721,12 @@ fetch('teams.json').then((r) => r.json()).then((list) => {
     teamIds = list.map((t) => t.id);
     teamKeys = teamIds.map((id) => carKey(id));
     boot(3, 'Fetching the cars');
-    document.getElementById('bt-teams')?.replaceChildren(...list.map((t) => Object.assign(new Image(), { className: 'bt-team', src: `liveries/${t.id}-thumb.png`, alt: '', title: t.name })));
+    document.getElementById('bt-teams')?.replaceChildren(...list.map((t, k) => { // grid order: P1 left, P2 right and half a slot back
+        const li = Object.assign(document.createElement('li'), { className: 'bt-team' });
+        li.style.cssText = `--team: ${t.chatColor}; grid-column: ${(k % 2) + 1}; grid-row: ${k + 1} / span 2`;
+        li.innerHTML = `<span class="bt-tag"><span class="bt-pos">P${k + 1}</span><span class="bt-name">${t.name}</span></span><span class="bt-box"><img src="liveries/${t.id}-thumb.png" alt=""></span>`;
+        return li;
+    }));
     for (const u of carFiles(teamKeys)) fetchModel(u).catch(() => {}); // the shared body, seat-1 sheets, helmet; no body: the procedural car
 });
 function flushModels() { // every frame: cheap unless a model is waiting and no one is driving
