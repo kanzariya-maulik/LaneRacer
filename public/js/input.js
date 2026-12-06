@@ -1,4 +1,6 @@
 // Pure input shaping, shared by game3d.js and the node tests.
+import { DEFAULTS } from './controls.js';
+
 export const RATES = { steerIn: 5, steerOut: 8, throttle: 5, brake: 20 }; // units per second
 export const DEAD_ZONE = 0.1;
 
@@ -8,18 +10,20 @@ export function approach(cur, target, rate, dt) {
 }
 
 export const LIFT_MIN_MS = 2; // m/s: below this lifting off doesn't brake (a held brake at a stop reverses)
+export const LIGHT_BRAKE = 0.3;
 
-// Lift off W = brake. brakeAssist: 1 when braking help is High (it brakes at the right time, so lifting off just
-// coasts), 0 otherwise (Off and Low: lifting off brakes).
-export function liftOffBrake(brakeAssist, speedMs) {
-    return speedMs > LIFT_MIN_MS ? Math.max(0, Math.min(1, 1 - brakeAssist)) : 0;
+// Lift-off setting: 'coast' (nothing) or 'light' (a light brake while off the throttle).
+export function liftOffBrake(mode, speedMs) {
+    return mode === 'light' && speedMs > LIFT_MIN_MS ? LIGHT_BRAKE : 0;
 }
 
-// keys: { up, down, left, right, drs } booleans; liftBrake: brake while neither W nor S is held (liftOffBrake)
-export function keyboardStep(prev, keys, dt, liftBrake = 0) {
+// keys: { up, down, left, right, drs } booleans; liftBrake: brake while neither W nor S is held (liftOffBrake);
+// feel scales the steering rates (clamped 0.6 to 1.6)
+export function keyboardStep(prev, keys, dt, liftBrake = 0, feel = 1) {
+    const f = Math.max(0.6, Math.min(1.6, feel));
     const steerTarget = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     return {
-        steer: approach(prev.steer, steerTarget, steerTarget === 0 ? RATES.steerOut : RATES.steerIn, dt),
+        steer: approach(prev.steer, steerTarget, f * (steerTarget === 0 ? RATES.steerOut : RATES.steerIn), dt),
         throttle: approach(prev.throttle, keys.up ? 1 : 0, RATES.throttle, dt),
         brake: approach(prev.brake, keys.down ? 1 : keys.up ? 0 : liftBrake, RATES.brake, dt),
         drs: !!keys.drs,
@@ -31,13 +35,16 @@ export function deadZone(v, dz = DEAD_ZONE) {
     return a < dz ? 0 : (Math.sign(v) * (a - dz)) / (1 - dz);
 }
 
-// Standard mapping: left stick X steers, RT (button 7) throttle, LT (button 6) brake, Y (button 3) DRS
-export function gamepadInput(pad) {
+// settings: the controls.js shape (steerStick, deadZone, curve, pad: action -> button). Defaults: left stick, RT, LT, Y.
+export function gamepadInput(pad, settings = DEFAULTS) {
     if (!pad) return null;
-    const steer = deadZone(pad.axes[0] || 0);
-    const throttle = pad.buttons[7]?.value || 0;
-    const brake = pad.buttons[6]?.value || 0;
-    const drs = !!pad.buttons[3]?.pressed;
+    const { steerStick = 'left', deadZone: dz = DEAD_ZONE, curve = 1, pad: map = DEFAULTS.pad } = settings;
+    const raw = deadZone(pad.axes[steerStick === 'right' ? 2 : 0] || 0, dz);
+    const steer = Math.sign(raw) * Math.abs(raw) ** curve;
+    const btn = (id) => pad.buttons[map[id]];
+    const throttle = btn('accelerate')?.value || 0;
+    const brake = btn('brake')?.value || 0;
+    const drs = !!btn('drs')?.pressed;
     if (Math.abs(steer) < 0.01 && throttle < 0.05 && brake < 0.05 && !drs) return null; // idle pad doesn't override the keyboard
     return { steer, throttle, brake, drs };
 }
