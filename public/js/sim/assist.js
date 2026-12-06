@@ -65,7 +65,7 @@ function slidingOut(car, track, near) {
 // A corner's limit speed (m/s) on tyres with `tyre` of the grip that `v0` was set with. As safeSpeeds, v^2/R = A.mu.(g + D.v^2),
 // so v^2 = tyre.g / (g / v0^2 + D.(1 - tyre)): downforce corners lose more than sqrt(tyre) (sqrt overrated a worn tyre (0.88) by
 // 9 % at a 250 km/h corner and the car ran wide). vc: the road's vertical curvature (a crest takes downforce away, as safeSpeeds)
-const wornLimit = (v0, tyre, vc = 0) => (tyre >= 1 ? v0 * Math.sqrt(tyre) : Math.sqrt((tyre * C.G) / (C.G / (v0 * v0) + (DOWN + vc) * (1 - tyre))));
+const wornLimit = (v0, tyre, vc = 0) => (tyre >= 1 ? v0 * Math.sqrt(tyre) : Math.sqrt((tyre * C.G) / Math.max(1e-9, C.G / (v0 * v0) + (DOWN + vc) * (1 - tyre))));
 
 // Stateless (client prediction runs it too). Worn tyres: lower targets, less braking
 function brakeAssist(car, input, track, near) {

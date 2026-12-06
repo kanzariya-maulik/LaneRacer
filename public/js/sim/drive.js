@@ -330,7 +330,7 @@ export function beginDrive(p, input, t, dt, world) {
     const road = slopeAt(t, p.x, p.y, p.angle, p.roadI);
     p.grade = road.grade; p.vcurv = road.vcurv;
     if (road.i !== undefined) p.roadI = road.i;
-    const used = !p.isBot && !p.inPit && !p.stop ? brakeAssist(p, input, t, before) : input; // the safety net (off in the pit lane; bots excluded for now: Task 3 turns it on for them and measures parity)
+    const used = !p.isBot && !p.inPit && !p.stop ? brakeAssist(p, input, t, before) : input; // the safety net (off in the pit lane; bots drive without it: they brake exactly from the line limits, so the net could only slow them)
     p.assistBrake = used.brake > (input.brake || 0) + 0.05; // the help braked for the driver (the coach doesn't tell them to brake later)
     p.usedThrottle = used.throttle; // what the car got after the help (engine sound follows the help's lift)
     p.usedBrake = used.brake || 0; // and the brake it got: the dash shows the pedals the car really used

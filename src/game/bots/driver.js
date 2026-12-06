@@ -135,6 +135,7 @@ function scan(p, ctx, v) {
         if (f < 0 && f > -15 && Math.abs(e.l) < 4) b.lastBehind = { car: o, at: ctx.time };
         else if (f > 0 && b.lastBehind?.car === o && ctx.time - b.lastBehind.at < 2) { b.passedBy = { car: o, at: ctx.time }; b.lastBehind = null; r.passer = e; }
         if (Math.abs(f) < CAR_M && Math.abs(e.l) < 4) r.alongside = e;
+        else if (!p.inPit && !o.inPit && f >= CAR_M && f < 4 * CAR_M && Math.abs(e.l) < 4 && e.v > Math.abs(p.speed) / sc) r.pulling = e; // a faster car just ahead, still beside my path: leave it room (turning back to the line cut across it)
         // In my path: in the lane my line takes at their point, or physically in front of me now (I may be off my planned lane:
         // squeezed, rejoining, steering lag — missing those was most of the rear-ends). In the pit lane: its cars
         const myPath = p.inPit ? Math.abs(e.l) < PATH_M : Math.abs(oo - (t.racingLine.offset[oi] / sc + b.lane)) < PATH_M || (f > CAR_M && f < FRONT_M && Math.abs(e.l) < FRONT_W); // fully ahead: overlapping is alongside
@@ -284,9 +285,10 @@ function drive(p, ctx) {
         // tighter: full lock and full brake, and wide off Sakhir's last corner)
         const own = t.racingLine.offset[i] + b.lane * sc;
         let o = toPit < PIT_SETUP_M ? own + (L.pitOff - own) * Math.min(1, (PIT_SETUP_M - toPit) / PIT_BLEND_M) : own;
-        if (r.alongside) { // room: their side of the track stays theirs through the corner
-            const lim = (r.alongside.off - Math.sign(r.alongside.l) * ROOM_M) * sc;
-            o = r.alongside.l > 0 ? Math.min(o, lim) : Math.max(o, lim);
+        const side = r.alongside || r.pulling;
+        if (side) { // room: their side of the track stays theirs through the corner
+            const lim = (side.off - Math.sign(side.l) * ROOM_M) * sc;
+            o = side.l > 0 ? Math.min(o, lim) : Math.max(o, lim);
         }
         o = clamp(o, L.lo[i], L.hi[i]); // last: room given on the track (after it, it aimed past the line into Spa's pit mouth)
         return { x: t.path[i].x + L.N[i].x * o, y: t.path[i].y + L.N[i].y * o };
