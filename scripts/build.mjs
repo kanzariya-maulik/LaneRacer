@@ -11,7 +11,7 @@ const options = {
     format: 'esm',
     splitting: false,
     sourcemap: true,
-    minify: true,
+    minify: !process.env.NOMIN,
     target: 'es2022',
     external: ['node:*'], // sim/hk.js reads Havok's WASM with node:fs only under Node; the browser fetches it
     logLevel: 'info',

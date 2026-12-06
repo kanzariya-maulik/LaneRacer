@@ -55,3 +55,18 @@ test('terrainHeights: no corner is pressed under the target', () => {
     assert.ok(0.9 * H[0] + 0.1 * H[1] <= target + 0.011, 'the point is pressed');
     assert.ok(H[0] >= target - 1e-9 && H[1] >= target - 1e-9, `corners ${H[0].toFixed(3)}, ${H[1].toFixed(3)} under the target ${target}`);
 });
+
+// The lobby computes the grid in a worker (js/groundWorker.js) and hands it to the page: the same heights as computing it here
+test('a grid computed elsewhere (gridData) and adopted (adoptGrid) samples the same as groundGrid', () => {
+    const { gridData, adoptGrid } = require('../public/js/sim/ground.js');
+    const a = Track.load('monaco'), b = Track.load('monaco');
+    const g = groundGrid(a), data = structuredClone(gridData(a));
+    adoptGrid(b, data);
+    const h = groundGrid(b);
+    assert.notStrictEqual(h, g, 'b was not computed again from a\'s cache');
+    for (const [fx, fy] of [[0.31, 0.47], [0.5, 0.5], [0.12, 0.88]]) {
+        const x = g.x0 + g.w * fx, y = g.y0 + g.h * fy;
+        assert.strictEqual(h.at(x, y), g.at(x, y));
+    }
+    assert.deepStrictEqual([...h.havok.slice(0, 50)], [...g.havok.slice(0, 50)]);
+});

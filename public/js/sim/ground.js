@@ -34,8 +34,11 @@ function drawnPoints(t) {
 }
 
 export function groundGrid(t) {
-    let g = cache.get(t);
-    if (g) return g;
+    return cache.get(t) || adoptGrid(t, gridData(t));
+}
+
+// The grid's numbers alone (no functions): what a worker computes and posts back (js/groundWorker.js, the lobby's prebuild)
+export function gridData(t) {
     const sc = t.scale, P = t.path;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const q of [...P, ...(t.pit?.path || [])]) { minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x); minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y); }
@@ -46,12 +49,16 @@ export function groundGrid(t) {
     const reach = { 1: vergeReach(t, 1), [-1]: vergeReach(t, -1) };
     const H = terrainHeights(t, x0, y0, w, h, [sx, sy], terrainGround(t, reach), SINK_M, carveReach(t, reach), t.z ? drawnPoints(t) : []);
     if (!t.z) H.fill(-SINK_M);
-    g = { x0, y0, w, h, sx, sy, cell, H, reach, at: gridSampler(H, x0, y0, w, h, [sx, sy]) };
     // ...in Havok's order (Babylon PhysicsShapeHeightField, centred on its body): row 0 at the far +z edge, x along a row.
     // Its cells split along the same diagonal as gridSampler and groundTriangles, so physics, sampling and pixels agree
-    const N = sx + 1;
-    g.havok = new Float32Array(N * N);
-    for (let r = 0; r < N; r++) for (let ix = 0; ix < N; ix++) g.havok[r * N + ix] = H[(N - 1 - r) * N + ix];
+    const N = sx + 1, havok = new Float32Array(N * N);
+    for (let r = 0; r < N; r++) for (let ix = 0; ix < N; ix++) havok[r * N + ix] = H[(N - 1 - r) * N + ix];
+    return { x0, y0, w, h, sx, sy, cell, H, reach, havok };
+}
+
+// gridData's numbers become t's grid (its sampler added), as if groundGrid had computed them
+export function adoptGrid(t, d) {
+    const g = { ...d, at: gridSampler(d.H, d.x0, d.y0, d.w, d.h, [d.sx, d.sy]) };
     cache.set(t, g);
     return g;
 }

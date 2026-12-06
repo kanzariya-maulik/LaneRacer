@@ -11,7 +11,7 @@ import Physics from './sim/physics.js';
 const CAR_SCALE = Physics.CAR_SCALE; // every car drawn this much under real size (models, wheels, drivers, cameras)
 import { initHavok } from './sim/hk.js';
 import { effects as damageEffects } from './sim/damage.js';
-import { groundGrid } from './sim/ground.js';
+import { groundGrid, adoptGrid } from './sim/ground.js';
 import { keyboardStep, gamepadInput, liftOffBrake } from './input.js';
 import * as Controls from './controls.js';
 import { LEVELS, capLevel, scaleRange, resolveLevel, autoPick, shouldMeasure, stepDown, adaptStep, frameCapped, refreshHz } from './quality.js';
@@ -198,6 +198,9 @@ function doAction(id) {
         window.showBanner?.(ownView ? `YOUR CAR · ${Controls.keyName(controls, 'finish')} TO WATCH` : 'WATCHING', true);
     } else if (id === 'tyreS' || id === 'tyreM' || id === 'tyreH') pickTyre(id[4]);
 }
+// Hands off the car while a menu or the race loading screen is up: under the loading screen the session is already live
+// (qualifying drove the car 133 m/s on W alone; on the grid the throttle revved the engine)
+const handsOff = () => !!hostPanel || loading.open;
 function onKey(e, down) {
     if (e.target?.matches?.('input, textarea, select')) return; // typing a name or a chat line, not driving
     const key = e.key.toLowerCase(), act = Controls.actionOfKey(controls, e.code);
@@ -208,7 +211,7 @@ function onKey(e, down) {
         if (act === 'left') spectateId = stepFollow(others, spectateId, -1);
         if (act === 'right') spectateId = stepFollow(others, spectateId, 1);
     }
-    if (down && !e.repeat && act && !HELD[act]) doAction(act);
+    if (down && !e.repeat && act && !HELD[act] && !handsOff()) doAction(act);
     if (act && e.code === 'Space' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click, whatever Space is bound to
     const k = HELD[act];
     if (!k) return;
@@ -234,7 +237,7 @@ function simStep(sample = true) {
     if (sample) {
         const pad = gamepadInput((navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean), controls);
         const car = predictor?.car, lift = car ? liftOffBrake(controls.liftOff, (car.speed || 0) / predictor.track.scale) : 0;
-        input = hostPanel ? { throttle: 0, brake: 0, steer: 0, drs: false } : pad || touchInput || keyboardStep(input, keys, STEP_S, lift, controls.feel); // menu open: hands off
+        input = handsOff() ? { throttle: 0, brake: 0, steer: 0, drs: false } : pad || touchInput || keyboardStep(input, keys, STEP_S, lift, controls.feel);
     }
     const stamped = { seq: ++inputSeq, steer: input.steer, throttle: input.throttle, brake: input.brake, drs: !!input.drs };
     if (predictor && predictor.car) predictor.step(stamped);
@@ -249,7 +252,7 @@ function pollInput(dt) {
     for (const { id, held } of Controls.ACTIONS) { // mapped buttons: one-shot actions on the press, look behind while held
         const b = controls.pad[id], on = b != null && !!pad?.buttons[b]?.pressed;
         if (held) { if (id === 'behind' && (on || padHeld.behind)) keys.look = on; }
-        else if (on && !padHeld[id] && !hostPanel) doAction(id);
+        else if (on && !padHeld[id] && !handsOff()) doAction(id);
         padHeld[id] = on;
     }
     // paced to the server's input cushion, eased over half a second: a pace stepping 1 to 1.04 at once moved the drawn car
@@ -674,7 +677,8 @@ function applyNet(nowS) {
 // before their team's model (or the tyres and helmet) arrived are rebuilt with it (updateCars, isStale).
 // The countdown counts as quiet: cars are frozen and the lights wait, so a model the lobby didn't get to (a slow laptop, a
 // quick start) still replaces the procedural car before lights out
-const quiet = () => !['QUALIFYING', 'RACE'].includes(clientState.status);
+// The race loading screen too: no one drives under it (handsOff), and a qualifying session waited 25 s there for a car never parsed
+const quiet = () => !['QUALIFYING', 'RACE'].includes(clientState.status) || loading.open;
 
 // Boot screen (index.html #boot): the team cars' studio shots crossfading behind a stage line and meter; stage 5 parses every
 // team's car, then green and a fade once all are in and the garage car is drawn. Never longer than
@@ -707,6 +711,7 @@ function bootHero(list) {
         busy = true;
         const t = list[k++ % list.length], img = Object.assign(new Image(), { src: `boot/${t.id}.webp`, alt: '' });
         img.decode().then(() => {
+            if (!hero.isConnected) return; // the boot screen left while this shot decoded
             hero.append(img);
             while (hero.children.length > 2) hero.firstElementChild.remove();
             requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('in')));
@@ -829,6 +834,19 @@ async function warmUp(alive) {
 // while everyone waits. On a cold shader cache that's many seconds of GPU work: in the race it froze the screen through
 // the lights. The race start keeps this world (buildWorld: same track, level and light), so getReady finds it all compiled
 let prebuilding = Promise.resolve(), prebuilt = null, prebuildWant = null, prebuildAt = 0;
+// The track's terrain grid computed in a worker (js/groundWorker.js) and adopted for t; no worker or an error: buildWorld
+// computes it on the page as before
+let gridFrom = null; // the track the lobby computed the grid for (the race's own copy of it reuses the grid: initGameVisuals)
+function gridOffThread(t) {
+    return new Promise((resolve) => {
+        let w;
+        try { w = new Worker(new URL('js/groundWorker.js', document.baseURI), { type: 'module' }); } catch (e) { resolve(); return; }
+        const end = () => { w.terminate(); resolve(); };
+        w.onmessage = ({ data }) => { if (data) adoptGrid(t, data); end(); };
+        w.onerror = end;
+        w.postMessage(t);
+    });
+}
 function lobbyPrebuild(now) {
     const s = clientState.settings || {}, key = `${s.trackId}|${s.timeOfDay}|${store.get('lanrace.quality') || 'auto'}`;
     if (key !== prebuildWant) { prebuildWant = key; prebuildAt = now; } // the host still choosing: wait until it stays put
@@ -837,15 +855,25 @@ function lobbyPrebuild(now) {
     prebuilding = prebuilding.then(async () => {
         const t = await new Promise((r) => socket.timeout(5000).emit('track_data', s.trackId, (err, d) => r(err ? null : d)));
         if (!t || clientState.status !== 'LOBBY') return; // no retry: the race builds it anyway
+        // In steps a frame apart, the terrain grid off the thread: in one go this froze the garage 3.4 s (Monaco), and the
+        // lobby's ping read hundreds of ms behind it
+        await gridOffThread(t);
+        gridFrom = t;
+        if (clientState.status !== 'LOBBY') return;
+        await nextFrame();
         buildWorld(t);
         const built = world, keep = () => clientState.status === 'LOBBY' && world === built; // the race (or another track) took over: stop
         const t0 = performance.now(); // the models still parsing: the teams not in yet compile in the race
         while (performance.now() - t0 < 20000 && keep() && !carsReady(carCtx, teamKeys)) await nextFrame();
         if (!keep()) return;
-        // one car per team, out of sight; dropped after (their team's materials and compiled shaders stay)
-        const temp = teamIds.filter((id) => carAsset(scene, carKey(id))).map((id) => makeCarMesh(carCtx, `prebuild ${id}`, id));
-        for (const c of temp) updateCar(carCtx, c, { x: 0, y: 0, h: -1e4, angle: 0, speed: 0 }, 0);
-        try { await compileCars(carCtx, temp); } finally { for (const c of temp) dropCarMesh(c); }
+        // one car per team in turn, a frame apart, out of sight; dropped after (their team's materials and compiled shaders stay)
+        for (const id of teamIds.filter((id) => carAsset(scene, carKey(id)))) {
+            await nextFrame();
+            if (!keep()) return;
+            const c = makeCarMesh(carCtx, `prebuild ${id}`, id);
+            updateCar(carCtx, c, { x: 0, y: 0, h: -1e4, angle: 0, speed: 0 }, 0);
+            try { await compileCars(carCtx, [c]); } finally { dropCarMesh(c); }
+        }
     }).catch((e) => console.warn('lobby prebuild', e));
 }
 
@@ -1715,7 +1743,11 @@ window.initGameVisuals = () => {
     netBuf = new SnapshotBuffer();
     // New session: predict from the new grid (reset on our first entry); spectators never get one, so never predict
     predictor?.dispose(); // the last session's physics world
-    predictor = new Predictor(clientState.trackData);
+    // The lobby's grid for this track (the same id is the same track, as buildWorld's reuse of the world has it): computed
+    // again for the race's copy it froze the loading screen 1.7 s
+    const td = clientState.trackData;
+    if (td && gridFrom && gridFrom !== td && gridFrom.id === td.id) adoptGrid(td, groundGrid(gridFrom));
+    predictor = new Predictor(td);
     predictor.box = clientState.gameState?.[clientState.me]?.box || null; // the pit stop guide drives into it
     window.syncForm(); // the formation lap's grid slot (and phase, for a late joiner)
     predictor.gripEvo = clientState.status === 'QUALIFYING' ? clientState.qualiClock?.evo : undefined;
@@ -1731,7 +1763,7 @@ window.initGameVisuals = () => {
     $('fl-card').classList.add('hidden');
     $('race-results').classList.add('hidden'); // next session: last race's classification goes
     const meP = clientState.gameState?.[clientState.me], st = clientState.settings || {};
-    loading.show(clientState.trackData, { keys: (id) => Controls.keyName(controls, id), laps: st.maxLaps, night: st.timeOfDay === 'night', quali: clientState.status === 'QUALIFYING', team: teamInfo[meP?.teamId]?.chatColor });
+    loading.show(clientState.trackData, { keys: (id) => Controls.keyName(controls, id), laps: st.maxLaps, night: st.timeOfDay === 'night', quali: clientState.status === 'QUALIFYING', teamId: meP?.teamId, team: teamInfo[meP?.teamId]?.chatColor });
     buildWorld(clientState.trackData);
     getReady(); // the world is drawn at once (under the start lights); the server waits until this browser is really ready
     simStep(false); // resend what's held when a new session starts
