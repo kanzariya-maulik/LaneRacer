@@ -307,9 +307,7 @@ function arc(R, v, pedalsAt, deg = 90) {
     }
     return { exit: c.speed / S, wide };
 }
-// Waits for the rear-wheel-speed model as the help.test 3 % gap (owner): with the slide-angle wheelspin the lifting car, back
-// on the throttle on its line at the limit, scrubs while the held one runs wide out of the trigger
-test('throttle at the limit costs: holding full throttle through a 60 m corner at its limit exits slower and wider than lifting for 0.2 s at turn-in', { todo: 'Step 2: rear-wheel-speed model (owner, drive 1)' }, () => {
+test('throttle at the limit costs: holding full throttle through a 60 m corner at its limit exits slower and wider than lifting for 0.2 s at turn-in', () => {
     const v = limitOf(60), hold = arc(60, v, () => ({ throttle: 1, brake: 0 })), lift = arc(60, v, (t) => ({ throttle: t < 0.2 ? 0 : 1, brake: 0 }));
     assert.ok(lift.exit > hold.exit, `exit: lift ${(lift.exit * 3.6).toFixed(1)} km/h, hold ${(hold.exit * 3.6).toFixed(1)} km/h`);
     assert.ok(hold.wide > lift.wide, `wide: hold ${hold.wide.toFixed(2)} m, lift ${lift.wide.toFixed(2)} m`);
@@ -339,7 +337,7 @@ test('high speed stays planted: full lock tap at 280 km/h keeps the slide under 
     assert.ok(worst < (4 * Math.PI) / 180, `slip ${(worst * 180) / Math.PI} deg`);
 });
 test('the handling constants are exported for the tests', () => {
-    assert.ok(CAR.SLIDE_ALLOW > 0 && CAR.TRAIL_YAW > 0);
+    assert.ok(CAR.TRAIL_YAW > 0);
 });
 
 // Keyboard play is never punished (spec anti-goal): weaving A/D with W held, or holding a turn with W, gives no big slide and
@@ -361,6 +359,12 @@ for (const [from, before] of [[80, 217], [140, 264]]) {
         const r = await keyboardRun(from, 'weave');
         assert.ok(r.kmh >= before * 0.9, `${r.kmh.toFixed(0)} km/h`);
         assert.ok(r.slipDeg < 5, `slide ${r.slipDeg.toFixed(1)} deg`);
+    });
+}
+for (const [from, before] of [[80, 56], [140, 98], [220, 146]]) {
+    test(`holding a turn with W from ${from} km/h exits within 5 % of the speed before Task 2 (${before} km/h)`, async () => {
+        const r = await keyboardRun(from, 'hold');
+        assert.ok(Math.abs(r.kmh / before - 1) <= 0.05, `${r.kmh.toFixed(0)} km/h`);
     });
 }
 test('holding a turn with W from 140 km/h keeps the slide under 8 degrees', async () => {

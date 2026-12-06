@@ -451,8 +451,7 @@ for (const id of Track.TRACK_IDS) {
         for (let n = 0; n < 90; n++) {
             const near = Physics.nearestOnTrack(p.x, p.y, tr), ah = Track.pointAt(tr.path, tr.cum, tr.cum[near.i] + 20 * tr.scale);
             let d = Math.atan2(ah.y - p.y, ah.x - p.x) - p.angle; d = Math.atan2(Math.sin(d), Math.cos(d));
-            // it lifts at the grip limit (holding full throttle there slides the car and scrubs speed: hk.js CAR.SPIN_*)
-            p.input = { throttle: (p.latUse || 0) > 0.9 ? 0 : 1, brake: 0, steer: Math.max(-1, Math.min(1, d * 2)) };
+            p.input = { throttle: 1, brake: 0, steer: Math.max(-1, Math.min(1, d * 2)) };
             g.drive(p);
             assert.ok(!p.inPit && !p.limiter, 'flagged in the pit lane');
         }

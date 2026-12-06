@@ -48,7 +48,7 @@ function curvatureOf(track) {
 // Attacking (car.attack: a car just ahead, the driver beside it, set by the server): later braking: it engages only when the corner
 // needs all of the braking grip
 const NET = { trigger: 0.9, margin: 1.0, aim: 1.0 }; // aim: the share of the corner's limit speed it brakes down to
-const LOOK_EXTRA_M = 30, RECOVER_M = 3;
+const LOOK_EXTRA_M = 30, RECOVER_M = +(process.env.RCM ?? 3);
 const PTS = []; // brakeAssist's scratch points, reused (one call at a time)
 
 // Room (m) left before the car's centre runs out of road and kerb on the side it is drifting toward; Infinity when it moves
@@ -73,7 +73,7 @@ function brakeAssist(car, input, track, near) {
     const v = car.speed / scale;
     if (v < 5 || input.brake >= 1) return input;
     if (input.throttle > 0 && (car.latUse || 0) >= 0.8 && slidingOut(car, track, near) < RECOVER_M) input = { ...input, throttle: 0 };
-    const margin = NET.margin, trigger = car.attack ? 1 : NET.trigger; // attacking: engages only when the corner needs all the grip
+    const margin = NET.margin, trigger = car.attack ? +(process.env.AT ?? 1) : NET.trigger; // attacking: engages only when the corner needs all the grip
     const tyre = car.tyreGrip ?? 1, mu = C.MU * tyre;
     const reach = (v * v) / (2 * margin * mu * C.G) + LOOK_EXTRA_M;
     const n = path.length, total = cum[n];
@@ -88,7 +88,7 @@ function brakeAssist(car, input, track, near) {
         // the target keeps a margin under their limit too (tyre x it: braking into a long turn on them fell short and ran wide)
         const vc = Math.min(0, track.vcurv?.[j] || 0), full = model[j] >= MAX_SAFE ? Infinity : wornLimit(model[j], tyre, vc);
         const P = pts[used] ||= {};
-        P.d = d; P.s = full * NET.aim * Math.min(1, tyre); P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = vc;
+        P.d = d; P.s = full * NET.aim * Math.min(1, tyre) ** +(process.env.WP ?? 1) * (car.attack ? +(process.env.AA ?? 1) : 1); P.full = full; P.k = kappa[j]; P.gr = track.grade?.[j] || 0; P.vc = vc;
         used++;
     }
     // Backward from the furthest: the most speed each point may carry and still make every later one, braking with what
