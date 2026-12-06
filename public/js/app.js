@@ -28,9 +28,6 @@ const setTyres = document.getElementById('setting-tyres');
 const setPenalties = document.getElementById('setting-penalties');
 const setDamage = document.getElementById('setting-damage');
 const setTime = document.getElementById('setting-time');
-const setHelp = document.getElementById('setting-help');
-const setHelpBrake = document.getElementById('setting-help-brake');
-const setHelpSteer = document.getElementById('setting-help-steer');
 const MAX_RACERS = 22; // src/lobby.js: grid slots per track
 const graphicsSelect = document.getElementById('graphics-select');
 try { graphicsSelect.value = localStorage.getItem('lanrace.quality') || 'auto'; } catch (e) { /* storage blocked: Auto */ }
@@ -311,8 +308,7 @@ function emitSettings() {
         damage: setDamage.value === '1',
         aiDrivers: setAi.value === '1',
         aiLevel: setAiLevel.value,
-        aiCount: parseInt(setAiCount.value, 10),
-        help: { mode: setHelp.value, brake: +setHelpBrake.value, steer: +setHelpSteer.value }
+        aiCount: parseInt(setAiCount.value, 10)
     });
 }
 setTrack.addEventListener('change', emitSettings);
@@ -328,7 +324,6 @@ setAi.addEventListener('change', emitSettings);
 setAiLevel.addEventListener('change', emitSettings);
 setAiCount.addEventListener('change', emitSettings);
 setTime.addEventListener('change', emitSettings);
-[setHelp, setHelpBrake, setHelpSteer].forEach((el) => el.addEventListener('change', emitSettings));
 
 chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -448,11 +443,6 @@ window.updateSettingsUI = () => {
     setAi.value = clientState.settings.aiDrivers ? '1' : '0';
     setAiLevel.value = clientState.settings.aiLevel || 'medium';
     setAiCount.value = clientState.settings.aiCount ?? 21;
-    const help = clientState.settings.help || { mode: 'choose', steer: 100, brake: 50 };
-    setHelp.value = help.mode;
-    setHelpBrake.value = String(help.brake);
-    setHelpSteer.value = String(help.steer);
-    document.querySelectorAll('.help-fixed-only').forEach((el) => el.classList.toggle('hidden', help.mode !== 'fixed'));
     document.querySelectorAll('.collisions-only').forEach((el) => el.classList.toggle('hidden', clientState.settings.collisions === false));
     document.querySelectorAll('.ai-only').forEach((el) => el.classList.toggle('hidden', !clientState.settings.aiDrivers));
     renderGridFill();
@@ -484,25 +474,30 @@ function renderGridFill() {
     document.getElementById('grid-fill-text').innerHTML = `<b>${n(humans, 'driver', 'drivers')}</b> · <span class="ai">${n(ai, 'AI car', 'AI cars')}</span> · ${n(open, 'slot', 'slots')} open`;
 }
 
-// The race setup's tabs (Left / Right between them, as a tab list)
-const tabs = [...document.querySelectorAll('.setup-tabs [role="tab"]')];
-function showTab(tab) {
-    for (const t of tabs) {
-        const on = t === tab;
-        t.setAttribute('aria-selected', on);
-        t.tabIndex = on ? 0 : -1;
-        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+// Tab lists (the race setup's and My settings'): Left / Right between tabs, one page shown at a time
+function tabList(list) {
+    const tabs = [...list.querySelectorAll('[role="tab"]')];
+    function show(tab) {
+        for (const t of tabs) {
+            const on = t === tab;
+            t.setAttribute('aria-selected', on);
+            t.tabIndex = on ? 0 : -1;
+            document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+        }
     }
-}
-tabs.forEach((t, i) => {
-    t.addEventListener('click', () => showTab(t));
-    t.addEventListener('keydown', (e) => {
-        if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-        e.preventDefault();
-        const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-        showTab(next); next.focus();
+    tabs.forEach((t, i) => {
+        t.addEventListener('click', () => show(t));
+        t.addEventListener('keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+            e.preventDefault();
+            const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+            show(next); next.focus();
+        });
     });
-});
+    return show;
+}
+tabList(document.querySelector('.setup-tabs:not(.drawer-tabs)'));
+tabList(document.querySelector('.drawer-tabs'));
 
 // The circuit picker: one card per circuit with its drawn outline (server.js /circuits.json); a card sets the track field
 const circuitGrid = document.getElementById('circuit-grid');
@@ -552,6 +547,104 @@ circuitGrid.addEventListener('keydown', (e) => {
     next.focus();
 });
 fetch('circuits.json').then((r) => r.json()).then((c) => { circuits = c; circuitGrid.replaceChildren(); renderCircuits(); }).catch(() => {});
+
+// My settings > Controls: rebind keys and gamepad buttons, steering feel, lift-off (controls.js, exposed by game3d.js).
+// Saved through controls.save and mirrored into lanraceMem so the bindings apply with storage blocked; the game reloads on 'lanrace-controls'.
+const bindRows = document.getElementById('bind-rows'), bindNote = document.getElementById('bind-note');
+const feelRange = document.getElementById('feel-range'), stickSel = document.getElementById('stick-select'), curveIn = document.getElementById('curve-input');
+const deadIn = document.getElementById('dead-input'), liftSel = document.getElementById('lift-select');
+let ctl = null, listening = null, padWatch = 0; // settings in use; the slot waiting for a key or button
+const ctlStore = { getItem: (k) => { const m = (window.lanraceMem || {})[k]; if (m != null) return m; try { return localStorage.getItem(k); } catch (e) { return null; } } };
+function ctlCommit(next) {
+    const C = window.lanraceControls;
+    ctl = next;
+    const json = JSON.stringify(ctl);
+    (window.lanraceMem ||= {})['lanrace.controls'] = json;
+    try { C.save(localStorage, ctl); } catch (e) { /* storage blocked: lanraceMem carries it */ }
+    window.dispatchEvent(new Event('lanrace-controls'));
+    renderControls();
+}
+function stopListening() { listening = null; cancelAnimationFrame(padWatch); }
+function renderControls() {
+    const C = window.lanraceControls;
+    if (!C) return;
+    ctl ||= C.load(ctlStore);
+    const list = C.rows(ctl);
+    bindRows.replaceChildren(...list.map((r) => {
+        const row = document.createElement('div');
+        row.className = 'bind-row';
+        const name = document.createElement('span');
+        name.textContent = r.label;
+        row.append(name);
+        [['key', 0, r.keys[0]], ['key', 1, r.keys[1]], ['pad', 0, r.pad]].forEach(([kind, slot, text]) => {
+            const b = document.createElement('button'), on = listening && listening.id === r.id && listening.kind === kind && listening.slot === slot;
+            b.type = 'button';
+            b.className = 'bind-cap' + (on ? ' listening' : '') + (text === '-' && !on ? ' empty' : '');
+            b.dataset.id = r.id; b.dataset.kind = kind; b.dataset.slot = slot;
+            b.setAttribute('aria-label', `${r.label}, ${kind === 'key' ? 'key ' + (slot + 1) : 'gamepad'}: ${text === '-' ? 'unbound' : text}`);
+            const k = document.createElement('kbd');
+            k.textContent = on ? 'PRESS' : text;
+            b.append(k);
+            row.append(b);
+        });
+        return row;
+    }));
+    feelRange.value = ctl.feel; stickSel.value = ctl.steerStick; curveIn.value = ctl.curve; deadIn.value = ctl.deadZone; liftSel.value = ctl.liftOff;
+    const hint = (id, tail) => { const r = list.find((x) => x.id === id), k = r.keys.find((t) => t !== '-'); return [k, r.pad !== '-' && `gamepad ${r.pad}`].filter(Boolean).join(' / ') + ` ${tail}`; };
+    document.getElementById('line-hint').textContent = hint('line', 'during a race');
+    document.getElementById('mute-hint').textContent = hint('mute', 'mutes during a race');
+}
+function listen(id, kind, slot) {
+    stopListening();
+    listening = { id, kind, slot };
+    bindNote.textContent = '';
+    renderControls();
+    if (kind !== 'pad') return;
+    const down = (p) => new Set((p?.buttons || []).flatMap((b, i) => (b.pressed ? [i] : [])));
+    const pad = () => (navigator.getGamepads ? [...navigator.getGamepads()] : []).find(Boolean);
+    let held = down(pad()); // buttons already down when we start do not count
+    const poll = () => {
+        if (!listening) return;
+        const now = down(pad()), hit = [...now].find((i) => !held.has(i));
+        held = now;
+        if (hit == null) { padWatch = requestAnimationFrame(poll); return; }
+        const r = window.lanraceControls.bindPad(ctl, id, hit);
+        stopListening();
+        bindNote.textContent = r.swapped ? `${window.lanraceControls.padCap(hit)} moved from ${window.lanraceControls.ACTIONS.find((a) => a.id === r.swapped).label}` : '';
+        ctlCommit(r.settings);
+    };
+    padWatch = requestAnimationFrame(poll);
+}
+bindRows.addEventListener('click', (e) => {
+    const b = e.target.closest('.bind-cap');
+    if (!b) return;
+    if (listening && b.classList.contains('listening')) { stopListening(); renderControls(); return; }
+    listen(b.dataset.id, b.dataset.kind, +b.dataset.slot);
+});
+// While a key slot waits: the next key binds (Backspace clears, Esc cancels); the game and the drawer never see it
+window.addEventListener('keydown', (e) => {
+    if (!listening) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (listening.kind === 'pad') { if (e.code === 'Escape') { stopListening(); renderControls(); } return; }
+    const C = window.lanraceControls, { id, slot } = listening;
+    if (e.code === 'Escape') { stopListening(); renderControls(); return; }
+    if (e.code === 'Backspace') { stopListening(); bindNote.textContent = ''; ctlCommit(C.bindKey(ctl, id, slot, null).settings); return; }
+    const r = C.bindKey(ctl, id, slot, e.code);
+    stopListening();
+    if (r.refused) { bindNote.textContent = `${C.keyCap(e.code)} is reserved`; renderControls(); return; }
+    bindNote.textContent = r.swapped ? `${C.keyCap(e.code)} moved from ${C.ACTIONS.find((a) => a.id === r.swapped).label}` : '';
+    ctlCommit(r.settings);
+}, true);
+const setCtl = (patch) => { const C = window.lanraceControls; ctlCommit({ ...ctl, ...patch }); return C; };
+const inRange = (key, v) => { const C = window.lanraceControls; return C.clamp(+v, C.RANGES[key]); };
+feelRange.addEventListener('input', () => setCtl({ feel: inRange('feel', feelRange.value) }));
+stickSel.addEventListener('change', () => setCtl({ steerStick: stickSel.value }));
+curveIn.addEventListener('change', () => setCtl({ curve: inRange('curve', curveIn.value) }));
+deadIn.addEventListener('change', () => setCtl({ deadZone: inRange('deadZone', deadIn.value) }));
+liftSel.addEventListener('change', () => setCtl({ liftOff: liftSel.value }));
+document.getElementById('controls-reset').addEventListener('click', () => { stopListening(); bindNote.textContent = 'Controls reset'; ctlCommit(JSON.parse(JSON.stringify(window.lanraceControls.DEFAULTS))); });
+document.getElementById('tab-controls').addEventListener('click', renderControls);
+btnSettings.addEventListener('click', () => { stopListening(); renderControls(); });
 
 window.menuControls.enhance(screenLobby);
 window.updateSettingsUI();

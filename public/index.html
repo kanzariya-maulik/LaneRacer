@@ -195,18 +195,6 @@
                                 <option value="0" data-short="Contact at once">Contact from lights out</option>
                                 </select>
                             </label>
-                            <label>Driver help
-                                <select id="setting-help" title="Same for all: every car drives with the help levels you pick">
-                                <option value="choose" selected data-short="Each chooses">Each driver chooses</option>
-                                <option value="fixed">Same for all</option>
-                                </select>
-                            </label>
-                            <label class="help-fixed-only hidden">Braking help
-                                <select id="setting-help-brake"><option value="0">Off</option><option value="50">Low</option><option value="100" selected>High</option></select>
-                            </label>
-                            <label class="help-fixed-only hidden">Steering help
-                                <select id="setting-help-steer"><option value="100" selected>On</option><option value="0">Off</option></select>
-                            </label>
                         </div>
                     </div>
                 </div>
@@ -238,38 +226,46 @@
         <aside id="my-settings" class="drawer" aria-label="My settings" inert>
             <div class="drawer-head"><h2 class="lb-h">My settings</h2>
                 <button type="button" id="settings-close" class="lb-tool" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+            <div class="setup-tabs drawer-tabs" role="tablist" aria-label="My settings">
+                <button type="button" role="tab" id="tab-driving" aria-controls="page-driving" aria-selected="true">Driving</button><button type="button" role="tab" id="tab-controls" aria-controls="page-controls" aria-selected="false" tabindex="-1">Controls</button><button type="button" role="tab" id="tab-graphics" aria-controls="page-graphics" aria-selected="false" tabindex="-1">Graphics</button><button type="button" role="tab" id="tab-sound" aria-controls="page-sound" aria-selected="false" tabindex="-1">Sound</button>
+            </div>
             <div class="drawer-body">
-                <fieldset><legend>Driving</legend>
-                    <div class="lb-row"><span class="assist-label">Braking help</span>
-                        <div class="seg" id="help-brake" role="group" aria-label="Braking help">
-                            <button type="button" data-v="0">Off</button><button type="button" data-v="50">Low</button><button type="button" data-v="100">High</button>
-                        </div>
-                        <small id="help-brake-hint"></small>
-                    </div>
-                    <div class="lb-row"><span class="assist-label">Steering help</span>
-                        <div class="seg" id="help-steer" role="group" aria-label="Steering help">
-                            <button type="button" data-v="100">On</button><button type="button" data-v="0">Off</button>
-                        </div>
-                    </div>
-                    <div class="lb-row"><span class="assist-label">Coach</span>
-                        <div class="seg" id="coach-seg" role="group" aria-label="Coach">
-                            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
-                        </div>
-                        <small id="help-note">Q cycles braking help during a race</small>
-                    </div>
+                <div id="page-driving" class="drawer-page" role="tabpanel" aria-labelledby="tab-driving">
                     <label class="lb-row">Racing line
                         <select id="line-select">
                             <option value="off">Off</option>
                             <option value="corners" selected>Corners only</option>
                             <option value="full">Full</option>
                         </select>
-                        <small>R / gamepad X during a race</small>
+                        <small id="line-hint"></small>
                     </label>
                     <label class="lb-row">Start tyre
                         <select id="compound-select"><option value="S">Soft</option><option value="M" selected>Medium</option><option value="H">Hard</option></select>
                     </label>
-                </fieldset>
-                <fieldset><legend>Graphics</legend>
+                    <div class="lb-row"><span class="assist-label">Coach</span>
+                        <div class="seg" id="coach-seg" role="group" aria-label="Coach">
+                            <button type="button" data-v="on">On</button><button type="button" data-v="off">Off</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="page-controls" class="drawer-page" role="tabpanel" aria-labelledby="tab-controls" hidden>
+                    <div class="bind-head" aria-hidden="true"><span></span><span>Key</span><span>Key</span><span>Pad</span></div>
+                    <div id="bind-rows" class="bind-rows"></div>
+                    <p id="bind-note" class="bind-note" role="status" aria-live="polite"></p>
+                    <div class="lb-row"><span class="assist-label">Keyboard steering</span>
+                        <input type="range" id="feel-range" min="0.6" max="1.6" step="0.05" value="1" aria-label="Keyboard steering">
+                        <div class="range-ends"><span>Gentle</span><span>Sharp</span></div></div>
+                    <div class="lb-row"><span class="assist-label">Steer with</span>
+                        <select id="stick-select" aria-label="Steer with"><option value="left" data-short="Left stick">Left stick</option><option value="right" data-short="Right stick">Right stick</option></select></div>
+                    <div class="lb-row"><span class="assist-label">Stick sensitivity</span>
+                        <input type="number" id="curve-input" min="0.6" max="1.6" step="0.1" value="1" aria-label="Stick sensitivity"></div>
+                    <div class="lb-row"><span class="assist-label">Dead zone</span>
+                        <input type="number" id="dead-input" min="0.02" max="0.3" step="0.02" value="0.1" aria-label="Dead zone"></div>
+                    <div class="lb-row"><span class="assist-label">Letting go of accelerate</span>
+                        <select id="lift-select" aria-label="Letting go of accelerate"><option value="coast" data-short="Coast">Coast</option><option value="light" data-short="Light brake">Light brake</option></select></div>
+                    <button type="button" id="controls-reset" class="btn bind-reset">Reset to default</button>
+                </div>
+                <div id="page-graphics" class="drawer-page" role="tabpanel" aria-labelledby="tab-graphics" hidden>
                     <label class="lb-row">Quality
                         <select id="graphics-select">
                             <option value="auto" selected>Auto</option>
@@ -287,8 +283,8 @@
                         </select>
                         <small>"Where they really are" matches the hitbox</small>
                     </label>
-                </fieldset>
-                <fieldset><legend>Sound</legend>
+                </div>
+                <div id="page-sound" class="drawer-page" role="tabpanel" aria-labelledby="tab-sound" hidden>
                     <label class="lb-row">Volume
                         <input type="range" id="volume-range" min="0" max="100" value="70">
                     </label>
@@ -298,9 +294,9 @@
                             <option value="mine">Mine only</option>
                             <option value="off">Off</option>
                         </select>
-                        <small>M mutes during a race</small>
+                        <small id="mute-hint"></small>
                     </label>
-                </fieldset>
+                </div>
             </div>
         </aside>
     </div>

@@ -77,3 +77,13 @@ export function bindPad(settings, id, button) {
 export function actionOfKey(settings, code) {
     return ids.find((id) => settings.keys[id].includes(code)) ?? null;
 }
+
+const CAP = { Space: 'SPACE', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: 'BKSP', Enter: 'ENTER', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`' };
+export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'MENU'];
+export const keyCap = (code) => (code == null ? '-' : CAP[code] ?? code.replace(/^(Key|Digit|Numpad)/, ''));
+export const padCap = (b) => (b == null ? '-' : PAD_NAMES[b] ?? `B${b}`);
+
+// What the Controls page lists: one row per action in ACTIONS order, two key slots and one pad slot, as key-cap text.
+export function rows(settings) {
+    return ACTIONS.map(({ id, label }) => ({ id, label, keys: settings.keys[id].map(keyCap), pad: padCap(settings.pad[id]) }));
+}

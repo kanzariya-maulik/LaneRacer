@@ -209,9 +209,9 @@ function onKey(e, down) {
         if (act === 'right') spectateId = stepFollow(others, spectateId, 1);
     }
     if (down && !e.repeat && act && !HELD[act]) doAction(act);
+    if (act && e.code === 'Space' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click, whatever Space is bound to
     const k = HELD[act];
     if (!k) return;
-    if (e.code === 'Space' && clientState.status !== 'LOBBY') e.preventDefault(); // not a page scroll or a focused button's click
     // Presses are ignored in the lobby (typing a name), releases always count so no key stays stuck
     if (down && clientState.status === 'LOBBY') return;
     keys[k] = down;

@@ -418,6 +418,27 @@ kbd {
 #graphics-note { color: var(--muted); }
 .lb-row input[type='range'] { width: 100%; accent-color: var(--red); }
 .assist-label { font-size: 0.86rem; font-weight: 600; }
+
+/* My settings tabs (the race setup's tab look) and the Controls page */
+.drawer-tabs { padding: 0 8px; border-bottom: 1px solid var(--line); }
+.drawer-tabs button { padding: 14px 13px 12px; letter-spacing: 0.12em; }
+.drawer-page { animation: page-rise 0.35s var(--ease); }
+.drawer-page[hidden] { display: none; }
+@keyframes page-rise { from { opacity: 0; transform: translateY(12px); } }
+.bind-head, .bind-row { display: grid; grid-template-columns: 1fr repeat(3, 64px); gap: 6px; align-items: center; }
+.bind-head { padding-bottom: 6px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); text-align: center; }
+.bind-rows { margin-bottom: 8px; }
+.bind-row { min-height: 38px; border-top: 1px solid var(--line); font-size: 0.86rem; font-weight: 600; }
+.bind-cap { height: 28px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 4px; background: rgba(255, 255, 255, 0.05); color: var(--text); cursor: pointer; transition: border-color 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
+.bind-cap kbd { font: inherit; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; }
+.bind-cap.empty { color: var(--dim); background: none; border-style: dashed; }
+.bind-cap:hover { border-color: rgba(255, 255, 255, 0.5); }
+.bind-cap:focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
+.bind-cap.listening { background: var(--text); color: #0a0c10; border-color: var(--text); }
+.bind-note { min-height: 1.3em; margin: 4px 0 16px; font-size: 0.76rem; font-weight: 500; color: var(--muted); }
+.range-ends { display: flex; justify-content: space-between; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
+#feel-range { accent-color: var(--text); }
+.bind-reset { align-self: flex-start; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 3px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-strong); }
 .seg button { min-height: 32px; }
 

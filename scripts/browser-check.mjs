@@ -70,6 +70,8 @@ try {
         for (const t of ['session', 'grid', 'rules']) { await evalJs(`document.getElementById('tab-${t}')?.click(); true`); await shot(`paddock-${t}`); }
         await evalJs(`document.getElementById('btn-settings').click(); true`);
         await shot('settings');
+        await evalJs(`document.getElementById('tab-controls').click(); true`);
+        await shot('settings-controls');
         console.log(JSON.stringify({ lobby: 'ok', errors, warnings: warnings.slice(0, 5) }));
         process.exit(errors.length ? 1 : 0);
     }

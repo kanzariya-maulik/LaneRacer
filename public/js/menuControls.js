@@ -62,7 +62,7 @@
         const step = (dir) => {
             if (isNumber) {
                 const min = +field.min || 0, max = +field.max || Infinity, s = +field.step || 1, v = +NUM.get.call(field) || min;
-                commit(field, Math.min(max, Math.max(min, v + dir * s)));
+                commit(field, +Math.min(max, Math.max(min, v + dir * s)).toFixed(4)); // toFixed: 0.1 steps stay 0.1
             } else commit(field, field.options[(field.selectedIndex + dir + field.options.length) % field.options.length].value);
         };
         prev.addEventListener('click', () => step(-1));
