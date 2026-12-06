@@ -1,6 +1,6 @@
 // src/game/bots/driver.js
 // AI driver: a bot car's view of the track and traffic → { throttle, brake, steer, drs }, once per tick, before the shared
-// physics. Same car, same help (full), same rules as a human.
+// physics. Same car, same steering help (no braking net), same rules as a human.
 const { C, HELP } = require('../CarPhysics');
 const { pursue, pedals } = require('../limitControl');
 const RacingLine = require('../RacingLine');

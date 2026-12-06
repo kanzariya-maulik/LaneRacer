@@ -46,7 +46,7 @@ function step(car, input, dt, scale, ground = null) {
     const v = Math.hypot(vx, vy);
     const roll = C.ROLL_G * C.G + (ground ? ground.drag * v : 0);
     const speedBlend = Math.max(0, Math.min(1, (C.ASSIST_OFF_KMH - v * 3.6) / (C.ASSIST_OFF_KMH - C.ASSIST_FULL_KMH)));
-    // k for steer assist, kb for brake assist — each scaled by the player's chosen strength
+    // k: the steering help, by speed
     const k = HELP.steer * speedBlend;
     const downforce = 0.5 * C.RHO * C.CLA * v * v;
     // Road shape (drive.js sets these from the track): a compression presses the car down, a crest makes it go light

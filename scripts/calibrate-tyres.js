@@ -10,7 +10,7 @@ const { pursue, pedals } = require('../src/game/limitControl');
     const means = [];
     for (const id of Track.TRACK_IDS) {
         const t = Track.load(id), s = t.startPositions[0];
-        const p = { x: s.x, y: s.y, angle: s.angle, vx: 0, vy: 0, speed: 0, steer: 0, assist: 'full', tow: 0, lastSafeX: s.x, lastSafeY: s.y };
+        const p = { x: s.x, y: s.y, angle: s.angle, vx: 0, vy: 0, speed: 0, steer: 0, tow: 0, lastSafeX: s.x, lastSafeY: s.y };
         let sum = 0, metres = 0;
         const total = t.cum[t.path.length] / t.scale, sc = t.scale, n = t.path.length, rl = t.racingLine;
         const L = RL.linePoints(t.path, rl.offset), k = RL.curvatures(L, sc), d2 = (j) => (L[j].x - p.x) ** 2 + (L[j].y - p.y) ** 2;

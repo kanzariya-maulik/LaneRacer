@@ -79,7 +79,7 @@ function brakeAssist(car, input, track, near) {
     const n = path.length, total = cum[n];
     const here = cum[near.i] + near.t * (cum[near.i + 1] - cum[near.i]);
     const pts = PTS, kappa = curvatureOf(track); // the points within the braking reach: { d (m ahead), s (target), full (limit), k (1/R) }
-    let used = 0
+    let used = 0;
     for (let k = 1; k <= n; k++) {
         const j = (near.i + k) % n;
         const d = ((((cum[j] - here) % total) + total) % total) / scale;
