@@ -87,3 +87,10 @@ export const padCap = (b) => (b == null ? '-' : PAD_NAMES[b] ?? `B${b}`);
 export function rows(settings) {
     return ACTIONS.map(({ id, label }) => ({ id, label, keys: settings.keys[id].map(keyCap), pad: padCap(settings.pad[id]) }));
 }
+
+// A key pressed while slot `target` ({ id, kind, slot }) waits for a binding: Esc cancels, Backspace clears (key or pad slot), other keys bind a key slot.
+export function captureKey(settings, target, code) {
+    if (code === 'Escape') return { cancel: true };
+    if (code === 'Backspace') return target.kind === 'pad' ? bindPad(settings, target.id, null) : bindKey(settings, target.id, target.slot, null);
+    return target.kind === 'pad' ? null : bindKey(settings, target.id, target.slot, code); // a pad slot only takes a button
+}

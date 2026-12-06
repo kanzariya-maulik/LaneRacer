@@ -217,6 +217,7 @@ const drawer = document.getElementById('my-settings'), btnSettings = document.ge
 function setDrawer(open) {
     drawer.classList.toggle('open', open);
     drawer.inert = !open;
+    cancelBinding(); // a slot waiting for a key must not outlive the drawer
     btnSettings.setAttribute('aria-expanded', open);
     if (open) drawer.querySelector('select, button')?.focus(); else btnSettings.focus();
 }
@@ -624,25 +625,27 @@ bindRows.addEventListener('click', (e) => {
 // While a key slot waits: the next key binds (Backspace clears, Esc cancels); the game and the drawer never see it
 window.addEventListener('keydown', (e) => {
     if (!listening) return;
+    if (!drawer.classList.contains('open')) { cancelBinding(); return; }
     e.preventDefault(); e.stopImmediatePropagation();
-    if (listening.kind === 'pad') { if (e.code === 'Escape') { stopListening(); renderControls(); } return; }
-    const C = window.lanraceControls, { id, slot } = listening;
-    if (e.code === 'Escape') { stopListening(); renderControls(); return; }
-    if (e.code === 'Backspace') { stopListening(); bindNote.textContent = ''; ctlCommit(C.bindKey(ctl, id, slot, null).settings); return; }
-    const r = C.bindKey(ctl, id, slot, e.code);
+    if (e.repeat) return;
+    const C = window.lanraceControls, r = C.captureKey(ctl, listening, e.code);
+    if (r?.cancel) { cancelBinding(); return; }
+    if (!r) return; // waiting for a gamepad button
     stopListening();
-    if (r.refused) { bindNote.textContent = `${C.keyCap(e.code)} is reserved`; renderControls(); return; }
+    if (r.refused) { bindNote.textContent = 'That key is reserved'; renderControls(); return; }
     bindNote.textContent = r.swapped ? `${C.keyCap(e.code)} moved from ${C.ACTIONS.find((a) => a.id === r.swapped).label}` : '';
     ctlCommit(r.settings);
 }, true);
+function cancelBinding() { if (!listening) return; stopListening(); renderControls(); }
 const setCtl = (patch) => { const C = window.lanraceControls; ctlCommit({ ...ctl, ...patch }); return C; };
 const inRange = (key, v) => { const C = window.lanraceControls; return C.clamp(+v, C.RANGES[key]); };
-feelRange.addEventListener('input', () => setCtl({ feel: inRange('feel', feelRange.value) }));
+feelRange.addEventListener('change', () => setCtl({ feel: inRange('feel', feelRange.value) }));
 stickSel.addEventListener('change', () => setCtl({ steerStick: stickSel.value }));
 curveIn.addEventListener('change', () => setCtl({ curve: inRange('curve', curveIn.value) }));
 deadIn.addEventListener('change', () => setCtl({ deadZone: inRange('deadZone', deadIn.value) }));
 liftSel.addEventListener('change', () => setCtl({ liftOff: liftSel.value }));
 document.getElementById('controls-reset').addEventListener('click', () => { stopListening(); bindNote.textContent = 'Controls reset'; ctlCommit(JSON.parse(JSON.stringify(window.lanraceControls.DEFAULTS))); });
+document.querySelectorAll('.drawer-tabs [role="tab"]').forEach((t) => t.addEventListener('click', cancelBinding));
 document.getElementById('tab-controls').addEventListener('click', renderControls);
 btnSettings.addEventListener('click', () => { stopListening(); renderControls(); });
 

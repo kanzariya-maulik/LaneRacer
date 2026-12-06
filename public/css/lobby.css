@@ -436,7 +436,7 @@ kbd {
 .bind-cap:focus-visible { outline: 1px solid var(--text); outline-offset: 1px; }
 .bind-cap.listening { background: var(--text); color: #0a0c10; border-color: var(--text); }
 .bind-note { min-height: 1.3em; margin: 4px 0 16px; font-size: 0.76rem; font-weight: 500; color: var(--muted); }
-.range-ends { display: flex; justify-content: space-between; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
+.range-ends { display: flex; justify-content: space-between; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 #feel-range { accent-color: var(--text); }
 .bind-reset { align-self: flex-start; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 3px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-strong); }

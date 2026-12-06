@@ -72,6 +72,8 @@ try {
         await shot('settings');
         await evalJs(`document.getElementById('tab-controls').click(); true`);
         await shot('settings-controls');
+        await evalJs(`document.querySelector('#my-settings .drawer-body').scrollTop = 1e5; true`);
+        await shot('settings-controls-end');
         console.log(JSON.stringify({ lobby: 'ok', errors, warnings: warnings.slice(0, 5) }));
         process.exit(errors.length ? 1 : 0);
     }

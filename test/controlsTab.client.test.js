@@ -26,3 +26,13 @@ test('the Rules tab has no driver help rows and My settings has no Braking / Ste
     for (const id of ['setting-help', 'help-brake', 'help-steer']) assert.ok(!html.includes(id), id);
     for (const id of ['tab-driving', 'tab-controls', 'tab-graphics', 'tab-sound', 'page-controls']) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+test('captureKey: Backspace clears a key slot and a pad slot, Esc cancels, a pad slot ignores other keys', () => {
+    const k = C.captureKey(C.DEFAULTS, { id: 'accelerate', kind: 'key', slot: 1 }, 'Backspace');
+    assert.deepStrictEqual(k.settings.keys.accelerate, ['KeyW', null]);
+    const p = C.captureKey(C.DEFAULTS, { id: 'accelerate', kind: 'pad', slot: 0 }, 'Backspace');
+    assert.strictEqual(p.settings.pad.accelerate, null);
+    assert.ok(C.captureKey(C.DEFAULTS, { id: 'drs', kind: 'key', slot: 0 }, 'Escape').cancel);
+    assert.strictEqual(C.captureKey(C.DEFAULTS, { id: 'drs', kind: 'pad', slot: 0 }, 'KeyQ'), null);
+    assert.ok(C.captureKey(C.DEFAULTS, { id: 'drs', kind: 'key', slot: 0 }, 'ShiftLeft').refused);
+});
