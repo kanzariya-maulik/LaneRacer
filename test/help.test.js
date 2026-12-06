@@ -7,15 +7,15 @@ const Assist = require('../src/game/Assist');
 
 for (const id of ['monza', 'monaco', 'spa']) {
     test(`${id}: the net leaves a good driver alone: the limit driver's lap with the net is within 1 % of the same lap with the net disabled`, () => {
-        const on = driveLap(id, null, { driver: 'limit' }), trigger = Assist.NET.trigger;
+        const on = driveLap(id, { driver: 'limit' }), trigger = Assist.NET.trigger;
         Assist.NET.trigger = Infinity; // the net never engages (this test only)
         let off;
-        try { off = driveLap(id, null, { driver: 'limit' }); } finally { Assist.NET.trigger = trigger; }
+        try { off = driveLap(id, { driver: 'limit' }); } finally { Assist.NET.trigger = trigger; }
         assert.ok(Math.abs(on.time / off.time - 1) <= 0.01, `with the net ${on.time.toFixed(2)} s, without ${off.time.toFixed(2)} s`);
     });
 
     test(`${id}: help-only driver (never brakes) finishes and stays on the road`, () => {
-        const flat = driveLap(id, null, { driver: 'flat' });
+        const flat = driveLap(id, { driver: 'flat' });
         assert.ok(flat.finished, 'finished');
         assert.strictEqual(flat.off, 0, `left the road for ${flat.off} ticks`);
         assert.strictEqual(flat.walls, 0, 'hit a wall');
@@ -24,10 +24,10 @@ for (const id of ['monza', 'monaco', 'spa']) {
 
 test('the help still makes every corner 1 m either side of the racing line (Spa) and on worn tyres (Monaco)', () => {
     for (const offsetM of [-CAR_SCALE, CAR_SCALE]) { // half a car off the line: twice that is over the kerb
-        const r = driveLap('spa', null, { driver: 'flat', offsetM });
+        const r = driveLap('spa', { driver: 'flat', offsetM });
         assert.ok(r.finished && r.off === 0 && r.walls === 0, `${offsetM.toFixed(2)} m off the line: off ${r.off}, walls ${r.walls}`);
     }
-    const w = driveLap('monaco', null, { driver: 'flat', worn: true });
+    const w = driveLap('monaco', { driver: 'flat', worn: true });
     assert.ok(w.finished && w.off === 0 && w.walls === 0, `worn tyres: off ${w.off}, walls ${w.walls}`);
 });
 
@@ -35,7 +35,7 @@ test('the help still makes every corner 1 m either side of the racing line (Spa)
 // driver is at least 3 % slower than the limit driver, which lifts at the limit and brakes itself
 for (const id of ['monza', 'monaco', 'silverstone']) {
     test(`${id}: the flat-out driver (full throttle, safety net only) is at least 3 % slower than the limit driver, clean`, () => {
-        const flat = driveLap(id, null, { driver: 'flat' }), limit = driveLap(id, null, { driver: 'limit' });
+        const flat = driveLap(id, { driver: 'flat' }), limit = driveLap(id, { driver: 'limit' });
         assert.ok(flat.finished && flat.off === 0 && flat.walls === 0, `off ${flat.off}, walls ${flat.walls}`);
         assert.ok(flat.time >= limit.time * 1.03, `flat ${flat.time.toFixed(2)} s, limit ${limit.time.toFixed(2)} s`);
     });
@@ -47,10 +47,16 @@ for (const id of ['monza', 'monaco', 'silverstone']) {
 const Track = require('../src/game/Track');
 const OFF_TICKS = 5;
 for (const id of Track.TRACK_IDS) {
-    test(`${id}: the help gets a flat-out driver round on new and worn tyres, and attacking`, () => {
-        const runs = { new: driveLap(id, null, { driver: 'flat' }), worn: driveLap(id, null, { driver: 'flat', worn: true }),
-            attack: driveLap(id, null, { driver: 'flat', attack: true }) };
+    test(`${id}: the help gets a flat-out driver round on new and worn tyres, attacking, and worn and attacking`, () => {
+        const runs = { new: driveLap(id, { driver: 'flat' }), worn: driveLap(id, { driver: 'flat', worn: true }),
+            attack: driveLap(id, { driver: 'flat', attack: true }), wornAttack: driveLap(id, { driver: 'flat', worn: true, attack: true }) };
         const bad = Object.entries(runs).filter(([, r]) => !r.finished || r.off > OFF_TICKS || r.walls).map(([k, r]) => `${k}: off ${r.off}, walls ${r.walls}${r.finished ? '' : ', no finish'}`);
         assert.deepStrictEqual(bad, []);
     });
 }
+
+test('a scripted driver with noNet never gets net braking (the calibrator drives without it)', () => {
+    const net = driveLap('monza', { driver: 'flat' }), free = driveLap('monza', { driver: 'flat', net: false });
+    assert.ok(net.finished && net.off === 0, 'with the net the flat-out lap is clean');
+    assert.ok(!free.finished || free.off > 0 || free.walls > 0, 'without it a flat-out lap goes off');
+});
