@@ -42,7 +42,7 @@ export function gamepadInput(pad, settings = DEFAULTS) {
     const dz = clamp(Number(settings.deadZone ?? DEAD_ZONE) || DEAD_ZONE, RANGES.deadZone);
     const curve = clamp(Number(settings.curve ?? 1) || 1, RANGES.curve);
     const raw = deadZone(pad.axes[steerStick === 'right' ? 2 : 0] || 0, dz);
-    const steer = Math.sign(raw) * Math.abs(raw) ** curve;
+    const steer = Math.sign(raw) * Math.abs(raw) ** (1 / curve);
     const btn = (id) => pad.buttons[map[id]];
     const throttle = btn('accelerate')?.value || 0;
     const brake = btn('brake')?.value || 0;

@@ -99,3 +99,9 @@ test('gamepad: out-of-range deadZone and curve stay finite and an idle pad is st
     assert.ok(Number.isFinite(input.gamepadInput({ axes: [0.9, 0], buttons: btns }, bad).steer));
     assert.strictEqual(input.gamepadInput({ axes: [0, 0], buttons: btns }, bad), null);
 });
+
+test('gamepad: a higher stick sensitivity is more responsive near the centre', async () => {
+    const { DEFAULTS } = await import('../public/js/controls.js');
+    const at = (curve) => input.gamepadInput({ axes: [0.3, 0], buttons: new Array(8).fill({ value: 0 }) }, { ...DEFAULTS, deadZone: 0.02, curve }).steer;
+    assert.ok(at(1.6) > at(1) && at(1) > at(0.6), `${at(0.6)} < ${at(1)} < ${at(1.6)}`);
+});
